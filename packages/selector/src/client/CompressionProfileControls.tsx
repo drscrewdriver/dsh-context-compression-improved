@@ -21,6 +21,7 @@ import {
 } from '../profiles.ts'
 import type { CompressionProfileSelectorProps } from './CompressionProfileSelector.tsx'
 import { CustomPolicyEditor, editableCustom } from './CustomPolicyEditor.tsx'
+import { mountStarRow } from './star-row-copy'
 
 export function CompressionProfileControls({
   useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, t, showCustomEditor,
@@ -155,6 +156,8 @@ export function CompressionProfileControls({
         />
       )}
       {saveError === null ? null : <div className={css.error} role="alert">{saveError}</div>}
+      {/* star 快车道行（单源 _tools/star-row，改副本无效）：卡尾纯 DOM 挂载，随组件重渲染重建 */}
+      <span ref={(n) => { if (n && !n.firstChild) n.appendChild(mountStarRow()) }} />
     </div>
   )
 }

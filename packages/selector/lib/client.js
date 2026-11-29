@@ -783,6 +783,30 @@ window.__ModuleLoader__.load({
 				} : structuredClone(value.tailTrim)
 			};
 		}
+		[
+			".dsh-star-row{display:flex;align-items:center;gap:7px;font-size:12px;",
+			"line-height:1.5;color:inherit;text-decoration:none;opacity:.72;padding:3px 0;",
+			"margin-top:6px;min-width:0;flex-wrap:wrap}",
+			".dsh-star-row:hover{opacity:1;text-decoration:underline}",
+			".dsh-star-row svg{width:14px;height:14px;flex:none;display:block}",
+			".dsh-star-row .dsh-star-ask{opacity:.85;font-weight:400}"
+		].join("");
+		[
+			".dsh-star-row-s{display:flex;align-items:center;gap:8px;flex-wrap:wrap;",
+			"font-size:12px;line-height:1.5;color:inherit;opacity:.75;margin-top:10px;",
+			"padding-top:8px;border-top:1px solid var(--dsw-alias-border-l2,currentColor)}",
+			".dsh-star-row-s:hover{opacity:1}",
+			".dsh-star-link{display:inline-flex;align-items:center;gap:6px;",
+			"color:inherit;text-decoration:none}",
+			".dsh-star-link:hover{text-decoration:underline}",
+			".dsh-star-link svg{width:14px;height:14px;flex:none;display:block}",
+			".dsh-star-row-s .dsh-star-ask{opacity:.85;font-weight:400}",
+			".dsh-star-cta,.dsh-star-hide{font:inherit;font-size:11px;line-height:1;",
+			"padding:4px 9px;border-radius:999px;border:1px solid currentColor;",
+			"background:transparent;color:inherit;cursor:pointer;flex:none;opacity:.7}",
+			".dsh-star-hide{padding:4px 7px}",
+			".dsh-star-cta:hover,.dsh-star-hide:hover{opacity:1}"
+		].join("");
 		//#endregion
 		//#region src/client/CompressionProfileControls.tsx
 		/**
