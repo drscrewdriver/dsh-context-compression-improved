@@ -754,8 +754,15 @@ function getLastIntentFold(sessionId) {
 * call is not. Content safety is unaffected either way: fail-open semantics
 * live in the fold landing path, not here.
 */
-/** Floor: the live surface must exceed this fraction of the context window. */
-const INTENT_GATE_FLOOR_FRACTION = .45;
+/**
+* Floor: the live surface must exceed this fraction of the context window.
+* Plan turntail-fix raised it 0.45 → 0.8 so the gate tracks the window instead
+* of sitting at an unreachable absolute figure (a 1M window made the old 450k
+* floor fire only at 450k; the same 0.45 on a 200k window fired at 90k).
+*/
+const INTENT_GATE_FLOOR_FRACTION = .8;
+/** Absolute cap on the floor: 450k is the 1M-window figure (spec A4). */
+const INTENT_GATE_FLOOR_CAP_TOKENS = 45e4;
 /** Growth: the live surface must have grown by more than this since the last landed fold. */
 const INTENT_GATE_GROWTH_TOKENS = 5e4;
 function isUsableNumber(value) {
@@ -772,7 +779,8 @@ function evaluateIntentGate(input) {
 	if (input.override === "off") return snapshot(false, "override-off");
 	if (!isUsableNumber(input.liveTokens)) return snapshot(false, "below-floor");
 	if (input.contextWindow === void 0 || !isUsableNumber(input.contextWindow)) return snapshot(false, "no-window");
-	if (!(input.liveTokens > input.contextWindow * .45)) return snapshot(false, "below-floor");
+	const floor = Math.min(input.contextWindow * INTENT_GATE_FLOOR_FRACTION, INTENT_GATE_FLOOR_CAP_TOKENS);
+	if (!(input.liveTokens > floor)) return snapshot(false, "below-floor");
 	if (!isUsableNumber(input.baselineTokens)) return snapshot(false, "below-growth");
 	if (!(input.liveTokens - input.baselineTokens > 5e4)) return snapshot(false, "below-growth");
 	return snapshot(true, "passed");
@@ -2234,7 +2242,12 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	granularity: "turn",
 	minClosingTokens: 120,
 	rewriteGuardRatio: 3,
-	maxTurnSpanTokens: 32e3
+	maxTurnSpanTokens: 32e3,
+	tailRoundsKept: 0,
+	floorFraction: .8,
+	floorCapTokens: 45e4,
+	noiseProgressNotice: true,
+	noiseKeepRecentNotices: 1
 };
 const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"enabled",
@@ -2243,6 +2256,11 @@ const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"rewriteGuardRatio",
 	"maxTurnSpanTokens",
 	"extraSignalPatterns",
+	"tailRoundsKept",
+	"floorFraction",
+	"floorCapTokens",
+	"noiseProgressNotice",
+	"noiseKeepRecentNotices",
 	"foldMode",
 	"foldBaseUrl",
 	"foldBaseUrlKey",
@@ -2297,6 +2315,11 @@ function parseSedimentSettings(value) {
 	if (value.extraSignalPatterns !== void 0) {
 		if (!Array.isArray(value.extraSignalPatterns) || value.extraSignalPatterns.some((entry) => !isSafeSignalPatternSource(entry))) throw new TypeError("Context-compression sediment.extraSignalPatterns must be parseable non-empty patterns");
 	}
+	if (value.tailRoundsKept !== void 0 && (typeof value.tailRoundsKept !== "number" || !Number.isSafeInteger(value.tailRoundsKept) || value.tailRoundsKept < 0 || value.tailRoundsKept > 3)) throw new TypeError("Context-compression sediment.tailRoundsKept must be an integer in [0, 3]");
+	if (value.noiseKeepRecentNotices !== void 0 && (typeof value.noiseKeepRecentNotices !== "number" || !Number.isSafeInteger(value.noiseKeepRecentNotices) || value.noiseKeepRecentNotices < 0 || value.noiseKeepRecentNotices > 3)) throw new TypeError("Context-compression sediment.noiseKeepRecentNotices must be an integer in [0, 3]");
+	if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction <= 0 || value.floorFraction > 1)) throw new TypeError("Context-compression sediment.floorFraction must be a number in (0, 1]");
+	if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens <= 0)) throw new TypeError("Context-compression sediment.floorCapTokens must be a positive integer");
+	if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") throw new TypeError("Context-compression sediment.noiseProgressNotice must be a boolean");
 	if (value.foldMode !== void 0 && value.foldMode !== "" && value.foldMode !== "host" && value.foldMode !== "direct") throw new TypeError("Context-compression sediment.foldMode must be \"\", \"host\", or \"direct\"");
 	for (const key of [
 		"foldBaseUrl",
@@ -2312,6 +2335,11 @@ function parseSedimentSettings(value) {
 		minClosingTokens: value.minClosingTokens ?? DEFAULT_SEDIMENT_SETTINGS.minClosingTokens,
 		rewriteGuardRatio: value.rewriteGuardRatio ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
 		maxTurnSpanTokens: value.maxTurnSpanTokens ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
+		tailRoundsKept: value.tailRoundsKept ?? 0,
+		floorFraction: value.floorFraction ?? .8,
+		floorCapTokens: value.floorCapTokens ?? 45e4,
+		noiseProgressNotice: value.noiseProgressNotice ?? true,
+		noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
 		...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
 		...value.foldMode === void 0 ? {} : { foldMode: value.foldMode },
 		...value.foldBaseUrl === void 0 ? {} : { foldBaseUrl: value.foldBaseUrl },
@@ -4696,12 +4724,12 @@ function formatFemtoUnits(value) {
 	return fraction.length === 0 ? whole : `${whole}.${fraction}`;
 }
 /** Storage directory resolver (lazy, creates if missing). */
-function getStagingDir() {
+function getStagingDir$1() {
 	const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || "", ".dsh");
 	return join(dshHome, "storages", "dsh-context-compression");
 }
 function cutsFilePath(sessionId) {
-	return join(getStagingDir(), `cuts-${sessionId}.jsonl`);
+	return join(getStagingDir$1(), `cuts-${sessionId}.jsonl`);
 }
 /**
 * Append one cut entry to the session's index file.
@@ -4709,7 +4737,7 @@ function cutsFilePath(sessionId) {
 */
 function appendCut(entry) {
 	try {
-		const dir = getStagingDir();
+		const dir = getStagingDir$1();
 		if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 		const filePath = cutsFilePath(entry.sessionId);
 		const line = JSON.stringify(entry) + "\n";
@@ -4717,7 +4745,7 @@ function appendCut(entry) {
 			encoding: "utf8",
 			flag: "a"
 		});
-		enforceLimit(filePath);
+		enforceLimit$1(filePath);
 	} catch (err) {
 		console.warn("[cci-cut-index] write failed, skipping:", err instanceof Error ? err.message : String(err));
 	}
@@ -4743,7 +4771,7 @@ function readCuts(sessionId, opts) {
 	}
 }
 /** Enforce the per-session line limit by truncating oldest half. */
-function enforceLimit(filePath) {
+function enforceLimit$1(filePath) {
 	try {
 		const lines = readFileSync(filePath, "utf8").split("\n").filter(Boolean);
 		if (lines.length <= 2e3) return;
@@ -4751,5 +4779,54 @@ function enforceLimit(filePath) {
 		writeFileSync(filePath, kept.join("\n") + "\n", "utf8");
 	} catch {}
 }
+/** Storage directory resolver (lazy, creates if missing). */
+function getStagingDir() {
+	const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || "", ".dsh");
+	return join(dshHome, "storages", "dsh-context-compression");
+}
+/** Absolute path of one session's turn-tail index. */
+function turnTailIndexPath(sessionId) {
+	return join(getStagingDir(), `turntail-${sessionId}.jsonl`);
+}
+/** Append one decision line. Never throws. */
+function appendTurnTailDecision(entry) {
+	try {
+		const dir = getStagingDir();
+		if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+		const filePath = turnTailIndexPath(entry.sessionId);
+		appendFileSync(filePath, JSON.stringify(entry) + "\n", {
+			encoding: "utf8",
+			flag: "a"
+		});
+		enforceLimit(filePath);
+	} catch (err) {
+		console.warn("[cci-turntail-index] write failed, skipping:", err instanceof Error ? err.message : String(err));
+	}
+}
+/** Read a session's decisions, most recent first (limit default 20). */
+function readTurnTailDecisions(sessionId, opts) {
+	const filePath = turnTailIndexPath(sessionId);
+	if (!existsSync(filePath)) return [];
+	try {
+		const lines = readFileSync(filePath, "utf8").split("\n").filter(Boolean);
+		const entries = [];
+		for (const line of lines) try {
+			entries.push(JSON.parse(line));
+		} catch {}
+		entries.reverse();
+		const limit = opts?.limit ?? 20;
+		return limit > 0 ? entries.slice(0, limit) : entries;
+	} catch {
+		return [];
+	}
+}
+/** Enforce the per-session line cap by keeping the newest half. */
+function enforceLimit(filePath) {
+	try {
+		const lines = readFileSync(filePath, "utf8").split("\n").filter(Boolean);
+		if (lines.length <= 2e3) return;
+		writeFileSync(filePath, lines.slice(Math.floor(lines.length / 2)).join("\n") + "\n", "utf8");
+	} catch {}
+}
 //#endregion
-export { codePointLength as $, flattenPlainText as A, invalidateOnTaskChange as At, sameProviderMeasurementKey as B, getSavingsLedger as Bt, getStatsStore as C, INTENT_GATE_FLOOR_FRACTION as Ct, DedupeTable as D, getLastIntentFold as Dt, projectSessionSavings as E, getAdvisorState as Et, nativePruneContent as F, setSummaryOverride as Ft, AUTO_COMPACT_THRESHOLD_LIMITS as G, unavailableCount as H, onlyTextBlock as I, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as It, DEFAULTS as J, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as K, onlyTextBlocks as L, decimalRateNanoUnits as Lt, officialRequestUsage as M, recordIntentFold as Mt, countToolContent as N, recordRecertified as Nt, dedupeHash as O, getObservedIntentEnabled as Ot, emptyResult as P, recordScore as Pt, charsToTokens as Q, pressureCost as R, priceOfficialDeepSeekUsage as Rt, ensureStatsStore as S, setSedimentObservation as St, resolveStatsDshHome as T, evaluateIntentGate as Tt, CAPACITY_PRESSURE_RATIO as U, summarize as V, countOmittedLines as W, PRUNE_MARKER as X, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Y, charsForTokens as Z, getStatsActiveSessionId as _, drsTotalsFragment as _t, configureStatsBackfillTrigger as a, CustomCompressionPolicySchema as at, setStatsLivePathBusy as b, mergeCompositionByComponent as bt, kickStatsBackfillOnDispose as c, assertNever as ct, resumeStatsBackfill as d, countExactCanonicalTextFields as dt, isCompressionProfile as et, cancelPendingUsageFlushes as f, unavailableTokenCount as ft, flushUsageOnDispose as g, buildMonitorSnapshot as gt, flushPendingUsageNow as h, applySessionOverride as ht, sampleIntegralBoundary as i, resolvePolicy as it, measureForCompaction as j, observeIntentEnabled as jt, dedupePlaceholder as k, getSummaryOverride as kt, kickStatsBackfillOnRouteHit as l, deepFreeze as lt, claimOffset as m, deepSeekV4TokenizerForModel as mt, readCuts as n, parseContextCompressionSettings as nt, discoverBackfillSessionLogs as o, DEFAULT_CUSTOM_COMPRESSION_POLICY as ot, claimFromLand as p, decodeSessionLogBytes as pt, ContextCompressionSettingsSchema as q, estimateIntegralMoney as r, resolveConfig as rt, getStatsBackfillStatus as s, resolveCustomPolicy as st, appendCut as t, isValidAutoCompactThresholdPercent as tt, pauseStatsBackfill as u, COMPRESSION_PROFILES as ut, reclaimFromTailTrim as v, estimateSavingsPricing as vt, statsPersistenceState as w, INTENT_GATE_GROWTH_TOKENS as wt, closeStatsStore as x, observeContextUsage as xt, scheduleUsageFlush as y, isSessionOverrideAction as yt, recoveryMarker as z, resolveOfficialDeepSeekPrice as zt };
+export { charsForTokens as $, dedupeHash as A, getObservedIntentEnabled as At, pressureCost as B, priceOfficialDeepSeekUsage as Bt, closeStatsStore as C, observeContextUsage as Ct, resolveStatsDshHome as D, evaluateIntentGate as Dt, statsPersistenceState as E, INTENT_GATE_GROWTH_TOKENS as Et, countToolContent as F, recordRecertified as Ft, CAPACITY_PRESSURE_RATIO as G, sameProviderMeasurementKey as H, getSavingsLedger as Ht, emptyResult as I, recordScore as It, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as J, countOmittedLines as K, nativePruneContent as L, setSummaryOverride as Lt, flattenPlainText as M, invalidateOnTaskChange as Mt, measureForCompaction as N, observeIntentEnabled as Nt, projectSessionSavings as O, getAdvisorState as Ot, officialRequestUsage as P, recordIntentFold as Pt, PRUNE_MARKER as Q, onlyTextBlock as R, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as Rt, setStatsLivePathBusy as S, mergeCompositionByComponent as St, getStatsStore as T, INTENT_GATE_FLOOR_FRACTION as Tt, summarize as U, recoveryMarker as V, resolveOfficialDeepSeekPrice as Vt, unavailableCount as W, DEFAULTS as X, ContextCompressionSettingsSchema as Y, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Z, flushPendingUsageNow as _, applySessionOverride as _t, estimateIntegralMoney as a, resolveConfig as at, reclaimFromTailTrim as b, estimateSavingsPricing as bt, discoverBackfillSessionLogs as c, DEFAULT_CUSTOM_COMPRESSION_POLICY as ct, kickStatsBackfillOnRouteHit as d, deepFreeze as dt, charsToTokens as et, pauseStatsBackfill as f, COMPRESSION_PROFILES as ft, claimOffset as g, deepSeekV4TokenizerForModel as gt, claimFromLand as h, decodeSessionLogBytes as ht, readCuts as i, parseContextCompressionSettings as it, dedupePlaceholder as j, getSummaryOverride as jt, DedupeTable as k, getLastIntentFold as kt, getStatsBackfillStatus as l, resolveCustomPolicy as lt, cancelPendingUsageFlushes as m, unavailableTokenCount as mt, readTurnTailDecisions as n, isCompressionProfile as nt, sampleIntegralBoundary as o, resolvePolicy as ot, resumeStatsBackfill as p, countExactCanonicalTextFields as pt, AUTO_COMPACT_THRESHOLD_LIMITS as q, appendCut as r, isValidAutoCompactThresholdPercent as rt, configureStatsBackfillTrigger as s, CustomCompressionPolicySchema as st, appendTurnTailDecision as t, codePointLength as tt, kickStatsBackfillOnDispose as u, assertNever as ut, flushUsageOnDispose as v, buildMonitorSnapshot as vt, ensureStatsStore as w, setSedimentObservation as wt, scheduleUsageFlush as x, isSessionOverrideAction as xt, getStatsActiveSessionId as y, drsTotalsFragment as yt, onlyTextBlocks as z, decimalRateNanoUnits as zt };

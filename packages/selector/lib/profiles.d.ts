@@ -102,6 +102,16 @@ interface SedimentSettings {
    * whole section (never silently dropped).
    */
   extraSignalPatterns?: string[];
+  /** Turn-card mode: trailing tool rounds kept verbatim (0 = compress the whole turn). */
+  tailRoundsKept?: number;
+  /** Trigger floor as a fraction of the context window. */
+  floorFraction?: number;
+  /** Absolute floor cap in tokens (450k is the 1M-window figure). */
+  floorCapTokens?: number;
+  /** Fold historical progress-union protocol reminders as noise. */
+  noiseProgressNotice?: boolean;
+  /** How many newest protocol reminders stay verbatim. */
+  noiseKeepRecentNotices?: number;
   /** Fold narrative channel (Phase 4); '' keeps narrative tier 2 inert. */
   foldMode?: '' | 'host' | 'direct';
   foldBaseUrl?: string;

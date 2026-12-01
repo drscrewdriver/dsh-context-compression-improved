@@ -167,10 +167,16 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   minClosingTokens: 120,
   rewriteGuardRatio: 3,
   maxTurnSpanTokens: 32_000,
+  tailRoundsKept: 0,
+  floorFraction: 0.8,
+  floorCapTokens: 450_000,
+  noiseProgressNotice: true,
+  noiseKeepRecentNotices: 1,
 }
 
 const SEDIMENT_KEYS: ReadonlySet<string> = new Set([
   'enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns',
+  'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices',
   'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model',
 ])
 
@@ -216,6 +222,29 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
       throw new TypeError('Context-compression sediment.extraSignalPatterns must be parseable non-empty patterns')
     }
   }
+  if (value.tailRoundsKept !== undefined
+    && (typeof value.tailRoundsKept !== 'number' || !Number.isSafeInteger(value.tailRoundsKept)
+      || value.tailRoundsKept < 0 || value.tailRoundsKept > 3)) {
+    throw new TypeError('Context-compression sediment.tailRoundsKept must be an integer in [0, 3]')
+  }
+  if (value.noiseKeepRecentNotices !== undefined
+    && (typeof value.noiseKeepRecentNotices !== 'number' || !Number.isSafeInteger(value.noiseKeepRecentNotices)
+      || value.noiseKeepRecentNotices < 0 || value.noiseKeepRecentNotices > 3)) {
+    throw new TypeError('Context-compression sediment.noiseKeepRecentNotices must be an integer in [0, 3]')
+  }
+  if (value.floorFraction !== undefined
+    && (typeof value.floorFraction !== 'number' || !Number.isFinite(value.floorFraction)
+      || value.floorFraction <= 0 || value.floorFraction > 1)) {
+    throw new TypeError('Context-compression sediment.floorFraction must be a number in (0, 1]')
+  }
+  if (value.floorCapTokens !== undefined
+    && (typeof value.floorCapTokens !== 'number' || !Number.isSafeInteger(value.floorCapTokens)
+      || value.floorCapTokens <= 0)) {
+    throw new TypeError('Context-compression sediment.floorCapTokens must be a positive integer')
+  }
+  if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') {
+    throw new TypeError('Context-compression sediment.noiseProgressNotice must be a boolean')
+  }
   if (value.foldMode !== undefined && value.foldMode !== '' && value.foldMode !== 'host' && value.foldMode !== 'direct') {
     throw new TypeError('Context-compression sediment.foldMode must be "", "host", or "direct"')
   }
@@ -230,6 +259,11 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
     minClosingTokens: value.minClosingTokens as number | undefined ?? DEFAULT_SEDIMENT_SETTINGS.minClosingTokens,
     rewriteGuardRatio: value.rewriteGuardRatio as number | undefined ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
     maxTurnSpanTokens: value.maxTurnSpanTokens as number | undefined ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
+    tailRoundsKept: value.tailRoundsKept as number | undefined ?? 0,
+    floorFraction: value.floorFraction as number | undefined ?? 0.8,
+    floorCapTokens: value.floorCapTokens as number | undefined ?? 450_000,
+    noiseProgressNotice: value.noiseProgressNotice as boolean | undefined ?? true,
+    noiseKeepRecentNotices: value.noiseKeepRecentNotices as number | undefined ?? 1,
     ...value.extraSignalPatterns === undefined
       ? {}
       : { extraSignalPatterns: [...value.extraSignalPatterns as string[]] },

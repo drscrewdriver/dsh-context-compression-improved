@@ -63,6 +63,14 @@ import { installContextCompressionRetrieve } from './runtime/retrieve.ts'
 import { installShallowTools, liveShallowFor } from './runtime/shallow-tools.ts'
 import { buildShallowFooter } from './runtime/triage/shallow.ts'
 import { SedimentOrchestrator } from './runtime/sediment.ts'
+import { planAndPublishTurnTail } from './runtime/turn-tail/index.ts'
+import { resolveTurnTailMode } from './runtime/turn-tail/decide.ts'
+import type { NoiseScan, NoiseEvent } from './runtime/turn-tail/noise.ts'
+import type { CompactionProbeEvent } from './runtime/turn-tail/decide.ts'
+import { hasRichContentBlocks, visibleTextOf, type TurnDeltaEvent } from './runtime/turn-tail/delta.ts'
+import type { SurfaceEvent } from './runtime/sediment-span.ts'
+import { projectSurfaceEvent } from './runtime/sediment-publish.ts'
+import { appendTurnTailDecision } from './runtime/turntail-index.ts'
 import { FoldRouter, foldTier } from './runtime/fold-router.ts'
 import { SedimentFeedbackWatcher } from './runtime/sediment-guard.ts'
 import { detectPtcMode, readStateBlind } from './runtime/sediment-guard.ts'
@@ -170,6 +178,12 @@ function sedimentEventText(event: LooseEvent | undefined): string {
     })
     .map(block => (block as { text: string }).text)
     .join('\n')
+}
+
+/** Content array of a projected event (message.content, or content itself). */
+function surfaceContent(data: LooseRecord | undefined): unknown {
+  const message = (data?.message ?? data) as LooseRecord | undefined
+  return message?.content
 }
 
 /** 节省统计配对键用原文(纯文本块才可配对;富内容返回 undefined)。 */
@@ -363,6 +377,7 @@ export class ToolResultPruner extends Service {
       intentChannels: new WeakMap(),
       projectedSavings: new WeakSet(),
       pendingIntentFolds: new WeakMap(),
+      intentFoldTexts: new WeakMap(),
       intentFoldedSeqs: new WeakMap(),
       intentBaselines: new WeakMap(),
       callsCache: new WeakMap(),
@@ -643,7 +658,13 @@ export class ToolResultPruner extends Service {
     if (!landed.some(entry => entry.stage === 'pressure')) {
       this.auditHistoryEvaluation(session, policy, view, historyAllowed, historyOutcome)
     }
-    if (policy.tailTrim?.enabled === true) {
+    // Plan turntail-fix (task_3.6): the single-round fallback is the tail-trim
+    // executor only when it is the SELECTED mode — an enabled tailTrim next to
+    // an enabled sediment would otherwise land two knives on one seam.
+    if (resolveTurnTailMode({
+      ...this.activeSettings(session),
+      tailTrim: { enabled: policy.tailTrim?.enabled === true },
+    }).mode === 'tail-trim') {
       const tailView = measureForCompaction(this.ctx, session)
       this.landOldestTailTrimGroup(session, policy, tailView)
     } else {
@@ -777,51 +798,210 @@ export class ToolResultPruner extends Service {
    * downstream work; committed cards flush like any other surface write.
    */
   private sedimentTurnEnd(session: Session): void {
-    const settings = this.activeSettings(session).sediment
-    if (settings === undefined || settings.enabled !== true) return
-    const events = sessionEvents(session)
+    // Plan turntail-fix: ONE seam, two independent executors.
+    //   B 噪声折叠——每次 turn/end 都跑,与三个开关和 450k 门无关(spec B6);
+    //   A turn 尾卡——由 resolveTurnTailMode + 窗口门统一判定(spec A3/A4)。
+    // The old `sediment.enabled` first-return is gone: mode selection now lives
+    // in the executor, and a disabled card must still fold accumulated noise.
+    const settings = this.activeSettings(session)
+    const events = looseEvents(session)
     let turn: number | undefined
     for (let index = events.length - 1; index >= 0; index -= 1) {
       const candidate = events[index]
       if (candidate?.type === 'turn/end') {
-        const value = (candidate.data as { turn?: unknown }).turn
+        const value = looseData(candidate)?.turn
         if (typeof value === 'number') { turn = value; break }
       }
     }
     if (turn === undefined) return
-    const orchestrator = this.sedimentOrchestratorFor(session, settings)
-    let officialCheckpointSeq: number | undefined
-    for (const seq of [...session.surface.nodes].reverse()) {
-      const event = events[seq]
-      if (event?.type !== 'user/message') continue
-      const kind = (event.data as { source?: { kind?: unknown } }).source?.kind
-      if (kind === 'compact-checkpoint') { officialCheckpointSeq = seq; break }
-    }
-    let compactionOpen = false
-    for (let index = events.length - 1; index >= 0; index -= 1) {
-      const type = events[index]?.type
-      if (type === 'compaction/end') break
-      if (type === 'compaction/start') { compactionOpen = true; break }
-    }
-    const outcomePromise = orchestrator.handleTurnEnd(session as never, turn, {
-      lastEventType: 'turn/end',
-      inFlightRequest: this.state.activeRequestBoundaries.get(session) !== undefined,
-      compactionOpen,
-      officialCheckpointSeq,
-      resumeFirstBatch: false,
-    })
-    void outcomePromise.then(outcome => {
-      if (outcome.committed) {
+    const policy = this.activePolicy(session)
+    const thresholdPercent = settings.autoCompact.thresholdPercent
+    const contextWindow = policy?.autoCompactTokens !== undefined && thresholdPercent > 0
+      ? Math.round(policy.autoCompactTokens / (thresholdPercent / 100))
+      : this.contextWindowForRequest(session)
+    const view = measureForCompaction(this.ctx, session)
+    const callInfo = this.turnTailCallInfo(events)
+    const sediment = settings.sediment
+    const outcome = planAndPublishTurnTail(session as never, turn, {
+      // tailTrim rides the resolved POLICY (per-profile), not the settings
+      // document: mirror it into the settings view so mode selection sees it.
+      settings: { ...settings, tailTrim: { enabled: policy?.tailTrim?.enabled === true } },
+      projectedEvents: this.projectTurnTailEvents(events, turn, callInfo),
+      scan: this.turnTailNoiseScan(session, events, callInfo),
+      compactionProbes: this.turnTailCompactionProbes(events),
+      liveTokens: view.totalTokens,
+      baselineTokens: this.state.intentBaselines.get(session) ?? 0,
+      contextWindow,
+      noise: {
+        progressNotice: sediment?.noiseProgressNotice !== false,
+        supersededRead: true,
+        keepRecent: sediment?.noiseKeepRecentNotices ?? 1,
+      },
+      rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
+      ...(this.state.intentFoldTexts.has(session)
+        ? { foldNarrative: () => this.state.intentFoldTexts.get(session) }
+        : {}),
+      record: entry => appendTurnTailDecision(entry),
+      onLanded: (savedTokens, card, replacementSeq) => {
+        this.sedimentCuts.set(String(session.id), (this.sedimentCuts.get(String(session.id)) ?? 0) + 1)
+        this.state.intentBaselines.set(session, view.totalTokens)
+        const shadowed = [...new Set([card.startSeq, card.endSeq])].filter(seq => seq > 0)
+        const originalText = shadowed
+          .map(seq => sedimentEventText(events[seq]))
+          .filter(text => text !== '')
+          .join('\n')
+        if (originalText !== '') {
+          getSavingsLedger().recordSaving({
+            sessionId: String(session.id),
+            component: 'sediment',
+            tokensBefore: card.sourceTokens,
+            tokensAfter: card.retainedTokens,
+            basis: 'characters',
+            sourceSeq: card.startSeq,
+            replacementSeq,
+            originalText,
+          })
+        }
+        appendCut({
+          ts: new Date().toISOString(),
+          sessionId: String(session.id),
+          strategy: 'big-knife',
+          component: 'sediment',
+          eventSeqs: shadowed,
+          tokensBefore: card.sourceTokens,
+          tokensAfter: card.retainedTokens,
+          netGain: savedTokens,
+          cacheRecomputeEst: 0,
+          cardRef: `session://${String(session.id)}/event/${card.startSeq}`,
+          profile: settings.profile,
+        })
         try {
           void (this.ctx as { sessions?: { flush?: (s: Session) => unknown } }).sessions?.flush?.(session)
         } catch {
           /* flush failure leaves the card durable in the event log; next flush picks it up */
         }
-      }
-    }).catch(error => {
-      this.auditFailure(session, 'pressure', 'sediment', error)
-      this.ctx.logger.warn('context-compression sediment commit failed open: %o', error)
+      },
+      warn: (reason, error) => {
+        this.ctx.logger.debug?.('context-compression turn-tail %s (%s)', reason, String(session.id))
+        if (error !== undefined) this.auditFailure(session, 'pressure', 'sediment', error)
+      },
     })
+    if (outcome.decision === 'landed') {
+      this.ctx.logger.info(
+        'context-compression turn-tail landed (%s): turn %d mode=%s saved=%d tok noise=%d',
+        String(session.id), turn, outcome.mode,
+        (outcome.card?.sourceTokens ?? 0) - (outcome.card?.retainedTokens ?? 0),
+        outcome.noise.tokens,
+      )
+    }
+  }
+
+  /** call-id → tool name/args map for turn-tail projections. */
+  private turnTailCallInfo(
+    events: readonly LooseEvent[],
+  ): (callId: string | undefined) => { name: string; argsJson: string } | undefined {
+    const map = new Map<string, { name: string; argsJson: string }>()
+    for (const event of events) {
+      if (event.type !== 'assistant/message') continue
+      for (const raw of looseContent(event)) {
+        const block = raw as LooseRecord | null
+        if (block === null || block.type !== 'tool-call' || typeof block.id !== 'string') continue
+        map.set(block.id, {
+          name: String(block.name ?? 'tool'),
+          argsJson: typeof block.arguments === 'string' ? block.arguments : JSON.stringify(block.arguments ?? {}),
+        })
+      }
+    }
+    return (callId: string | undefined) => (callId === undefined ? undefined : map.get(callId))
+  }
+
+  /** Project this turn's surface events for the delta extractor (rich blocks flagged). */
+  private projectTurnTailEvents(
+    events: readonly LooseEvent[],
+    turn: number,
+    callInfo: (callId: string | undefined) => { name: string; argsJson: string } | undefined,
+  ): TurnDeltaEvent[] {
+    const out: TurnDeltaEvent[] = []
+    for (const event of events) {
+      const type = event.type as string
+      const seq = event.seq
+      if (typeof seq !== 'number') continue
+      const data = looseData(event)
+      if (type !== 'turn/end' && data?.turn !== turn) continue
+      const callId = (data?.message as LooseRecord | undefined)?.toolCallId
+      const projected: SurfaceEvent | null = projectSurfaceEvent(
+        seq,
+        { type, ...(data === undefined ? {} : { data: data as never }) },
+        callInfo(typeof callId === 'string' ? callId : undefined),
+      )
+      if (projected === null) continue
+      const content = surfaceContent(data)
+      out.push({
+        ...projected,
+        // The card's "assistant said" line must quote the ANSWER, not the
+        // reasoning scratchpad: reasoning blocks are neutral (not rich) but
+        // never part of the visible message text.
+        ...(type === 'assistant/message' ? { text: visibleTextOf(content) } : {}),
+        ...(hasRichContentBlocks(content) ? { hasRichBlocks: true } : {}),
+      })
+    }
+    return out
+  }
+
+  /** Whole-session projection + live surface for cross-turn noise selection. */
+  private turnTailNoiseScan(
+    session: Session,
+    events: readonly LooseEvent[],
+    callInfo: (callId: string | undefined) => { name: string; argsJson: string } | undefined,
+  ): NoiseScan {
+    const scanEvents: NoiseEvent[] = []
+    for (const event of events) {
+      const seq = event.seq
+      if (typeof seq !== 'number') continue
+      const type = event.type as string
+      if (type !== 'user/message' && type !== 'tool/result' && type !== 'assistant/message') continue
+      const data = looseData(event)
+      const source = data?.source as NoiseEvent['source']
+      const callId = (data?.message as LooseRecord | undefined)?.toolCallId
+      const info = callInfo(typeof callId === 'string' ? callId : undefined)
+      scanEvents.push({
+        seq,
+        type,
+        text: sedimentEventText(event),
+        ...(source === undefined ? {} : { source }),
+        ...(info === undefined ? {} : { toolName: info.name, argsJson: info.argsJson }),
+      })
+    }
+    return { events: scanEvents, surfaceSeqs: [...session.surface.nodes].map(Number) }
+  }
+
+  /** Compaction probes for the A1b evasion check (open compaction / checkpoint cover). */
+  private turnTailCompactionProbes(events: readonly LooseEvent[]): CompactionProbeEvent[] {
+    const probes: CompactionProbeEvent[] = []
+    for (const event of events) {
+      const seq = event.seq
+      if (typeof seq !== 'number') continue
+      const data = looseData(event)
+      const sourceEventSeqs = (event as { sourceEventSeqs?: unknown }).sourceEventSeqs
+      const shadowed = Array.isArray(sourceEventSeqs)
+        ? sourceEventSeqs.filter((entry): entry is number => typeof entry === 'number')
+        : Array.isArray(data?.shadowedSeqs)
+          ? (data.shadowedSeqs as unknown[]).filter((entry): entry is number => typeof entry === 'number')
+          : undefined
+      probes.push({
+        seq,
+        type: event.type as string,
+        ...(data === undefined
+          ? {}
+          : {
+              data: {
+                ...(typeof data.turn === 'number' ? { turn: data.turn } : {}),
+                ...(shadowed === undefined ? {} : { shadowedSeqs: shadowed }),
+              },
+            }),
+      })
+    }
+    return probes
   }
 
   private sedimentOrchestratorFor(session: Session, settings: NonNullable<ContextCompressionSettings['sediment']>): SedimentOrchestrator {
@@ -1338,6 +1518,10 @@ export class ToolResultPruner extends Service {
       })
       return
     }
+    // The narrative segment of the NEXT turn-tail card (spec A3: intentSummary
+    // only ADDS the LLM narrative; the mechanical card is the sediment path).
+    // Staging it next to the pending fold keeps one source of truth.
+    this.state.intentFoldTexts.set(session, parsed.summary)
     this.state.pendingIntentFolds.set(session, {
       createdAt: Date.now(),
       turn,

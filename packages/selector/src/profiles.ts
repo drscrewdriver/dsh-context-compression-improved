@@ -163,6 +163,16 @@ export interface SedimentSettings {
    * whole section (never silently dropped).
    */
   extraSignalPatterns?: string[]
+  /** Turn-card mode: trailing tool rounds kept verbatim (0 = compress the whole turn). */
+  tailRoundsKept?: number
+  /** Trigger floor as a fraction of the context window. */
+  floorFraction?: number
+  /** Absolute floor cap in tokens (450k is the 1M-window figure). */
+  floorCapTokens?: number
+  /** Fold historical progress-union protocol reminders as noise. */
+  noiseProgressNotice?: boolean
+  /** How many newest protocol reminders stay verbatim. */
+  noiseKeepRecentNotices?: number
   /** Fold narrative channel (Phase 4); '' keeps narrative tier 2 inert. */
   foldMode?: '' | 'host' | 'direct'
   foldBaseUrl?: string
@@ -180,6 +190,11 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   minClosingTokens: 120,
   rewriteGuardRatio: 3,
   maxTurnSpanTokens: 32_000,
+  tailRoundsKept: 0,
+  floorFraction: 0.8,
+  floorCapTokens: 450_000,
+  noiseProgressNotice: true,
+  noiseKeepRecentNotices: 1,
 }
 
 /**
@@ -190,7 +205,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 export function decodeSedimentSettings(value: unknown): SedimentSettings | undefined {
   if (value === undefined) return { ...DEFAULT_SEDIMENT_SETTINGS }
   if (!isPlainRecord(value)) return undefined
-  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model'])
+  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model'])
   if (Object.keys(value).some(key => !allowed.has(key))) return undefined
   if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return undefined
   if (value.granularity !== undefined && value.granularity !== 'turn' && value.granularity !== 'span') return undefined
@@ -211,12 +226,29 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     if (!Array.isArray(value.extraSignalPatterns)
       || value.extraSignalPatterns.some(entry => typeof entry !== 'string' || !isSafeSignalPattern(entry))) return undefined
   }
+  for (const key of ['tailRoundsKept', 'noiseKeepRecentNotices'] as const) {
+    const entry = value[key]
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < 0 || entry > 3)) return undefined
+  }
+  if (value.floorFraction !== undefined
+    && (typeof value.floorFraction !== 'number' || !Number.isFinite(value.floorFraction)
+      || value.floorFraction <= 0 || value.floorFraction > 1)) return undefined
+  if (value.floorCapTokens !== undefined
+    && (typeof value.floorCapTokens !== 'number' || !Number.isSafeInteger(value.floorCapTokens)
+      || value.floorCapTokens <= 0)) return undefined
+  if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') return undefined
   return {
     enabled: (value.enabled as boolean | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
     granularity: (value.granularity as 'turn' | 'span' | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
     minClosingTokens: (value.minClosingTokens as number | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.minClosingTokens,
     rewriteGuardRatio: (value.rewriteGuardRatio as number | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
     maxTurnSpanTokens: (value.maxTurnSpanTokens as number | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
+    tailRoundsKept: (value.tailRoundsKept as number | undefined) ?? 0,
+    floorFraction: (value.floorFraction as number | undefined) ?? 0.8,
+    floorCapTokens: (value.floorCapTokens as number | undefined) ?? 450_000,
+    noiseProgressNotice: (value.noiseProgressNotice as boolean | undefined) ?? true,
+    noiseKeepRecentNotices: (value.noiseKeepRecentNotices as number | undefined) ?? 1,
     ...value.extraSignalPatterns === undefined
       ? {}
       : { extraSignalPatterns: [...value.extraSignalPatterns as string[]] },

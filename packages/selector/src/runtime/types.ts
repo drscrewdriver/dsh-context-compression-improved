@@ -160,6 +160,20 @@ export interface SedimentSettings {
   maxTurnSpanTokens: number
   /** Append-only extra failure-signal patterns; never replaces the base set. */
   extraSignalPatterns?: string[]
+  /**
+   * Turn-card mode: how many trailing tool rounds stay verbatim on the surface.
+   * 0 (the plan turntail-fix default) compresses the WHOLE turn, including the
+   * last round; the only exemption is a mid-turn host-forced compaction (A1b).
+   */
+  tailRoundsKept?: number
+  /** Trigger floor as a fraction of the context window (default 0.8). */
+  floorFraction?: number
+  /** Absolute floor cap in tokens (default 450_000 — the 1M-window figure). */
+  floorCapTokens?: number
+  /** Fold historical progress-union protocol reminders as noise (default true). */
+  noiseProgressNotice?: boolean
+  /** How many newest protocol reminders the noise rule keeps (default 1). */
+  noiseKeepRecentNotices?: number
   /** Fold narrative channel (Phase 4): '' keeps tier 2 inert. */
   foldMode?: '' | 'host' | 'direct'
   /** LAN fold endpoints share one OpenAI-compatible base URL (direct mode). */

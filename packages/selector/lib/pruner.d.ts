@@ -160,6 +160,20 @@ interface SedimentSettings {
   maxTurnSpanTokens: number;
   /** Append-only extra failure-signal patterns; never replaces the base set. */
   extraSignalPatterns?: string[];
+  /**
+   * Turn-card mode: how many trailing tool rounds stay verbatim on the surface.
+   * 0 (the plan turntail-fix default) compresses the WHOLE turn, including the
+   * last round; the only exemption is a mid-turn host-forced compaction (A1b).
+   */
+  tailRoundsKept?: number;
+  /** Trigger floor as a fraction of the context window (default 0.8). */
+  floorFraction?: number;
+  /** Absolute floor cap in tokens (default 450_000 — the 1M-window figure). */
+  floorCapTokens?: number;
+  /** Fold historical progress-union protocol reminders as noise (default true). */
+  noiseProgressNotice?: boolean;
+  /** How many newest protocol reminders the noise rule keeps (default 1). */
+  noiseKeepRecentNotices?: number;
   /** Fold narrative channel (Phase 4): '' keeps tier 2 inert. */
   foldMode?: '' | 'host' | 'direct';
   /** LAN fold endpoints share one OpenAI-compatible base URL (direct mode). */
@@ -524,6 +538,8 @@ interface PrunerState {
   readonly intentFoldedSeqs: WeakMap<Session, Set<number>>;
   /** Live-surface tokens when the last intent fold landed (growth-gate baseline). */
   readonly intentBaselines: WeakMap<Session, number>;
+  /** Latest staged intent-summary narrative: the next turn-tail card's narrative segment. */
+  readonly intentFoldTexts: WeakMap<Session, string>;
   /** F14 (v0.14.1): Incremental calls cache — rebuilt only when event count changes. */
   readonly callsCache: WeakMap<Session, {
     map: Map<string, {
@@ -898,6 +914,14 @@ declare class ToolResultPruner extends Service {
    * downstream work; committed cards flush like any other surface write.
    */
   private sedimentTurnEnd;
+  /** call-id → tool name/args map for turn-tail projections. */
+  private turnTailCallInfo;
+  /** Project this turn's surface events for the delta extractor (rich blocks flagged). */
+  private projectTurnTailEvents;
+  /** Whole-session projection + live surface for cross-turn noise selection. */
+  private turnTailNoiseScan;
+  /** Compaction probes for the A1b evasion check (open compaction / checkpoint cover). */
+  private turnTailCompactionProbes;
   private sedimentOrchestratorFor;
   /**
    * T4.8 pairing footer: when a read-class result supersedes a live shallow

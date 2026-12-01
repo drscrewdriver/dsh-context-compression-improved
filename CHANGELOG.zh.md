@@ -1,5 +1,7 @@
 # 更新日志（fork 新增条目）
 
+0.16.0：turn 尾部压缩落地（plan turntail-fix）。新增 `runtime/turn-tail/`：delta 抽取（段/冗余三规则/错误行逐字）、噪声预处理（历史读 + progress-union 协议提醒，跨 turn、与门控解耦）、分段压缩、卡组装、门控与模式判定、单一执行入口 `planAndPublishTurnTail`；发布面复用 `publishSettledCard` 的 `compaction/prune` + `surfaceOp: replace` 事务（抽出 `publishTextOverSpan`/`publishNoiseStub`）。触发门统一为 `floor = min(0.8 × window, 450k)`，`intent-gate` 的 0.45 同步改 0.8 并加上限（1M→450k、200k→160k）。唯一豁免是 turn 中途被宿主动进入全量压缩（A1b，`yield-mid-turn-compaction`，surface 零写入）。新增 5 个 `sediment` 配置键、`turntail-<session>.jsonl` 决策索引与 `/turn-tail` 只读路由（含 skipped 原因）。
+
 0.15.8：lint 门禁转绿（12 个既有 error：死赋值、空 catch、pruner 三个未用导入、测试里 5 个 any），CI 发版因此可跑；补 `scripts/release-notes.mjs`（发版第 ⑧ 步依赖它，缺了会在 npm 已写入后才失败）；`registerCutsRoute`/`cut-index` 的 `require()` 改静态导入，原「避免循环依赖」注释已过时。另修发版 workflow：打包与 `npm publish` 改在 `packages/selector` 下执行 —— 仓根同名包是 git 直装面（`dsh.bundle.patch` 指进 selector）、没有 `files` 白名单，在根上发会打出 349 文件 / 18 MB 且无根级 `dsh.plugin.json`，装上即坏。
 
 0.15.7：修 issue #11——`registerCutsRoute` 补 duplicate-route 守卫。双行 entry 各自跑一次 `apply()`，第二个挂载在 `/endpoint/dsh-context-compression-improved/cuts` 撞名抛 `webserver: duplicate exact route`，被 `apply()` 的 rethrow 放大成整行 activate 失败 → 安装回滚 → 配置菜单只读。另五组路由早已带守卫，cuts 是唯一漏网；修法与兄弟路由同构，非 duplicate 失败降级为 warn。
@@ -7,6 +9,29 @@
 0.10.0：功能版——per-session 统计面板 + SQLite 持久化（claims 幂等、原文不落库）+ 旧会话 jsonl 回填 + `/ccip` 面板命令 + 记账口径修复；同版含宿主枚举补票 DSH 0.2.1-rc.3（18 rc，契约面零改动）。
 
 > 完整历史（含上游 0.1.0 及更早版本）见 [CHANGELOG.md](CHANGELOG.md)。本文件只翻译本 fork 的新增条目。 · [English](CHANGELOG.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
+
+## 0.16.0 - 2026-12-01
+
+### 新增
+
+- **turn 尾部压缩（A）**：`runtime/turn-tail/` 六个纯函数模块（`delta` / `noise` / `segments` / `card` / `decide` / `index`）+ 决策索引 `runtime/turntail-index.ts`。每个 `turn/end` 把该 turn 的 assistant/tool 事件整段替换成一张 `CCI turn 尾卡`：错误特征逐字在前（`linePool` 家族 + 非 0 exit code，召回 100%）、分段语义压缩（读/写/命令/助手）、去冗余（同 path 只留最后一次读写、子集读被全集读覆盖、同 tool+args 重复只留最后一次，写入打断折叠）。
+- **progress-union 历史提醒折叠（B）**：在 turn 尾预处理阶段按 `NoiseRule` 表排除 `source.kind==='plugin:dsh-progress-union' && form==='notice' && summary==='任务进度上报协议'` 的历史注入（实测每条 883 字符 / ~347 tok，某会话同时在线 7 条）。**与 A 的 450k 门解耦**：每次 `turn/end` 都尝试折叠，默认保留最近 1 条，原文仍可按 seq 回捞。progress-union 侧零改动。
+- **唯一豁免 A1b**：turn 中途被宿主强制全量压缩（未闭合 `compaction/start` 或本 turn 事件已被 `compact-checkpoint` 覆盖）时，本次 turn-tail 输出 `skipped/yield-mid-turn-compaction` 且 surface 零写入。
+- **门控**：`floor = min(floorFraction × contextWindow, floorCapTokens)`（默认 0.8 / 450,000）；窗口未知 fail closed；另需相对上次落刀增长 > 50k。`intent-gate` 的 `INTENT_GATE_FLOOR_FRACTION` 0.45→0.8 并新增 `INTENT_GATE_FLOOR_CAP_TOKENS`。
+- **配置**：`sediment` 段扩 5 键——`tailRoundsKept`(0-3, 默认 0 = 连最后一轮也压)、`floorFraction`(0-1, 0.8)、`floorCapTokens`(>0, 450000)、`noiseProgressNotice`(true)、`noiseKeepRecentNotices`(0-3, 1)；严格解析，未知键仍抛错，缺省继承默认。
+- **可观测量**：`GET /api|/endpoint/dsh-context-compression-improved/turn-tail?session=…` 返回最近 20 条决策（landed/skipped + reason + span + tokensBefore/After + 噪声统计）；落 `storages/dsh-context-compression/turntail-<session>.jsonl`，单会话上限 2000 行，双前缀 + duplicate 守卫。
+
+### 变更
+
+- `pruner.landOldestTailTrimGroup` 的调用条件改为"tailTrim 是当前选中的执行模式"（`resolveTurnTailMode`），避免 sediment 与 tailTrim 同缝落两刀；`sedimentTurnEnd` 不再以 `sediment.enabled` 首道 return —— 卡片关闭时噪声折叠仍要跑。
+
+### 修复（真实语料回放发现）
+
+- **推理模型上永远不出卡**：`hasRichSurfaceBlocks` 把 `reasoning`/`thinking` 块当作富内容（image 类）→ 整卡 fail-open 跳过。本机真实会话 577 条 assistant 消息里 521 条带 reasoning 块，等于该功能在推理模型上零落刀。现按"中性块"处理（不富、也不进卡内正文），卡里的"助手首句"取可见 text 块而非思维链（`delta.ts::hasRichContentBlocks/visibleTextOf`）。
+- **宿主按位置解析替换区间**：`surfaceOp.replace` 的区间由宿主 `indexOf(start)..indexOf(end)` **按位置**取，并要求 `sourceEventSeqs` 覆盖该位置切片里的**每一个**节点；替换 marker 会占据被替换节点的位置，所以 surface 节点序列不是数值升序。原先按数值区间算 shadowed，遇到 turn 内注入的 user/message（runtime-context / goal / 协议提醒）或既有 marker 就会被宿主以 `sourceEventSeqs must include every shadowed surface node` 拒绝 → 卡发布失败。现在执行器维护"落刀后的 surface 位置表"，卡与噪声 stub 都按位置切片发布。
+- **A1b 自我中毒**：`isMidTurnForcedCompaction` 把"没有 turn 标记的事件"也算作本 turn 的事件，于是上一刀写下的 `compaction/prune` manifest（无 turn 字段）被下一 turn 的 marker `sourceEventSeqs` 命中 → 之后每个 turn 都以 `yield-mid-turn-compaction` 让位、噪声也不再折叠。现在只认 `data.turn === turn` 的事件。
+- 新增 `scripts/turntail-replay.mjs`：真实会话日志离线回放（多帧 zstd 解帧 + 宿主 `foldSurface` 逐 turn 核 surface），三条不变式（卡区间落下 / 噪声保留上限 / 错误行逐字）任一失败即退出码 1；`--freeze` 固化语料（附 sha256）。
+
 
 ## 0.11.0 - 2026-11-07
 

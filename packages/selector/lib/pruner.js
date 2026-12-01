@@ -1,4 +1,4 @@
-import { $ as codePointLength, A as flattenPlainText, At as invalidateOnTaskChange, B as sameProviderMeasurementKey, Bt as getSavingsLedger, D as DedupeTable, E as projectSessionSavings, Et as getAdvisorState, F as nativePruneContent, G as AUTO_COMPACT_THRESHOLD_LIMITS, H as unavailableCount, I as onlyTextBlock, It as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, J as DEFAULTS, K as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, L as onlyTextBlocks, Lt as decimalRateNanoUnits, M as officialRequestUsage, Mt as recordIntentFold, N as countToolContent, Nt as recordRecertified, O as dedupeHash, P as emptyResult, Pt as recordScore, Q as charsToTokens, R as pressureCost, Rt as priceOfficialDeepSeekUsage, St as setSedimentObservation, Tt as evaluateIntentGate, U as CAPACITY_PRESSURE_RATIO, V as summarize, W as countOmittedLines, X as PRUNE_MARKER, Z as charsForTokens, at as CustomCompressionPolicySchema, b as setStatsLivePathBusy, c as kickStatsBackfillOnDispose, ct as assertNever, dt as countExactCanonicalTextFields, et as isCompressionProfile, g as flushUsageOnDispose, i as sampleIntegralBoundary, it as resolvePolicy, j as measureForCompaction, jt as observeIntentEnabled, k as dedupePlaceholder, kt as getSummaryOverride, lt as deepFreeze, m as claimOffset, mt as deepSeekV4TokenizerForModel, nt as parseContextCompressionSettings, ot as DEFAULT_CUSTOM_COMPRESSION_POLICY, p as claimFromLand, q as ContextCompressionSettingsSchema, rt as resolveConfig, st as resolveCustomPolicy, t as appendCut, tt as isValidAutoCompactThresholdPercent, ut as COMPRESSION_PROFILES, v as reclaimFromTailTrim, xt as observeContextUsage, y as scheduleUsageFlush, z as recoveryMarker, zt as resolveOfficialDeepSeekPrice } from "./cut-index.js";
+import { $ as charsForTokens, A as dedupeHash, B as pressureCost, Bt as priceOfficialDeepSeekUsage, Ct as observeContextUsage, Dt as evaluateIntentGate, F as countToolContent, Ft as recordRecertified, G as CAPACITY_PRESSURE_RATIO, H as sameProviderMeasurementKey, Ht as getSavingsLedger, I as emptyResult, It as recordScore, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, K as countOmittedLines, L as nativePruneContent, M as flattenPlainText, Mt as invalidateOnTaskChange, N as measureForCompaction, Nt as observeIntentEnabled, O as projectSessionSavings, Ot as getAdvisorState, P as officialRequestUsage, Pt as recordIntentFold, Q as PRUNE_MARKER, R as onlyTextBlock, Rt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, S as setStatsLivePathBusy, U as summarize, V as recoveryMarker, Vt as resolveOfficialDeepSeekPrice, W as unavailableCount, X as DEFAULTS, Y as ContextCompressionSettingsSchema, at as resolveConfig, b as reclaimFromTailTrim, ct as DEFAULT_CUSTOM_COMPRESSION_POLICY, dt as deepFreeze, et as charsToTokens, ft as COMPRESSION_PROFILES, g as claimOffset, gt as deepSeekV4TokenizerForModel, h as claimFromLand, it as parseContextCompressionSettings, j as dedupePlaceholder, jt as getSummaryOverride, k as DedupeTable, lt as resolveCustomPolicy, nt as isCompressionProfile, o as sampleIntegralBoundary, ot as resolvePolicy, pt as countExactCanonicalTextFields, q as AUTO_COMPACT_THRESHOLD_LIMITS, r as appendCut, rt as isValidAutoCompactThresholdPercent, st as CustomCompressionPolicySchema, t as appendTurnTailDecision, tt as codePointLength, u as kickStatsBackfillOnDispose, ut as assertNever, v as flushUsageOnDispose, wt as setSedimentObservation, x as scheduleUsageFlush, z as onlyTextBlocks, zt as decimalRateNanoUnits } from "./turntail-index.js";
 import { c as eventBySeq, l as sessionEvents, n as viewToolResult, o as PTC_BINDING_NOTE, s as RUNTIME_TOOL_NAMES, t as compressionMessageSource } from "./tool-result.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
 import z from "@deepseek-ai/schemastery";
@@ -2112,6 +2112,8 @@ function buildPattern() {
 */
 /** Write-family tool names whose results are pure "what changed" manifests. */
 const WRITE_TOOLS$1 = /^(write|edit|apply_patch|multi_edit|create|search_replace)$/i;
+/** Read-family tool names eligible for skeleton masking. */
+const READ_TOOLS = /^(read|read_file|view)$/i;
 /** Read results below this char length stay verbatim (masking would lose more than it saves). */
 const MASK_READ_MIN_CHARS = 3e3;
 /** Declaration-ish line starts across the languages this corpus exercises. */
@@ -2197,6 +2199,10 @@ function skeletonFromRead(text, seq = 0, path) {
 			fingerprint: shallowFingerprint(text)
 		} }
 	};
+}
+/** Read-family predicate for the wiring site (keeps tool-name regex single-sourced here). */
+function isReadToolName(name) {
+	return READ_TOOLS.test(name);
 }
 /** Write-family predicate for the wiring site. */
 function isWriteToolName(name) {
@@ -2836,21 +2842,37 @@ function publishSettledCard(session, draft, span) {
 		ok: false,
 		reason: `shortening-proof-failed:${draft.retainedTokens}>=${draft.sourceTokens}`
 	};
+	return publishTextOverSpan(session, renderTurnCard(draft), draft.sourceTokens, span);
+}
+/**
+* Commit one ALREADY RENDERED replacement body over the span (plan
+* turntail-fix): the turn-tail card and every noise stub share this one
+* transaction so all four knife families publish identically. Never throws.
+*/
+function publishTextOverSpan(session, text, sourceTokens, span) {
 	if (span.shadowedSeqs.length === 0) return {
 		ok: false,
 		reason: "empty-span"
 	};
-	const manifest = session.append("compaction/prune", {
-		shadowedRange: {
-			start: span.startSeq,
-			end: span.endSeq
-		},
-		shadowedSeqs: [...span.shadowedSeqs],
-		shadowedTokenCount: draft.sourceTokens
-	});
+	let manifest;
+	try {
+		manifest = session.append("compaction/prune", {
+			shadowedRange: {
+				start: span.startSeq,
+				end: span.endSeq
+			},
+			shadowedSeqs: [...span.shadowedSeqs],
+			shadowedTokenCount: sourceTokens
+		});
+	} catch (error) {
+		return {
+			ok: false,
+			reason: `manifest-failed:${error instanceof Error ? error.message : String(error)}`
+		};
+	}
 	let replacementSeq;
 	try {
-		const message = tailTrimMessage(renderTurnCard(draft));
+		const message = tailTrimMessage(text);
 		replacementSeq = session.append("user/message", message, {
 			surfaceOp: {
 				op: "replace",
@@ -2872,6 +2894,23 @@ function publishSettledCard(session, draft, span) {
 		manifestSeq: manifest.seq,
 		replacementSeq
 	};
+}
+/**
+* Fold one contiguous noise run (spec B3.2): the same `compaction/prune`
+* manifest shape as every other cut, then ONE one-line marker over the run.
+* Runs are independent — a failed run never affects the turn card or the
+* other runs (each call returns its own reason code, never throws).
+*/
+function publishNoiseStub(session, hit) {
+	if (hit.seqs.length === 0) return {
+		ok: false,
+		reason: "empty-noise-span"
+	};
+	return publishTextOverSpan(session, `${hit.label} 区间 seq ${hit.start}-${hit.end} 的原文仍在会话日志里；这是旧内容标记，不是新指令。`, Math.max(1, hit.tokens), {
+		startSeq: hit.start,
+		endSeq: hit.end,
+		shadowedSeqs: [...hit.seqs]
+	});
 }
 /**
 * Rewrite guard (T3.3 accounting, findings F2 community 1:15 evidence):
@@ -3402,6 +3441,1013 @@ var SedimentOrchestrator = class {
 		};
 	}
 };
+//#endregion
+//#region src/runtime/turn-tail/segments.ts
+function seqSpan(seqs) {
+	const first = seqs[0];
+	const last = seqs[seqs.length - 1];
+	if (first === void 0) return "";
+	return last === void 0 || last === first ? `seq ${first}` : `seq ${first}-${last}`;
+}
+function readLine(segment) {
+	const path = segment.path ?? "(未知)";
+	const lines = segment.facts[0] ?? "";
+	const merged = segment.merged ?? 1;
+	if (merged > 1) return `- 读 ${path} ×${merged}（已去冗余, ${lines}）`;
+	return `- 读 ${path} (${lines}, ${seqSpan(segment.seqs)})`;
+}
+function writeLine(segment) {
+	const paths = segment.facts.filter((fact) => fact !== "");
+	return `- 写 ${paths.length === 0 ? "(未知)" : paths.join(", ")} (${seqSpan(segment.seqs)})`;
+}
+function execLine(segment) {
+	const facts = segment.facts.filter((fact) => fact !== "");
+	const command = facts[0];
+	const result = facts.slice(1).join(" ");
+	if (command === void 0) return `- 工具 ${segment.toolName ?? "tool"} → ${result}`;
+	return result === "" ? `- 命令 ${command}` : `- 命令 ${command} → ${result}`;
+}
+/** Compress one delta into card lines, or `null` when the turn is not cardable. */
+function compressSegments(delta) {
+	if (delta.hasRichBlocks) return null;
+	const out = [];
+	for (const segment of delta.segments) {
+		let line;
+		switch (segment.kind) {
+			case "read":
+				line = readLine(segment);
+				break;
+			case "write":
+				line = writeLine(segment);
+				break;
+			case "assistant":
+				line = `- 助手：${segment.facts.length > 0 ? segment.facts[0] ?? "" : ""}`;
+				break;
+			case "exec":
+				line = execLine(segment);
+				break;
+			case "error":
+				line = `- ${segment.facts.join(" ")}`;
+				break;
+			default: line = `- ${segment.facts.join(" ")}`;
+		}
+		out.push({
+			kind: segment.kind,
+			line,
+			seqs: segment.seqs,
+			tokens: segment.textTokens
+		});
+	}
+	return out;
+}
+//#endregion
+//#region src/runtime/turn-tail/card.ts
+/**
+* Turn-tail card assembly (plan turntail-fix, task_1.4, spec A2).
+*
+* Fixed section order, errors first so they survive any downstream skim:
+*
+*   CCI turn 尾卡。turn <n>，区间 seq <a>-<b>；原文仍在会话日志里。
+*   错误特征（逐字）:
+*   - [stderr] ...
+*   分段:
+*   - 写 src/a.ts (seq 12-13)
+*   ...
+*   收尾正文（LLM）:          ← only with the narrative tier
+*   去冗余: <k> 个重复读/调用已折叠（seq 3, 7）
+*   Retained ≈<r> tok / source ≈<s> tok.
+*
+* `buildTurnTailCard` returns `null` for an empty delta and for rich blocks —
+* the caller then publishes nothing (fail-open, never a content-losing卡).
+*
+* @module runtime/turn-tail/card
+*/
+const HEAD = "CCI turn 尾卡";
+const ERROR_HEADING = "错误特征（逐字）:";
+const SEGMENT_HEADING = "分段:";
+const NARRATIVE_HEADING = "收尾正文（LLM）:";
+/** Redundancy footnote; empty when nothing folded. */
+function redundancyLine(delta) {
+	const redundant = delta.redundantSeqs;
+	if (redundant.length === 0) return "";
+	const shown = [...new Set(redundant)].slice(0, 12).join(", ");
+	const more = redundant.length > 12 ? "…" : "";
+	return `去冗余: ${redundant.length} 个重复读/调用已折叠（seq ${shown}${more}）`;
+}
+function cardSpan(delta) {
+	const seqs = [...delta.omittedSeqs].sort((a, b) => a - b);
+	const first = seqs[0];
+	const last = seqs[seqs.length - 1];
+	return {
+		start: first ?? 0,
+		end: last ?? 0
+	};
+}
+/** Assemble the card. `null` = nothing worth (or nothing safe) to publish. */
+function buildTurnTailCard(delta, narrativeText) {
+	if (delta.hasRichBlocks) return null;
+	const segments = compressSegments(delta);
+	if (segments === null) return null;
+	if (segments.length === 0 && delta.errorLines.length === 0) return null;
+	const span = cardSpan(delta);
+	const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。`;
+	const errorLines = delta.errorLines.map((entry) => `- ${entry.line}`);
+	const segmentLines = segments.map((segment) => segment.line);
+	const redundancy = redundancyLine(delta);
+	const narrative = narrativeText?.trim() ?? "";
+	const body = [
+		head,
+		...errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines],
+		...segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines],
+		...narrative === "" ? [] : [NARRATIVE_HEADING, narrative],
+		...redundancy === "" ? [] : [redundancy]
+	].join("\n");
+	const retainedTokens = estimateTokens(body);
+	const sourceTokens = delta.segments.reduce((sum, segment) => sum + segment.textTokens, 0) + delta.errorLines.reduce((sum, entry) => sum + estimateTokens(entry.line), 0);
+	const footer = `Retained ≈${retainedTokens} tok / source ≈${sourceTokens} tok.`;
+	const text = `${body}\n${footer}`;
+	return {
+		turn: delta.turn,
+		startSeq: span.start,
+		endSeq: span.end,
+		head,
+		errorLines,
+		segmentLines,
+		redundancyLine: redundancy,
+		narrative,
+		footer,
+		retainedTokens,
+		sourceTokens,
+		text
+	};
+}
+//#endregion
+//#region src/runtime/turn-tail/delta.ts
+const EXEC_TOOLS = /^(exec|shell|run|run_code|bash|sh|pwsh|powershell|terminal|cmd)$/i;
+/**
+* Block types that are NOT rich content: they carry no attachment and the card
+* may be built over them.
+*
+* `reasoning`/`thinking` MUST be here. Real-corpus replay found 521 reasoning
+* blocks across 577 assistant messages on this host, so treating them as "rich"
+* skipped EVERY card with reason `rich-blocks` — the feature never landed a
+* single turn card on a reasoning model (spec's rich-block fail-open is for
+* images/attachments, not for the model's scratchpad).
+*/
+const NON_RICH_BLOCK_TYPES = /* @__PURE__ */ new Set([
+	"text",
+	"tool-call",
+	"reasoning",
+	"thinking"
+]);
+/** Whether a content array holds a block that must fail the whole card open. */
+function hasRichContentBlocks(content) {
+	if (!Array.isArray(content)) return false;
+	return content.some((block) => {
+		const type = block?.type;
+		return typeof type === "string" && !NON_RICH_BLOCK_TYPES.has(type);
+	});
+}
+/** Visible text of a content array: plain text blocks only (reasoning is not a message). */
+function visibleTextOf(content) {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content.filter((block) => block?.type === "text").map((block) => block.text).filter((text) => typeof text === "string").join("\n");
+}
+const EXIT_CODE_LINE = /\[exit code:\s*(?!0\b)-?\d+\s*\]|\[Command finished with exit code\s+(?!0\b)-?\d+\]|^exit_code=\s*(?!0\b)-?\d+$/;
+/** First non-empty line of a tool result, capped. */
+function firstLine(text, cap = 120) {
+	for (const raw of text.split("\n")) {
+		const line = raw.trim();
+		if (line !== "") return line.length > cap ? `${line.slice(0, cap)} …` : line;
+	}
+	return "";
+}
+/** First sentence (or first line) of assistant text, capped. */
+function firstSentence(text, cap = 160) {
+	const collapsed = text.replace(/\s+/g, " ").trim();
+	if (collapsed === "") return "";
+	const stops = [collapsed.search(/[。！？；]/), collapsed.search(/[.!?](?:\s|$)/)].filter((index) => index >= 0);
+	const stop = stops.length === 0 ? -1 : Math.min(...stops);
+	const sentence = stop >= 0 ? collapsed.slice(0, stop + 1) : collapsed;
+	return sentence.length > cap ? `${sentence.slice(0, cap)} …` : sentence;
+}
+/** Line count of a read result, gutter-aware (host prefixes `N: `). */
+function readLineCount(text) {
+	let count = 0;
+	for (const raw of text.split("\n")) if (raw.trim() !== "") count += 1;
+	return count;
+}
+function argumentField(argsJson, keys) {
+	if (argsJson === void 0 || argsJson === "") return void 0;
+	try {
+		const parsed = JSON.parse(argsJson);
+		if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return void 0;
+		const record = parsed;
+		for (const key of keys) if (record[key] !== void 0) return record[key];
+		return;
+	} catch {
+		return;
+	}
+}
+/** Read the call's target path from its arguments (file_path/path/filePath). */
+function pathFromArgs(argsJson) {
+	const value = argumentField(argsJson, [
+		"file_path",
+		"path",
+		"filePath"
+	]);
+	return typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
+}
+/** Read the call's offset/limit window when both look numeric. */
+function readRangeFromArgs(argsJson) {
+	const offset = argumentField(argsJson, ["offset"]);
+	const limit = argumentField(argsJson, ["limit"]);
+	const patch = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : void 0;
+	const offsetValue = patch(offset);
+	const limitValue = patch(limit);
+	if (offsetValue === void 0 && limitValue === void 0) return void 0;
+	return {
+		...offsetValue === void 0 ? {} : { offset: offsetValue },
+		...limitValue === void 0 ? {} : { limit: limitValue }
+	};
+}
+/** Verbatim failure lines for one event: rule families plus non-zero exit codes. */
+function verbatimFailureLines(text, seq, role, rules) {
+	const pool = linePool(text, {
+		seq,
+		role,
+		hardFailure: false,
+		...rules === void 0 ? {} : { extraPatterns: rules }
+	}).map((line) => line.text);
+	const exits = [];
+	for (const raw of text.split("\n")) {
+		const line = raw.trim();
+		if (EXIT_CODE_LINE.test(line)) exits.push(line);
+	}
+	return [...pool, ...exits];
+}
+/** Tool-result segment for the three grouped families. */
+function toolSegment(event) {
+	const name = event.toolName ?? "";
+	const text = event.text ?? "";
+	if (isReadToolName(name)) {
+		const path = pathFromArgs(event.argsJson) ?? firstLine(text, 80);
+		const range = readRangeFromArgs(event.argsJson);
+		return {
+			kind: "read",
+			seqs: [event.seq],
+			toolName: name,
+			...path === "" ? {} : { path },
+			...event.argsJson === void 0 ? {} : { argsJson: event.argsJson },
+			...range === void 0 ? {} : { readRange: range },
+			...event.argsJson === void 0 ? {} : { argsKey: `${name}\u0000${event.argsJson}` },
+			facts: [`${readLineCount(text)} 行`],
+			textTokens: estimateTokens(text)
+		};
+	}
+	if (isWriteToolName(name)) {
+		const path = pathFromArgs(event.argsJson);
+		return {
+			kind: "write",
+			seqs: [event.seq],
+			toolName: name,
+			...path === void 0 ? {} : { path },
+			...event.argsJson === void 0 ? {} : { argsJson: event.argsJson },
+			...event.argsJson === void 0 ? {} : { argsKey: `${name}\u0000${event.argsJson}` },
+			facts: [path === void 0 ? firstLine(text, 80) : path],
+			textTokens: estimateTokens(text)
+		};
+	}
+	const exec = EXEC_TOOLS.test(name);
+	const command = argumentField(event.argsJson, [
+		"command",
+		"cmd",
+		"script",
+		"code"
+	]);
+	return {
+		kind: "exec",
+		seqs: [event.seq],
+		toolName: name,
+		...event.argsJson === void 0 ? {} : { argsJson: event.argsJson },
+		...event.argsJson === void 0 ? {} : { argsKey: `${name}\u0000${event.argsJson}` },
+		facts: [...typeof command === "string" && command.trim() !== "" ? [command.trim().slice(0, 80)] : exec ? [] : [name === "" ? "tool" : name], firstLine(text, 120)],
+		textTokens: estimateTokens(text)
+	};
+}
+/** Rule 3: byte-identical tool + arguments repeats keep the last occurrence. */
+function dropDuplicateCalls(segments) {
+	const redundant = /* @__PURE__ */ new Set();
+	const lastByKey = /* @__PURE__ */ new Map();
+	for (let index = 0; index < segments.length; index += 1) {
+		const segment = segments[index];
+		if (segment?.kind === "read") continue;
+		const key = segment?.argsKey;
+		if (key === void 0 || key === "") continue;
+		const previous = lastByKey.get(key);
+		if (previous !== void 0) redundant.add(previous);
+		lastByKey.set(key, index);
+	}
+	return redundant;
+}
+/** Rules 1 + 2: per-path read folding with write interruption and subset coverage. */
+function dropSupersededReads(segments, redundant) {
+	const pending = /* @__PURE__ */ new Map();
+	for (let index = 0; index < segments.length; index += 1) {
+		if (redundant.has(index)) continue;
+		const segment = segments[index];
+		if (segment === void 0) continue;
+		if (segment.kind === "read" && segment.path !== void 0) {
+			const bucket = pending.get(segment.path) ?? [];
+			bucket.push(index);
+			pending.set(segment.path, bucket);
+			continue;
+		}
+		if (segment.kind === "write" && segment.path !== void 0) {
+			const bucket = pending.get(segment.path) ?? [];
+			for (const older of bucket.slice(0, -1)) redundant.add(older);
+			pending.set(segment.path, []);
+		}
+	}
+	for (const bucket of pending.values()) for (const older of bucket.slice(0, -1)) redundant.add(older);
+	const readsByPath = /* @__PURE__ */ new Map();
+	for (let index = 0; index < segments.length; index += 1) {
+		if (redundant.has(index)) continue;
+		const segment = segments[index];
+		if (segment?.kind !== "read" || segment.path === void 0) continue;
+		const bucket = readsByPath.get(segment.path) ?? [];
+		bucket.push(index);
+		readsByPath.set(segment.path, bucket);
+	}
+	for (const bucket of readsByPath.values()) for (let later = 1; later < bucket.length; later += 1) {
+		const laterIndex = bucket[later];
+		if (laterIndex === void 0) continue;
+		const laterSegment = segments[laterIndex];
+		if (laterSegment === void 0) continue;
+		const laterFull = laterSegment.readRange === void 0;
+		for (let earlier = 0; earlier < later; earlier += 1) {
+			const earlierIndex = bucket[earlier];
+			if (earlierIndex === void 0 || redundant.has(earlierIndex)) continue;
+			const earlierSegment = segments[earlierIndex];
+			if (earlierSegment === void 0) continue;
+			if (earlierSegment.readRange !== void 0 && (laterFull || (() => {
+				const aOffset = earlierSegment.readRange?.offset ?? 0;
+				const aLimit = earlierSegment.readRange?.limit;
+				if (aLimit === void 0) return false;
+				const bOffset = laterSegment.readRange?.offset ?? 0;
+				const bLimit = laterSegment.readRange?.limit;
+				return bOffset <= aOffset && (bLimit === void 0 || bOffset + bLimit >= aOffset + aLimit);
+			})())) redundant.add(earlierIndex);
+		}
+	}
+}
+/**
+* Compute one turn's delta. Never throws; every shape decision fails open
+* toward "less compression" (kept segments, kept lines).
+*/
+function computeTurnDelta(events, turn, rules) {
+	const segments = [];
+	const errorLines = [];
+	const omittedSeqs = [];
+	const seenLines = /* @__PURE__ */ new Set();
+	let closingText = "";
+	let hasRichBlocks = false;
+	const pushLines = (text, seq, role) => {
+		for (const line of verbatimFailureLines(text, seq, role, rules)) {
+			if (seenLines.has(line)) continue;
+			seenLines.add(line);
+			errorLines.push({
+				seq,
+				line
+			});
+		}
+	};
+	for (const event of events) {
+		if (event.hasRichBlocks === true) hasRichBlocks = true;
+		if (event.type === "turn/end" || event.type === "user/message") continue;
+		omittedSeqs.push(event.seq);
+		pushLines(event.text ?? "", event.seq, event.type === "assistant/message" ? "assistant" : "tool");
+		if (event.type === "assistant/message") {
+			if (event.text.trim() === "") continue;
+			if ((event.toolCalls ?? 0) === 0) closingText = event.text.trim();
+			segments.push({
+				kind: "assistant",
+				seqs: [event.seq],
+				facts: [firstSentence(event.text)],
+				textTokens: estimateTokens(event.text)
+			});
+			continue;
+		}
+		if (event.type === "tool/result") {
+			const segment = toolSegment(event);
+			if (segment !== null) segments.push(segment);
+		}
+	}
+	const redundantSegments = dropDuplicateCalls(segments);
+	dropSupersededReads(segments, redundantSegments);
+	const kept = [];
+	const redundantSeqs = [];
+	const foldedByPath = /* @__PURE__ */ new Map();
+	for (let index = 0; index < segments.length; index += 1) {
+		const segment = segments[index];
+		if (segment === void 0) continue;
+		if (!redundantSegments.has(index)) continue;
+		redundantSeqs.push(...segment.seqs);
+		if (segment.path !== void 0) foldedByPath.set(segment.path, (foldedByPath.get(segment.path) ?? 0) + 1);
+	}
+	for (let index = 0; index < segments.length; index += 1) {
+		const segment = segments[index];
+		if (segment === void 0 || redundantSegments.has(index)) continue;
+		const folded = segment.path === void 0 ? 0 : foldedByPath.get(segment.path) ?? 0;
+		kept.push(folded === 0 ? segment : {
+			...segment,
+			merged: (segment.merged ?? 1) + folded
+		});
+	}
+	return {
+		turn,
+		segments: kept,
+		redundantSeqs,
+		errorLines,
+		omittedSeqs,
+		closingText,
+		hasRichBlocks
+	};
+}
+//#endregion
+//#region src/runtime/turn-tail/noise.ts
+/**
+* Turn-tail pre-processing noise rules (plan turntail-fix, spec B).
+*
+* The turn-tail pass excludes CROSS-TURN accumulated noise before the card is
+* built — the same place and the same way historical file reads are excluded:
+*
+*   1. `superseded-read` — an older read of a path that a later read on the
+*      surface already superseded;
+*   2. `progress-notice` — the progress-union protocol reminder injected once
+*      per turn while its board is off (883 chars / ~347 tok each; a real
+*      session held 7 of them at once, 2.4k tok, until native compaction ate
+*      them wholesale).
+*
+* A rule selects whole events, the plan merges contiguous seqs into one
+* replacement range per run, and the card assembly skips every excluded seq.
+* Only events that are CURRENT surface nodes are selectable: a replacement can
+* only shadow what the surface still holds.
+*
+* @module runtime/turn-tail/noise
+*/
+/** The exact provenance triple of a progress-union protocol reminder (B2). */
+function matchesProgressNotice(event) {
+	if (event.type !== "user/message") return false;
+	const source = event.source;
+	return source?.kind === "plugin:dsh-progress-union" && source.form === "notice" && source.summary === "任务进度上报协议";
+}
+/** Historical progress-union reminders, newest `keepRecent` kept (B3, default 1). */
+function progressNoticeRule(keepRecent = 1) {
+	return {
+		id: "progress-notice",
+		label: "[progress-notice 已折叠]",
+		keepRecent,
+		select: (events) => events.filter(matchesProgressNotice)
+	};
+}
+function readCandidates(events) {
+	const out = [];
+	for (const event of events) {
+		if (event.type !== "tool/result" || !isReadToolName(event.toolName ?? "")) continue;
+		const path = pathFromArgs(event.argsJson);
+		if (path === void 0) continue;
+		const range = readRangeFromArgs(event.argsJson);
+		out.push({
+			event,
+			...range === void 0 ? {} : { range },
+			path
+		});
+	}
+	return out;
+}
+/**
+* Whether a later read on the same path already superseded this one — the
+* shared predicate the historical-read aging path and this rule both use.
+*/
+function isSupersededRead$1(candidate, laterReads) {
+	for (const later of laterReads) {
+		if (later.path !== candidate.path) continue;
+		if (later.range === void 0) return true;
+		if (candidate.range === void 0) continue;
+		const aOffset = candidate.range.offset ?? 0;
+		const aLimit = candidate.range.limit;
+		if (aLimit === void 0) continue;
+		const bOffset = later.range.offset ?? 0;
+		const bLimit = later.range.limit;
+		if (bOffset <= aOffset && (bLimit === void 0 || bOffset + bLimit >= aOffset + aLimit)) return true;
+	}
+	return false;
+}
+/** Historical file reads superseded by a later read of the same path. */
+function supersededReadRule(keepRecent = 0) {
+	return {
+		id: "superseded-read",
+		label: "[superseded-read 已折叠]",
+		keepRecent,
+		select: (events) => {
+			const candidates = readCandidates(events);
+			const selected = [];
+			for (let index = 0; index < candidates.length; index += 1) {
+				const candidate = candidates[index];
+				if (candidate === void 0) continue;
+				if (isSupersededRead$1(candidate, candidates.slice(index + 1))) selected.push(candidate.event);
+			}
+			return selected;
+		}
+	};
+}
+/** Merge an ascending seq list into contiguous runs. */
+function contiguousRuns(seqs) {
+	const runs = [];
+	for (const seq of [...seqs].sort((a, b) => a - b)) {
+		const last = runs[runs.length - 1];
+		const previous = last?.[last.length - 1];
+		if (last !== void 0 && previous !== void 0 && seq === previous + 1) last.push(seq);
+		else runs.push([seq]);
+	}
+	return runs;
+}
+/**
+* Collect the noise plan for one turn. Only current surface nodes are
+* selectable; `keepRecent` drops the newest selected events per rule.
+*/
+function collectNoise(scan, _turn, rules) {
+	const onSurface = new Set(scan.surfaceSeqs);
+	const bySeq = /* @__PURE__ */ new Map();
+	for (const event of scan.events) if (onSurface.has(event.seq)) bySeq.set(event.seq, event);
+	const visible = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+	const excludedSeqs = /* @__PURE__ */ new Set();
+	const hits = [];
+	let tokens = 0;
+	for (const rule of rules) {
+		const selected = [...rule.select(visible)].filter((event) => onSurface.has(event.seq)).sort((a, b) => a.seq - b.seq);
+		const keep = Math.max(0, rule.keepRecent);
+		const foldable = keep === 0 ? selected : selected.slice(0, Math.max(0, selected.length - keep));
+		for (const run of contiguousRuns(foldable.map((event) => event.seq))) {
+			const runTokens = run.map((seq) => bySeq.get(seq)).filter((event) => event !== void 0).reduce((sum, event) => sum + estimateTokens(event.text ?? ""), 0);
+			const first = run[0];
+			const last = run[run.length - 1];
+			if (first === void 0 || last === void 0) continue;
+			hits.push({
+				rule: rule.id,
+				seqs: run,
+				start: first,
+				end: last,
+				tokens: runTokens,
+				label: rule.label
+			});
+			for (const seq of run) excludedSeqs.add(seq);
+			tokens += runTokens;
+		}
+	}
+	return {
+		hits,
+		excludedSeqs,
+		tokens,
+		rules: rules.map((rule) => rule.id)
+	};
+}
+/** Three switches, one executor (spec A3). Sediment wins over tail-trim. */
+function resolveTurnTailMode(settings) {
+	if (settings?.sediment?.enabled === true) return {
+		mode: "turn-card",
+		useFold: settings.intentSummary?.enabled === true,
+		tailRoundsKept: Math.min(3, Math.max(0, settings.sediment.tailRoundsKept ?? 0))
+	};
+	if (settings?.tailTrim?.enabled === true) return {
+		mode: "tail-trim",
+		reason: "single-round",
+		tailRoundsKept: 1
+	};
+	return {
+		mode: "off",
+		reason: "no-switch-enabled"
+	};
+}
+function usable(value) {
+	return Number.isFinite(value) && value >= 0;
+}
+/** Evaluate the trigger gate. Window unknown fails CLOSED (spec A4). */
+function evaluateTurnTailGate(input) {
+	const floorFraction = input.floorFraction ?? .8;
+	const floorCap = input.floorCapTokens ?? 45e4;
+	const growth = input.growthTokens ?? 5e4;
+	const snapshot = (decision, reason, floor) => ({
+		...input,
+		decision,
+		floor,
+		reason
+	});
+	const floor = input.contextWindow === void 0 ? Number.POSITIVE_INFINITY : Math.min(input.contextWindow * floorFraction, floorCap);
+	if (!input.enabled) return snapshot(false, "disabled", floor);
+	if (input.contextWindow === void 0 || !usable(input.contextWindow)) return snapshot(false, "no-window", floor);
+	if (!usable(input.liveTokens)) return snapshot(false, "below-floor", floor);
+	if (!(input.liveTokens > floor)) return snapshot(false, "below-floor", floor);
+	if (!usable(input.baselineTokens)) return snapshot(false, "below-growth", floor);
+	if (!(input.liveTokens - input.baselineTokens > growth)) return snapshot(false, "below-growth", floor);
+	return snapshot(true, "passed", floor);
+}
+/**
+* A1b: the host forced a FULL compaction while the turn was open — either a
+* still-open `compaction/start` at the tail, or a `compact-checkpoint` whose
+* shadowed window already covers this turn's events. Yielding is the whole
+* point: the host swallowed that range already.
+*/
+function isMidTurnForcedCompaction(events, turn) {
+	let compactionOpen = false;
+	for (let index = events.length - 1; index >= 0; index -= 1) {
+		const type = events[index]?.type;
+		if (type === "compaction/end") break;
+		if (type === "compaction/start") {
+			compactionOpen = true;
+			break;
+		}
+	}
+	if (compactionOpen) return true;
+	const turnSeqs = /* @__PURE__ */ new Set();
+	for (const event of events) {
+		if (event.data?.turn !== turn) continue;
+		turnSeqs.add(event.seq);
+	}
+	if (turnSeqs.size === 0) return false;
+	for (const event of events) {
+		if (event.type !== "user/message") continue;
+		const shadowed = event.data?.shadowedSeqs;
+		const range = event.data?.shadowedRange;
+		if (shadowed === void 0 && range === void 0) continue;
+		if (shadowed !== void 0 && [...turnSeqs].some((seq) => shadowed.includes(seq))) return true;
+		if (range?.start !== void 0 && range.end !== void 0) {
+			for (const seq of turnSeqs) if (seq >= range.start && seq <= range.end) return true;
+		}
+	}
+	return false;
+}
+//#endregion
+//#region src/runtime/turn-tail/index.ts
+/**
+* Turn-tail executor — the single entry point wiring site and tests share
+* (plan turntail-fix, task_3.2/spec §二).
+*
+* One `turn/end` seam does two independent things:
+*
+*   B (noise)  ALWAYS, regardless of the 450k gate and of all three switches:
+*              fold cross-turn accumulated noise (historical reads, historical
+*              progress-union reminders) into one-line stubs. The measured
+*              session held 7 notices / 2.4k tok on a surface of ~85k, which the
+*              card gate would never reach — that decoupling is the whole point
+*              of spec B6.
+*   A (card)   only when `resolveTurnTailMode` names an executor AND the
+*              window gate passes: replace this turn's assistant/tool events
+*              with the delta card (all of them, including the last round;
+*              the only exemption is A1b's mid-turn host compaction).
+*
+* Every step is fail-open and independently recorded: one failed noise run or
+* one refused card leaves the rest of the seam intact.
+*
+* @module runtime/turn-tail
+*/
+function noiseRules(settings) {
+	const rules = [];
+	if (settings.supersededRead) rules.push(supersededReadRule());
+	if (settings.progressNotice) rules.push(progressNoticeRule(settings.keepRecent));
+	return rules;
+}
+/** Max noise runs folded per seam: bounds the append burst, never the pass. */
+const MAX_NOISE_RUNS = 16;
+/**
+* Plan and publish one turn tail. Synchronous by design: it runs inside the
+* `turn/end` seam, and every branch is bounded work (no model call unless the
+* caller supplied one already-resolved narrative).
+*/
+function planAndPublishTurnTail(session, turn, deps) {
+	const mode = resolveTurnTailMode(deps.settings);
+	const noisePlan = collectNoise(deps.scan, turn, noiseRules(deps.noise));
+	const noiseSummary = {
+		hits: noisePlan.hits.length,
+		tokens: noisePlan.tokens,
+		rules: noisePlan.rules
+	};
+	const record = (entry) => {
+		try {
+			deps.record?.({
+				ts: (/* @__PURE__ */ new Date()).toISOString(),
+				sessionId: String(session.id),
+				...entry
+			});
+		} catch (error) {
+			deps.warn?.("record-failed", error);
+		}
+	};
+	if (isMidTurnForcedCompaction(deps.compactionProbes, turn)) {
+		record({
+			turn,
+			mode: mode.mode,
+			decision: "skipped",
+			reason: "yield-mid-turn-compaction",
+			tokensBefore: 0,
+			tokensAfter: 0,
+			errorLinesCount: 0,
+			redundantCount: 0,
+			noise: noiseSummary
+		});
+		return {
+			decision: "skipped",
+			reason: "yield-mid-turn-compaction",
+			mode: mode.mode,
+			noise: noiseSummary
+		};
+	}
+	let surface = [...deps.scan.surfaceSeqs];
+	let foldedNoise = 0;
+	let noiseTokens = 0;
+	for (const hit of noisePlan.hits.slice(0, MAX_NOISE_RUNS)) try {
+		const wanted = new Set(hit.seqs);
+		const positions = [];
+		surface.forEach((seq, index) => {
+			if (wanted.has(seq)) positions.push(index);
+		});
+		const first = positions[0];
+		const last = positions[positions.length - 1];
+		if (first === void 0 || last === void 0) continue;
+		const slice = surface.slice(first, last + 1);
+		const published = publishNoiseStub(session, {
+			...hit,
+			start: slice[0] ?? hit.start,
+			end: slice[slice.length - 1] ?? hit.end,
+			seqs: slice
+		});
+		if (published.ok && published.replacementSeq !== void 0) {
+			foldedNoise += 1;
+			noiseTokens += hit.tokens;
+			surface = [
+				...surface.slice(0, first),
+				published.replacementSeq,
+				...surface.slice(last + 1)
+			];
+		} else deps.warn?.(`noise-${hit.rule}:${published.reason}`, void 0);
+	} catch (error) {
+		deps.warn?.(`noise-${hit.rule}-threw`, error);
+	}
+	if (mode.mode === "off") {
+		record({
+			turn,
+			mode: mode.mode,
+			decision: "skipped",
+			reason: "mode-off",
+			tokensBefore: 0,
+			tokensAfter: 0,
+			errorLinesCount: 0,
+			redundantCount: 0,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		});
+		return {
+			decision: "skipped",
+			reason: "mode-off",
+			mode: mode.mode,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		};
+	}
+	if (mode.mode === "tail-trim") {
+		record({
+			turn,
+			mode: mode.mode,
+			decision: "skipped",
+			reason: "delegated-tail-trim",
+			tokensBefore: 0,
+			tokensAfter: 0,
+			errorLinesCount: 0,
+			redundantCount: 0,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		});
+		return {
+			decision: "skipped",
+			reason: "delegated-tail-trim",
+			mode: mode.mode,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		};
+	}
+	const gate = evaluateTurnTailGate({
+		enabled: true,
+		liveTokens: deps.liveTokens,
+		contextWindow: deps.contextWindow,
+		baselineTokens: deps.baselineTokens
+	});
+	if (!gate.decision) {
+		record({
+			turn,
+			mode: mode.mode,
+			decision: "skipped",
+			reason: gate.reason,
+			tokensBefore: 0,
+			tokensAfter: 0,
+			errorLinesCount: 0,
+			redundantCount: 0,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		});
+		return {
+			decision: "skipped",
+			reason: gate.reason,
+			mode: mode.mode,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		};
+	}
+	const excluded = noisePlan.excludedSeqs;
+	const delta = computeTurnDelta(deps.projectedEvents.filter((event) => !excluded.has(event.seq)), turn);
+	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0);
+	if (card === null) {
+		record({
+			turn,
+			mode: mode.mode,
+			decision: "skipped",
+			reason: delta.hasRichBlocks ? "rich-blocks" : "empty-delta",
+			tokensBefore: 0,
+			tokensAfter: 0,
+			errorLinesCount: delta.errorLines.length,
+			redundantCount: delta.redundantSeqs.length,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		});
+		return {
+			decision: "skipped",
+			reason: delta.hasRichBlocks ? "rich-blocks" : "empty-delta",
+			mode: mode.mode,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		};
+	}
+	const saving = card.sourceTokens - card.retainedTokens;
+	if (saving <= 0) {
+		record({
+			turn,
+			mode: mode.mode,
+			decision: "skipped",
+			reason: "no-gain",
+			tokensBefore: card.sourceTokens,
+			tokensAfter: card.retainedTokens,
+			errorLinesCount: delta.errorLines.length,
+			redundantCount: delta.redundantSeqs.length,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		});
+		return {
+			decision: "skipped",
+			reason: "no-gain",
+			mode: mode.mode,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		};
+	}
+	const guardRatio = deps.rewriteGuardRatio ?? 3;
+	const tailTokens = deps.tailTokens ?? 0;
+	if (!(saving > 0) || tailTokens > 0 && saving < tailTokens * guardRatio) {
+		record({
+			turn,
+			mode: mode.mode,
+			decision: "skipped",
+			reason: "rewrite-guard",
+			tokensBefore: card.sourceTokens,
+			tokensAfter: card.retainedTokens,
+			errorLinesCount: delta.errorLines.length,
+			redundantCount: delta.redundantSeqs.length,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		});
+		return {
+			decision: "skipped",
+			reason: "rewrite-guard",
+			mode: mode.mode,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		};
+	}
+	const shadowed = delta.omittedSeqs.filter((seq) => !excluded.has(seq)).sort((a, b) => a - b);
+	const owned = new Set(shadowed);
+	const ownedPositions = [];
+	surface.forEach((seq, index) => {
+		if (owned.has(seq)) ownedPositions.push(index);
+	});
+	const firstPosition = ownedPositions[0];
+	const lastPosition = ownedPositions[ownedPositions.length - 1];
+	const spanSeqs = firstPosition === void 0 || lastPosition === void 0 ? [] : surface.slice(firstPosition, lastPosition + 1);
+	const firstSeq = spanSeqs[0];
+	const lastSeq = spanSeqs[spanSeqs.length - 1];
+	if (firstSeq === void 0 || lastSeq === void 0) {
+		record({
+			turn,
+			mode: mode.mode,
+			decision: "skipped",
+			reason: "empty-span",
+			tokensBefore: card.sourceTokens,
+			tokensAfter: card.retainedTokens,
+			errorLinesCount: delta.errorLines.length,
+			redundantCount: delta.redundantSeqs.length,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		});
+		return {
+			decision: "skipped",
+			reason: "empty-span",
+			mode: mode.mode,
+			noise: {
+				...noiseSummary,
+				hits: foldedNoise,
+				tokens: noiseTokens
+			}
+		};
+	}
+	const published = publishTextOverSpan(session, card.text, card.sourceTokens, {
+		startSeq: firstSeq,
+		endSeq: lastSeq,
+		shadowedSeqs: spanSeqs
+	});
+	record({
+		turn,
+		mode: mode.mode,
+		decision: published.ok ? "landed" : "skipped",
+		reason: published.reason,
+		spanSeqs: [firstSeq, lastSeq],
+		tokensBefore: card.sourceTokens,
+		tokensAfter: card.retainedTokens,
+		errorLinesCount: delta.errorLines.length,
+		redundantCount: delta.redundantSeqs.length,
+		noise: {
+			...noiseSummary,
+			hits: foldedNoise,
+			tokens: noiseTokens
+		}
+	});
+	if (published.ok) try {
+		deps.onLanded?.(saving, card, published.replacementSeq ?? 0);
+	} catch (error) {
+		deps.warn?.("on-landed-failed", error);
+	}
+	else deps.warn?.(published.reason, void 0);
+	return {
+		decision: published.ok ? "landed" : "skipped",
+		reason: published.reason,
+		mode: mode.mode,
+		noise: {
+			...noiseSummary,
+			hits: foldedNoise,
+			tokens: noiseTokens
+		},
+		card,
+		...published.replacementSeq === void 0 ? {} : { replacementSeq: published.replacementSeq },
+		seqsBefore: spanSeqs.length
+	};
+}
 //#endregion
 //#region src/runtime/sediment-guard.ts
 /** Omnibus tool names that mark a PTC/code-mode session (both host lines). */
@@ -4689,6 +5735,10 @@ function sedimentEventText(event) {
 		return record !== null && record.type === "text" && typeof record.text === "string";
 	}).map((block) => block.text).join("\n");
 }
+/** Content array of a projected event (message.content, or content itself). */
+function surfaceContent(data) {
+	return (data?.message ?? data)?.content;
+}
 /** 节省统计配对键用原文(纯文本块才可配对;富内容返回 undefined)。 */
 function originalTextForSavings(candidate) {
 	return flattenPlainText(viewToolResult(candidate.event.data.message).blocks);
@@ -4770,6 +5820,7 @@ var ToolResultPruner = class extends Service {
 			intentChannels: /* @__PURE__ */ new WeakMap(),
 			projectedSavings: /* @__PURE__ */ new WeakSet(),
 			pendingIntentFolds: /* @__PURE__ */ new WeakMap(),
+			intentFoldTexts: /* @__PURE__ */ new WeakMap(),
 			intentFoldedSeqs: /* @__PURE__ */ new WeakMap(),
 			intentBaselines: /* @__PURE__ */ new WeakMap(),
 			callsCache: /* @__PURE__ */ new WeakMap()
@@ -4944,7 +5995,10 @@ var ToolResultPruner = class extends Service {
 			}
 		}
 		if (!landed.some((entry) => entry.stage === "pressure")) this.auditHistoryEvaluation(session, policy, view, historyAllowed, historyOutcome);
-		if (policy.tailTrim?.enabled === true) {
+		if (resolveTurnTailMode({
+			...this.activeSettings(session),
+			tailTrim: { enabled: policy.tailTrim?.enabled === true }
+		}).mode === "tail-trim") {
 			const tailView = measureForCompaction(this.ctx, session);
 			this.landOldestTailTrimGroup(session, policy, tailView);
 		} else this.auditComponent(session, policy, "tail-trim", "pressure", "disabled", "profile-policy");
@@ -5045,14 +6099,13 @@ var ToolResultPruner = class extends Service {
 	* downstream work; committed cards flush like any other surface write.
 	*/
 	sedimentTurnEnd(session) {
-		const settings = this.activeSettings(session).sediment;
-		if (settings === void 0 || settings.enabled !== true) return;
-		const events = sessionEvents(session);
+		const settings = this.activeSettings(session);
+		const events = looseEvents(session);
 		let turn;
 		for (let index = events.length - 1; index >= 0; index -= 1) {
 			const candidate = events[index];
 			if (candidate?.type === "turn/end") {
-				const value = candidate.data.turn;
+				const value = looseData(candidate)?.turn;
 				if (typeof value === "number") {
 					turn = value;
 					break;
@@ -5060,39 +6113,157 @@ var ToolResultPruner = class extends Service {
 			}
 		}
 		if (turn === void 0) return;
-		const orchestrator = this.sedimentOrchestratorFor(session, settings);
-		let officialCheckpointSeq;
-		for (const seq of [...session.surface.nodes].reverse()) {
-			const event = events[seq];
-			if (event?.type !== "user/message") continue;
-			if (event.data.source?.kind === "compact-checkpoint") {
-				officialCheckpointSeq = seq;
-				break;
+		const policy = this.activePolicy(session);
+		const thresholdPercent = settings.autoCompact.thresholdPercent;
+		const contextWindow = policy?.autoCompactTokens !== void 0 && thresholdPercent > 0 ? Math.round(policy.autoCompactTokens / (thresholdPercent / 100)) : this.contextWindowForRequest(session);
+		const view = measureForCompaction(this.ctx, session);
+		const callInfo = this.turnTailCallInfo(events);
+		const sediment = settings.sediment;
+		const outcome = planAndPublishTurnTail(session, turn, {
+			settings: {
+				...settings,
+				tailTrim: { enabled: policy?.tailTrim?.enabled === true }
+			},
+			projectedEvents: this.projectTurnTailEvents(events, turn, callInfo),
+			scan: this.turnTailNoiseScan(session, events, callInfo),
+			compactionProbes: this.turnTailCompactionProbes(events),
+			liveTokens: view.totalTokens,
+			baselineTokens: this.state.intentBaselines.get(session) ?? 0,
+			contextWindow,
+			noise: {
+				progressNotice: sediment?.noiseProgressNotice !== false,
+				supersededRead: true,
+				keepRecent: sediment?.noiseKeepRecentNotices ?? 1
+			},
+			rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
+			...this.state.intentFoldTexts.has(session) ? { foldNarrative: () => this.state.intentFoldTexts.get(session) } : {},
+			record: (entry) => appendTurnTailDecision(entry),
+			onLanded: (savedTokens, card, replacementSeq) => {
+				this.sedimentCuts.set(String(session.id), (this.sedimentCuts.get(String(session.id)) ?? 0) + 1);
+				this.state.intentBaselines.set(session, view.totalTokens);
+				const shadowed = [.../* @__PURE__ */ new Set([card.startSeq, card.endSeq])].filter((seq) => seq > 0);
+				const originalText = shadowed.map((seq) => sedimentEventText(events[seq])).filter((text) => text !== "").join("\n");
+				if (originalText !== "") getSavingsLedger().recordSaving({
+					sessionId: String(session.id),
+					component: "sediment",
+					tokensBefore: card.sourceTokens,
+					tokensAfter: card.retainedTokens,
+					basis: "characters",
+					sourceSeq: card.startSeq,
+					replacementSeq,
+					originalText
+				});
+				appendCut({
+					ts: (/* @__PURE__ */ new Date()).toISOString(),
+					sessionId: String(session.id),
+					strategy: "big-knife",
+					component: "sediment",
+					eventSeqs: shadowed,
+					tokensBefore: card.sourceTokens,
+					tokensAfter: card.retainedTokens,
+					netGain: savedTokens,
+					cacheRecomputeEst: 0,
+					cardRef: `session://${String(session.id)}/event/${card.startSeq}`,
+					profile: settings.profile
+				});
+				try {
+					this.ctx.sessions?.flush?.(session);
+				} catch {}
+			},
+			warn: (reason, error) => {
+				this.ctx.logger.debug?.("context-compression turn-tail %s (%s)", reason, String(session.id));
+				if (error !== void 0) this.auditFailure(session, "pressure", "sediment", error);
 			}
-		}
-		let compactionOpen = false;
-		for (let index = events.length - 1; index >= 0; index -= 1) {
-			const type = events[index]?.type;
-			if (type === "compaction/end") break;
-			if (type === "compaction/start") {
-				compactionOpen = true;
-				break;
-			}
-		}
-		orchestrator.handleTurnEnd(session, turn, {
-			lastEventType: "turn/end",
-			inFlightRequest: this.state.activeRequestBoundaries.get(session) !== void 0,
-			compactionOpen,
-			officialCheckpointSeq,
-			resumeFirstBatch: false
-		}).then((outcome) => {
-			if (outcome.committed) try {
-				this.ctx.sessions?.flush?.(session);
-			} catch {}
-		}).catch((error) => {
-			this.auditFailure(session, "pressure", "sediment", error);
-			this.ctx.logger.warn("context-compression sediment commit failed open: %o", error);
 		});
+		if (outcome.decision === "landed") this.ctx.logger.info("context-compression turn-tail landed (%s): turn %d mode=%s saved=%d tok noise=%d", String(session.id), turn, outcome.mode, (outcome.card?.sourceTokens ?? 0) - (outcome.card?.retainedTokens ?? 0), outcome.noise.tokens);
+	}
+	/** call-id → tool name/args map for turn-tail projections. */
+	turnTailCallInfo(events) {
+		const map = /* @__PURE__ */ new Map();
+		for (const event of events) {
+			if (event.type !== "assistant/message") continue;
+			for (const raw of looseContent(event)) {
+				const block = raw;
+				if (block === null || block.type !== "tool-call" || typeof block.id !== "string") continue;
+				map.set(block.id, {
+					name: String(block.name ?? "tool"),
+					argsJson: typeof block.arguments === "string" ? block.arguments : JSON.stringify(block.arguments ?? {})
+				});
+			}
+		}
+		return (callId) => callId === void 0 ? void 0 : map.get(callId);
+	}
+	/** Project this turn's surface events for the delta extractor (rich blocks flagged). */
+	projectTurnTailEvents(events, turn, callInfo) {
+		const out = [];
+		for (const event of events) {
+			const type = event.type;
+			const seq = event.seq;
+			if (typeof seq !== "number") continue;
+			const data = looseData(event);
+			if (type !== "turn/end" && data?.turn !== turn) continue;
+			const callId = (data?.message)?.toolCallId;
+			const projected = projectSurfaceEvent(seq, {
+				type,
+				...data === void 0 ? {} : { data }
+			}, callInfo(typeof callId === "string" ? callId : void 0));
+			if (projected === null) continue;
+			const content = surfaceContent(data);
+			out.push({
+				...projected,
+				...type === "assistant/message" ? { text: visibleTextOf(content) } : {},
+				...hasRichContentBlocks(content) ? { hasRichBlocks: true } : {}
+			});
+		}
+		return out;
+	}
+	/** Whole-session projection + live surface for cross-turn noise selection. */
+	turnTailNoiseScan(session, events, callInfo) {
+		const scanEvents = [];
+		for (const event of events) {
+			const seq = event.seq;
+			if (typeof seq !== "number") continue;
+			const type = event.type;
+			if (type !== "user/message" && type !== "tool/result" && type !== "assistant/message") continue;
+			const data = looseData(event);
+			const source = data?.source;
+			const callId = (data?.message)?.toolCallId;
+			const info = callInfo(typeof callId === "string" ? callId : void 0);
+			scanEvents.push({
+				seq,
+				type,
+				text: sedimentEventText(event),
+				...source === void 0 ? {} : { source },
+				...info === void 0 ? {} : {
+					toolName: info.name,
+					argsJson: info.argsJson
+				}
+			});
+		}
+		return {
+			events: scanEvents,
+			surfaceSeqs: [...session.surface.nodes].map(Number)
+		};
+	}
+	/** Compaction probes for the A1b evasion check (open compaction / checkpoint cover). */
+	turnTailCompactionProbes(events) {
+		const probes = [];
+		for (const event of events) {
+			const seq = event.seq;
+			if (typeof seq !== "number") continue;
+			const data = looseData(event);
+			const sourceEventSeqs = event.sourceEventSeqs;
+			const shadowed = Array.isArray(sourceEventSeqs) ? sourceEventSeqs.filter((entry) => typeof entry === "number") : Array.isArray(data?.shadowedSeqs) ? data.shadowedSeqs.filter((entry) => typeof entry === "number") : void 0;
+			probes.push({
+				seq,
+				type: event.type,
+				...data === void 0 ? {} : { data: {
+					...typeof data.turn === "number" ? { turn: data.turn } : {},
+					...shadowed === void 0 ? {} : { shadowedSeqs: shadowed }
+				} }
+			});
+		}
+		return probes;
 	}
 	sedimentOrchestratorFor(session, settings) {
 		let orchestrator = this.sedimentOrchestrators.get(session);
@@ -5533,6 +6704,7 @@ var ToolResultPruner = class extends Service {
 			});
 			return;
 		}
+		this.state.intentFoldTexts.set(session, parsed.summary);
 		this.state.pendingIntentFolds.set(session, {
 			createdAt: Date.now(),
 			turn,

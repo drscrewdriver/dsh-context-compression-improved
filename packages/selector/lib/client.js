@@ -81,7 +81,12 @@ window.__ModuleLoader__.load({
 			granularity: "turn",
 			minClosingTokens: 120,
 			rewriteGuardRatio: 3,
-			maxTurnSpanTokens: 32e3
+			maxTurnSpanTokens: 32e3,
+			tailRoundsKept: 0,
+			floorFraction: .8,
+			floorCapTokens: 45e4,
+			noiseProgressNotice: true,
+			noiseKeepRecentNotices: 1
 		};
 		/**
 		* Browser-safe mirror of the runtime sediment section (absent inherits the off
@@ -98,6 +103,11 @@ window.__ModuleLoader__.load({
 				"rewriteGuardRatio",
 				"maxTurnSpanTokens",
 				"extraSignalPatterns",
+				"tailRoundsKept",
+				"floorFraction",
+				"floorCapTokens",
+				"noiseProgressNotice",
+				"noiseKeepRecentNotices",
 				"foldMode",
 				"foldBaseUrl",
 				"foldBaseUrlKey",
@@ -139,12 +149,24 @@ window.__ModuleLoader__.load({
 			if (value.extraSignalPatterns !== void 0) {
 				if (!Array.isArray(value.extraSignalPatterns) || value.extraSignalPatterns.some((entry) => typeof entry !== "string" || !isSafeSignalPattern(entry))) return void 0;
 			}
+			for (const key of ["tailRoundsKept", "noiseKeepRecentNotices"]) {
+				const entry = value[key];
+				if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < 0 || entry > 3)) return void 0;
+			}
+			if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction <= 0 || value.floorFraction > 1)) return void 0;
+			if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens <= 0)) return void 0;
+			if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") return void 0;
 			return {
 				enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
 				granularity: value.granularity ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
 				minClosingTokens: value.minClosingTokens ?? DEFAULT_SEDIMENT_SETTINGS.minClosingTokens,
 				rewriteGuardRatio: value.rewriteGuardRatio ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
 				maxTurnSpanTokens: value.maxTurnSpanTokens ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
+				tailRoundsKept: value.tailRoundsKept ?? 0,
+				floorFraction: value.floorFraction ?? .8,
+				floorCapTokens: value.floorCapTokens ?? 45e4,
+				noiseProgressNotice: value.noiseProgressNotice ?? true,
+				noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
 				...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
 				...value.foldMode === void 0 ? {} : { foldMode: value.foldMode },
 				...value.foldBaseUrl === void 0 ? {} : { foldBaseUrl: value.foldBaseUrl },

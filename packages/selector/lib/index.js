@@ -1,4 +1,4 @@
-import { Bt as getSavingsLedger, C as getStatsStore, Ct as INTENT_GATE_FLOOR_FRACTION, Dt as getLastIntentFold, Et as getAdvisorState, Ft as setSummaryOverride, K as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Ot as getObservedIntentEnabled, S as ensureStatsStore, T as resolveStatsDshHome, Y as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, _ as getStatsActiveSessionId, _t as drsTotalsFragment, a as configureStatsBackfillTrigger, bt as mergeCompositionByComponent, d as resumeStatsBackfill, f as cancelPendingUsageFlushes, ft as unavailableTokenCount, gt as buildMonitorSnapshot, h as flushPendingUsageNow, ht as applySessionOverride, kt as getSummaryOverride, l as kickStatsBackfillOnRouteHit, mt as deepSeekV4TokenizerForModel, n as readCuts, o as discoverBackfillSessionLogs, pt as decodeSessionLogBytes, q as ContextCompressionSettingsSchema, r as estimateIntegralMoney, s as getStatsBackfillStatus, u as pauseStatsBackfill, vt as estimateSavingsPricing, w as statsPersistenceState, wt as INTENT_GATE_GROWTH_TOKENS, x as closeStatsStore, yt as isSessionOverrideAction, zt as resolveOfficialDeepSeekPrice } from "./cut-index.js";
+import { At as getObservedIntentEnabled, C as closeStatsStore, D as resolveStatsDshHome, E as statsPersistenceState, Et as INTENT_GATE_GROWTH_TOKENS, Ht as getSavingsLedger, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Lt as setSummaryOverride, Ot as getAdvisorState, St as mergeCompositionByComponent, T as getStatsStore, Tt as INTENT_GATE_FLOOR_FRACTION, Vt as resolveOfficialDeepSeekPrice, Y as ContextCompressionSettingsSchema, Z as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, _ as flushPendingUsageNow, _t as applySessionOverride, a as estimateIntegralMoney, bt as estimateSavingsPricing, c as discoverBackfillSessionLogs, d as kickStatsBackfillOnRouteHit, f as pauseStatsBackfill, gt as deepSeekV4TokenizerForModel, ht as decodeSessionLogBytes, i as readCuts, jt as getSummaryOverride, kt as getLastIntentFold, l as getStatsBackfillStatus, m as cancelPendingUsageFlushes, mt as unavailableTokenCount, n as readTurnTailDecisions, p as resumeStatsBackfill, s as configureStatsBackfillTrigger, vt as buildMonitorSnapshot, w as ensureStatsStore, xt as isSessionOverrideAction, y as getStatsActiveSessionId, yt as drsTotalsFragment } from "./turntail-index.js";
 import { a as noteResolvedSettingsService, i as detectHostGeneration, r as compatLog } from "./tool-result.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
@@ -1598,6 +1598,7 @@ const SAVINGS_ROUTES = ["/endpoint/dsh-context-compression-improved/savings", "/
 const MONITOR_ROUTES = ["/endpoint/dsh-context-compression-improved/monitor", "/api/dsh-context-compression-improved/monitor"];
 const SAVINGS_SESSIONS_ROUTES = ["/endpoint/dsh-context-compression-improved/savings/sessions", "/api/dsh-context-compression-improved/savings/sessions"];
 const CUTS_ROUTES = ["/endpoint/dsh-context-compression-improved/cuts", "/api/dsh-context-compression-improved/cuts"];
+const TURN_TAIL_ROUTES = ["/endpoint/dsh-context-compression-improved/turn-tail", "/api/dsh-context-compression-improved/turn-tail"];
 function sessionFor(readService, sessionId) {
 	const agents = readService("agents");
 	return typeof agents?.get === "function" ? agents.get(sessionId)?.session : void 0;
@@ -2248,6 +2249,73 @@ const Config = z.object({
 	settings: z.any().default(DEFAULT_CONTEXT_COMPRESSION_SETTINGS).volatile()
 });
 /**
+* Turn-tail decision route (plan turntail-fix, task_4.2): `GET .../turn-tail?\
+* session=<id>&limit=20` → `{ ok, records }`. Same dual-prefix + duplicate-guard
+* skeleton as the cuts route: `cordis.patch.yml` mounts this package twice, so
+* a duplicate `(kind, path)` is a success, never a failed row.
+*/
+function registerTurnTailRoute(ctx) {
+	const readService = (name) => {
+		try {
+			return ctx.get(name);
+		} catch {
+			return;
+		}
+	};
+	const handler = (req, res) => {
+		try {
+			const url = new URL(req.url ?? "/", "http://localhost");
+			const sessionId = url.searchParams.get("session") ?? "";
+			const limit = Math.min(Number(url.searchParams.get("limit") ?? "20"), 200);
+			jsonResponse(res, 200, {
+				ok: true,
+				records: sessionId ? readTurnTailDecisions(sessionId, { limit }) : []
+			});
+		} catch (err) {
+			jsonResponse(res, 500, {
+				ok: false,
+				error: String(err)
+			});
+		}
+	};
+	let registered = false;
+	const register = (webServer, channel) => {
+		if (registered) return;
+		try {
+			const disposers = TURN_TAIL_ROUTES.map((path) => webServer.register({
+				kind: "exact",
+				path,
+				handler
+			})).filter((off) => typeof off === "function");
+			registered = true;
+			ctx.effect(() => () => {
+				for (const off of disposers) off();
+			}, "contextCompressionSelector.turn-tail route");
+			console.log("context-compression turn-tail route registered (%s): %s", channel, TURN_TAIL_ROUTES.join(", "));
+		} catch (error) {
+			if (isDuplicateRouteError(error)) {
+				registered = true;
+				console.log("context-compression turn-tail route already registered by another mount (%s)", channel);
+				return;
+			}
+			console.warn("context-compression turn-tail route registration failed (%s): %o", channel, error);
+		}
+	};
+	const active = asWebServer(readService("webServer"));
+	if (active !== void 0) {
+		register(active, "direct");
+		if (registered) return;
+	}
+	ctx.inject(["webServer"], (injected) => {
+		const webServer = asWebServer(injected.webServer);
+		if (webServer === void 0) {
+			console.warn("context-compression webServer exposes no register() — turn-tail route not registered");
+			return;
+		}
+		register(webServer, "inject");
+	});
+}
+/**
 * F2: Register the per-cut audit index read-only route.
 *
 * Registration mirrors the estimator-catalog and savings routes: two channels
@@ -2349,6 +2417,7 @@ function apply(ctx, config = {}) {
 		registerSavingsSessionsRoute(ctx);
 		registerPanelCommand(ctx);
 		registerCutsRoute(ctx);
+		registerTurnTailRoute(ctx);
 		ctx.effect(() => () => {
 			cancelPendingUsageFlushes();
 			closeStatsStore();

@@ -1,0 +1,402 @@
+/**
+ * Turn delta extraction (plan turntail-fix, task_1.1).
+ *
+ * Pure function: one turn's projected surface events in, the material a
+ * turn-tail card needs out — segments in time order, redundancy verdicts,
+ * verbatim error lines, the set of events the replacement may shadow, and the
+ * turn's closing body.
+ *
+ * Host-free by construction: the wiring site projects real session events into
+ * `SurfaceEvent` (the sediment-span shape) and flags rich blocks; nothing here
+ * touches a session, a model, or disk.
+ *
+ * Redundancy rules (spec A2.3), all scoped to THIS turn only:
+ *   1. same path read several times → keep the last; a write to the same path
+ *      between reads keeps the last read before AND after the write;
+ *   2. a subset read (offset/limit fragment) covered by a later full read on
+ *      the same path is redundant;
+ *   3. same tool + byte-identical arguments repeated → keep the last only.
+ *
+ * Error capture (spec A2.1) is verbatim and independent of segment grouping:
+ * the `linePool` families plus explicit non-zero exit-code lines, deduped by
+ * exact text, never rewritten.
+ *
+ * @module runtime/turn-tail/delta
+ */
+import type { SurfaceEvent } from '../sediment-span.ts'
+import { estimateTokens } from '../sediment-card.ts'
+import { linePool, type LineRule } from '../triage/signals.ts'
+import { isReadToolName, isWriteToolName } from '../triage/masks.ts'
+
+/** Segment families the card groups by (spec). */
+export type SegmentKind = 'read' | 'write' | 'exec' | 'assistant' | 'error'
+
+/** Read coverage window parsed from call arguments (subset-coverage rule). */
+export interface ReadRange {
+  readonly offset?: number
+  readonly limit?: number
+}
+
+/** One compressed segment of the turn. */
+export interface DeltaSegment {
+  readonly kind: SegmentKind
+  readonly seqs: readonly number[]
+  readonly toolName?: string
+  readonly path?: string
+  readonly argsJson?: string
+  readonly readRange?: ReadRange
+  /** Byte-identical arguments key (rule 3); absent for non-tool segments. */
+  readonly argsKey?: string
+  readonly facts: readonly string[]
+  readonly textTokens: number
+  /** Extra same-path reads folded into this segment by the redundancy rules. */
+  readonly merged?: number
+}
+
+/** Everything the card assembly needs for one turn. */
+export interface TurnDelta {
+  readonly turn: number
+  readonly segments: readonly DeltaSegment[]
+  readonly redundantSeqs: readonly number[]
+  readonly errorLines: readonly { readonly seq: number; readonly line: string }[]
+  readonly omittedSeqs: readonly number[]
+  readonly closingText: string
+  /** Any image/attachment block: the whole card is skipped (fail-open). */
+  readonly hasRichBlocks: boolean
+}
+
+/** Projected event plus the rich-block flag the projection layer supplies. */
+export type TurnDeltaEvent = SurfaceEvent & { readonly hasRichBlocks?: boolean }
+
+const EXEC_TOOLS = /^(exec|shell|run|run_code|bash|sh|pwsh|powershell|terminal|cmd)$/i
+
+/**
+ * Block types that are NOT rich content: they carry no attachment and the card
+ * may be built over them.
+ *
+ * `reasoning`/`thinking` MUST be here. Real-corpus replay found 521 reasoning
+ * blocks across 577 assistant messages on this host, so treating them as "rich"
+ * skipped EVERY card with reason `rich-blocks` — the feature never landed a
+ * single turn card on a reasoning model (spec's rich-block fail-open is for
+ * images/attachments, not for the model's scratchpad).
+ */
+const NON_RICH_BLOCK_TYPES = new Set(['text', 'tool-call', 'reasoning', 'thinking'])
+
+/** Whether a content array holds a block that must fail the whole card open. */
+export function hasRichContentBlocks(content: unknown): boolean {
+  if (!Array.isArray(content)) return false
+  return content.some(block => {
+    const type = (block as { readonly type?: unknown } | null)?.type
+    return typeof type === 'string' && !NON_RICH_BLOCK_TYPES.has(type)
+  })
+}
+
+/** Visible text of a content array: plain text blocks only (reasoning is not a message). */
+export function visibleTextOf(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .filter(block => (block as { readonly type?: unknown } | null)?.type === 'text')
+    .map(block => (block as { readonly text?: unknown }).text)
+    .filter((text): text is string => typeof text === 'string')
+    .join('\n')
+}
+
+const EXIT_CODE_LINE = /\[exit code:\s*(?!0\b)-?\d+\s*\]|\[Command finished with exit code\s+(?!0\b)-?\d+\]|^exit_code=\s*(?!0\b)-?\d+$/
+
+/** First non-empty line of a tool result, capped. */
+function firstLine(text: string, cap = 120): string {
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (line !== '') return line.length > cap ? `${line.slice(0, cap)} …` : line
+  }
+  return ''
+}
+
+/** First sentence (or first line) of assistant text, capped. */
+export function firstSentence(text: string, cap = 160): string {
+  const collapsed = text.replace(/\s+/g, ' ').trim()
+  if (collapsed === '') return ''
+  const cjkStop = collapsed.search(/[。！？；]/)
+  const latinStop = collapsed.search(/[.!?](?:\s|$)/)
+  const stops = [cjkStop, latinStop].filter(index => index >= 0)
+  const stop = stops.length === 0 ? -1 : Math.min(...stops)
+  const sentence = stop >= 0 ? collapsed.slice(0, stop + 1) : collapsed
+  return sentence.length > cap ? `${sentence.slice(0, cap)} …` : sentence
+}
+
+/** Line count of a read result, gutter-aware (host prefixes `N: `). */
+function readLineCount(text: string): number {
+  let count = 0
+  for (const raw of text.split('\n')) {
+    if (raw.trim() !== '') count += 1
+  }
+  return count
+}
+
+function argumentField(argsJson: string | undefined, keys: readonly string[]): unknown {
+  if (argsJson === undefined || argsJson === '') return undefined
+  try {
+    const parsed: unknown = JSON.parse(argsJson)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+    const record = parsed as Record<string, unknown>
+    for (const key of keys) {
+      if (record[key] !== undefined) return record[key]
+    }
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Read the call's target path from its arguments (file_path/path/filePath). */
+export function pathFromArgs(argsJson: string | undefined): string | undefined {
+  const value = argumentField(argsJson, ['file_path', 'path', 'filePath'])
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+}
+
+/** Read the call's offset/limit window when both look numeric. */
+export function readRangeFromArgs(argsJson: string | undefined): ReadRange | undefined {
+  const offset = argumentField(argsJson, ['offset'])
+  const limit = argumentField(argsJson, ['limit'])
+  const patch = (value: unknown): number | undefined =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+  const offsetValue = patch(offset)
+  const limitValue = patch(limit)
+  if (offsetValue === undefined && limitValue === undefined) return undefined
+  return {
+    ...(offsetValue === undefined ? {} : { offset: offsetValue }),
+    ...(limitValue === undefined ? {} : { limit: limitValue }),
+  }
+}
+
+/** Verbatim failure lines for one event: rule families plus non-zero exit codes. */
+function verbatimFailureLines(
+  text: string,
+  seq: number,
+  role: 'tool' | 'assistant',
+  rules: readonly LineRule[] | undefined,
+): string[] {
+  const pool = linePool(text, {
+    seq,
+    role,
+    hardFailure: false,
+    ...(rules === undefined ? {} : { extraPatterns: rules }),
+  }).map(line => line.text)
+  const exits: string[] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (EXIT_CODE_LINE.test(line)) exits.push(line)
+  }
+  return [...pool, ...exits]
+}
+
+/** Tool-result segment for the three grouped families. */
+function toolSegment(event: TurnDeltaEvent): DeltaSegment | null {
+  const name = event.toolName ?? ''
+  const text = event.text ?? ''
+  if (isReadToolName(name)) {
+    const path = pathFromArgs(event.argsJson) ?? firstLine(text, 80)
+    const range = readRangeFromArgs(event.argsJson)
+    return {
+      kind: 'read',
+      seqs: [event.seq],
+      toolName: name,
+      ...(path === '' ? {} : { path }),
+      ...(event.argsJson === undefined ? {} : { argsJson: event.argsJson }),
+      ...(range === undefined ? {} : { readRange: range }),
+      ...(event.argsJson === undefined ? {} : { argsKey: `${name}\u0000${event.argsJson}` }),
+      facts: [`${readLineCount(text)} 行`],
+      textTokens: estimateTokens(text),
+    }
+  }
+  if (isWriteToolName(name)) {
+    const path = pathFromArgs(event.argsJson)
+    return {
+      kind: 'write',
+      seqs: [event.seq],
+      toolName: name,
+      ...(path === undefined ? {} : { path }),
+      ...(event.argsJson === undefined ? {} : { argsJson: event.argsJson }),
+      ...(event.argsJson === undefined ? {} : { argsKey: `${name}\u0000${event.argsJson}` }),
+      facts: [path === undefined ? firstLine(text, 80) : path],
+      textTokens: estimateTokens(text),
+    }
+  }
+  const exec = EXEC_TOOLS.test(name)
+  const command = argumentField(event.argsJson, ['command', 'cmd', 'script', 'code'])
+  return {
+    kind: 'exec',
+    seqs: [event.seq],
+    toolName: name,
+    ...(event.argsJson === undefined ? {} : { argsJson: event.argsJson }),
+    ...(event.argsJson === undefined ? {} : { argsKey: `${name}\u0000${event.argsJson}` }),
+    facts: [
+      ...(typeof command === 'string' && command.trim() !== ''
+        ? [command.trim().slice(0, 80)]
+        : exec ? [] : [name === '' ? 'tool' : name]),
+      firstLine(text, 120),
+    ],
+    textTokens: estimateTokens(text),
+  }
+}
+
+/** Rule 3: byte-identical tool + arguments repeats keep the last occurrence. */
+function dropDuplicateCalls(segments: readonly DeltaSegment[]): Set<number> {
+  const redundant = new Set<number>()
+  const lastByKey = new Map<string, number>()
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]
+    // Reads are governed by the per-path rules: an identical read AFTER a
+    // write is a different fact (the file may have changed), so rule 3 skips
+    // them entirely.
+    if (segment?.kind === 'read') continue
+    const key = segment?.argsKey
+    if (key === undefined || key === '') continue
+    const previous = lastByKey.get(key)
+    if (previous !== undefined) redundant.add(previous)
+    lastByKey.set(key, index)
+  }
+  return redundant
+}
+
+/** Rules 1 + 2: per-path read folding with write interruption and subset coverage. */
+function dropSupersededReads(segments: readonly DeltaSegment[], redundant: Set<number>): void {
+  const pending = new Map<string, number[]>()
+  for (let index = 0; index < segments.length; index += 1) {
+    if (redundant.has(index)) continue
+    const segment = segments[index]
+    if (segment === undefined) continue
+    if (segment.kind === 'read' && segment.path !== undefined) {
+      const bucket = pending.get(segment.path) ?? []
+      bucket.push(index)
+      pending.set(segment.path, bucket)
+      continue
+    }
+    if (segment.kind === 'write' && segment.path !== undefined) {
+      const bucket = pending.get(segment.path) ?? []
+      // Rule 1: the pre-write read stays; only older duplicates of it fold.
+      for (const older of bucket.slice(0, -1)) redundant.add(older)
+      pending.set(segment.path, [])
+    }
+  }
+  for (const bucket of pending.values()) {
+    for (const older of bucket.slice(0, -1)) redundant.add(older)
+  }
+  // Rule 2: a later full read (or a covering window) supersedes earlier reads.
+  const readsByPath = new Map<string, number[]>()
+  for (let index = 0; index < segments.length; index += 1) {
+    if (redundant.has(index)) continue
+    const segment = segments[index]
+    if (segment?.kind !== 'read' || segment.path === undefined) continue
+    const bucket = readsByPath.get(segment.path) ?? []
+    bucket.push(index)
+    readsByPath.set(segment.path, bucket)
+  }
+  for (const bucket of readsByPath.values()) {
+    for (let later = 1; later < bucket.length; later += 1) {
+      const laterIndex = bucket[later]
+      if (laterIndex === undefined) continue
+      const laterSegment = segments[laterIndex]
+      if (laterSegment === undefined) continue
+      const laterFull = laterSegment.readRange === undefined
+      for (let earlier = 0; earlier < later; earlier += 1) {
+        const earlierIndex = bucket[earlier]
+        if (earlierIndex === undefined || redundant.has(earlierIndex)) continue
+        const earlierSegment = segments[earlierIndex]
+        if (earlierSegment === undefined) continue
+        // Only a SUBSET read can be superseded this way: a full read is a
+        // distinct fact (especially across an intervening write).
+        const covered = earlierSegment.readRange !== undefined && (laterFull || (() => {
+          const aOffset = earlierSegment.readRange?.offset ?? 0
+          const aLimit = earlierSegment.readRange?.limit
+          if (aLimit === undefined) return false
+          const bOffset = laterSegment.readRange?.offset ?? 0
+          const bLimit = laterSegment.readRange?.limit
+          return bOffset <= aOffset && (bLimit === undefined || bOffset + bLimit >= aOffset + aLimit)
+        })())
+        if (covered) redundant.add(earlierIndex)
+      }
+    }
+  }
+}
+
+/**
+ * Compute one turn's delta. Never throws; every shape decision fails open
+ * toward "less compression" (kept segments, kept lines).
+ */
+export function computeTurnDelta(
+  events: readonly TurnDeltaEvent[],
+  turn: number,
+  rules?: readonly LineRule[],
+): TurnDelta {
+  const segments: DeltaSegment[] = []
+  const errorLines: { seq: number; line: string }[] = []
+  const omittedSeqs: number[] = []
+  const seenLines = new Set<string>()
+  let closingText = ''
+  let hasRichBlocks = false
+
+  const pushLines = (text: string, seq: number, role: 'tool' | 'assistant'): void => {
+    for (const line of verbatimFailureLines(text, seq, role, rules)) {
+      if (seenLines.has(line)) continue
+      seenLines.add(line)
+      errorLines.push({ seq, line })
+    }
+  }
+
+  for (const event of events) {
+    if (event.hasRichBlocks === true) hasRichBlocks = true
+    if (event.type === 'turn/end' || event.type === 'user/message') continue
+    omittedSeqs.push(event.seq)
+    pushLines(event.text ?? '', event.seq, event.type === 'assistant/message' ? 'assistant' : 'tool')
+    if (event.type === 'assistant/message') {
+      if (event.text.trim() === '') continue
+      if ((event.toolCalls ?? 0) === 0) closingText = event.text.trim()
+      segments.push({
+        kind: 'assistant',
+        seqs: [event.seq],
+        facts: [firstSentence(event.text)],
+        textTokens: estimateTokens(event.text),
+      })
+      continue
+    }
+    if (event.type === 'tool/result') {
+      const segment = toolSegment(event)
+      if (segment !== null) segments.push(segment)
+    }
+  }
+  // ── redundancy: rule 3 first (identical calls), then rules 1+2 per path ──
+  const redundantSegments = dropDuplicateCalls(segments)
+  dropSupersededReads(segments, redundantSegments)
+
+  const kept: DeltaSegment[] = []
+  const redundantSeqs: number[] = []
+  const foldedByPath = new Map<string, number>()
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]
+    if (segment === undefined) continue
+    if (!redundantSegments.has(index)) continue
+    redundantSeqs.push(...segment.seqs)
+    if (segment.path !== undefined) {
+      foldedByPath.set(segment.path, (foldedByPath.get(segment.path) ?? 0) + 1)
+    }
+  }
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]
+    if (segment === undefined || redundantSegments.has(index)) continue
+    const folded = segment.path === undefined ? 0 : foldedByPath.get(segment.path) ?? 0
+    kept.push(folded === 0
+      ? segment
+      : { ...segment, merged: (segment.merged ?? 1) + folded })
+  }
+  return {
+    turn,
+    segments: kept,
+    redundantSeqs,
+    errorLines,
+    omittedSeqs,
+    closingText,
+    hasRichBlocks,
+  }
+}

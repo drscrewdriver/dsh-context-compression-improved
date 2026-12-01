@@ -6,10 +6,12 @@ import {
   shouldRunIntentFold,
 } from '../../src/runtime/tokenpilot/intent-gate.ts'
 
+// plan turntail-fix raised the floor to 0.8 × window (capped at 450k): the
+// base case now sits ABOVE the 200k window's 160k floor.
 const BASE = {
   enabled: true,
   override: undefined,
-  liveTokens: 100_000,
+  liveTokens: 170_000,
   contextWindow: 200_000,
   baselineTokens: 0,
 } as const
@@ -41,17 +43,25 @@ describe('intent growth gate', () => {
     expect(out.reason).toBe('no-window')
   })
 
-  it('floor boundary is exclusive: exactly at 45% does not trigger', () => {
+  it('floor boundary is exclusive: exactly at 80% does not trigger', () => {
     const atFloor = BASE.contextWindow * INTENT_GATE_FLOOR_FRACTION
     expect(shouldRunIntentFold({ ...BASE, liveTokens: atFloor })).toBe(false)
     expect(shouldRunIntentFold({ ...BASE, liveTokens: atFloor + 1 })).toBe(true)
   })
 
   it('growth boundary is exclusive: exactly at the threshold does not trigger', () => {
-    const baseline = 90_000
+    const baseline = 170_000
     const atGrowth = baseline + INTENT_GATE_GROWTH_TOKENS
     expect(shouldRunIntentFold({ ...BASE, liveTokens: atGrowth, baselineTokens: baseline })).toBe(false)
     expect(shouldRunIntentFold({ ...BASE, liveTokens: atGrowth + 1, baselineTokens: baseline })).toBe(true)
+  })
+
+  it('floor follows the window, capped at 450k (MP-5)', () => {
+    const oneMillion = { ...BASE, contextWindow: 1_000_000 }
+    expect(shouldRunIntentFold({ ...oneMillion, liveTokens: 450_000 })).toBe(false)
+    expect(shouldRunIntentFold({ ...oneMillion, liveTokens: 450_001 })).toBe(true)
+    expect(shouldRunIntentFold({ ...BASE, contextWindow: 200_000, liveTokens: 160_000 })).toBe(false)
+    expect(shouldRunIntentFold({ ...BASE, contextWindow: 200_000, liveTokens: 160_001 })).toBe(true)
   })
 
   it('non-finite or negative counters fail closed', () => {

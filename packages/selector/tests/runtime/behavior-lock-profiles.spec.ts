@@ -82,6 +82,12 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       minClosingTokens: 120,
       rewriteGuardRatio: 3,
       maxTurnSpanTokens: 32_000,
+      // plan turntail-fix keys
+      tailRoundsKept: 0,
+      floorFraction: 0.8,
+      floorCapTokens: 450_000,
+      noiseProgressNotice: true,
+      noiseKeepRecentNotices: 1,
     })
   })
 })

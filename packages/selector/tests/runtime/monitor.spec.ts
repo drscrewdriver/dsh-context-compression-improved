@@ -28,7 +28,7 @@ describe('buildMonitorSnapshot', () => {
     expect(snap.sessionScope).toBeNull()
     expect(snap.intent.override).toBeUndefined()
     expect(snap.intent.observedEnabled).toBeUndefined()
-    expect(snap.intent.gate).toEqual({ floorFraction: 0.45, growthTokens: 50_000 })
+    expect(snap.intent.gate).toEqual({ floorFraction: 0.8, growthTokens: 50_000 })
     expect(snap.intent.lastFold).toBeUndefined()
   })
 
@@ -172,7 +172,7 @@ describe('monitor route (GET snapshot / POST override)', () => {
     expect(captured.status).toBe(200)
     expect(captured.body.ok).toBe(true)
     expect(captured.body.sessionScope).toBe('route-s1')
-    expect((captured.body.intent as Record<string, unknown>).gate).toEqual({ floorFraction: 0.45, growthTokens: 50_000 })
+    expect((captured.body.intent as Record<string, unknown>).gate).toEqual({ floorFraction: 0.8, growthTokens: 50_000 })
   })
 
   it('POST drives the /ctx-summary override state machine', () => {

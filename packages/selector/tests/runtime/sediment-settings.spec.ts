@@ -25,6 +25,11 @@ describe('decodeSedimentSettings (plan cci-sedimentation-triage T0.2/T0.3)', () 
       rewriteGuardRatio: 4,
       maxTurnSpanTokens: 40_000,
       extraSignalPatterns: ['TOOL_TIMEOUT', 'npm ERR!'],
+      tailRoundsKept: 1,
+      floorFraction: 0.9,
+      floorCapTokens: 500_000,
+      noiseProgressNotice: false,
+      noiseKeepRecentNotices: 2,
     }
     expect(decodeSedimentSettings(input)).toEqual(input)
   })

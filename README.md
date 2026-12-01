@@ -63,6 +63,18 @@ Properties:
 
 Choose a compression profile, set the Auto Compact trigger level, and toggle code-skeleton compression in the same settings section. The toggle saves on change and shows the saved state on reload.
 
+Besides the master switch `sediment.enabled`, turn-tail compression takes five fine-grained keys (config file level, strictly parsed — unknown keys throw, absent keys inherit the defaults):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `sediment.tailRoundsKept` | `0` | Trailing tool rounds kept verbatim in turn-card mode. **0 = compress the whole turn, last round included**; the only exemption is a mid-turn host-forced compaction (the whole turn yields, zero surface writes) |
+| `sediment.floorFraction` | `0.8` | Trigger floor: live > floorFraction × contextWindow |
+| `sediment.floorCapTokens` | `450000` | Absolute floor cap (450k is the 1M-window figure) |
+| `sediment.noiseProgressNotice` | `true` | Fold historical progress-union protocol reminders as noise (independent of the master switch and of the 450k gate) |
+| `sediment.noiseKeepRecentNotices` | `1` | How many newest reminders stay verbatim (the newest is the protocol this turn is using) |
+
+Per-seam decisions (landed / skipped + reason + span + tokens before/after + noise stats) are appended to `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`, and served by `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`.
+
 ![Context Compression Selector settings UI](docs/assets/context-compression-selector-settings.png)
 
 ## Monitoring UI

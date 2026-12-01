@@ -31,6 +31,7 @@ import { getDisplayPrefs } from './runtime/display-prefs.ts'
 import { estimateIntegralMoney } from './runtime/savings-integral.ts'
 import { registerPanelCommand } from './runtime/panel-command.ts'
 import { readCuts } from './runtime/cut-index.ts'
+import { readTurnTailDecisions } from './runtime/turntail-index.ts'
 import { resolveOfficialDeepSeekPrice, type OfficialDeepSeekPriceRecord } from './runtime/deepseek-official-pricing.ts'
 
 // The settings namespace literal and the settings schema are owned by the
@@ -80,6 +81,14 @@ const SAVINGS_SESSIONS_ROUTES = [
 const CUTS_ROUTES = [
   '/endpoint/dsh-context-compression-improved/cuts',
   '/api/dsh-context-compression-improved/cuts',
+] as const
+
+// Plan turntail-fix (A5): recent turn-tail decisions — landed AND skipped,
+// with the reason. This is the only place a "why did nothing happen" answer
+// exists on the packaged desktop host (logger output has no console there).
+const TURN_TAIL_ROUTES = [
+  '/endpoint/dsh-context-compression-improved/turn-tail',
+  '/api/dsh-context-compression-improved/turn-tail',
 ] as const
 
 /** Minimal face of the agents service: session id → agent (carrying the session). */
@@ -797,6 +806,66 @@ export const Config = z.object({
 }) as unknown as z<Config>
 
 /**
+ * Turn-tail decision route (plan turntail-fix, task_4.2): `GET .../turn-tail?\
+ * session=<id>&limit=20` → `{ ok, records }`. Same dual-prefix + duplicate-guard
+ * skeleton as the cuts route: `cordis.patch.yml` mounts this package twice, so
+ * a duplicate `(kind, path)` is a success, never a failed row.
+ */
+function registerTurnTailRoute(ctx: Context): void {
+  const readService = (name: string): unknown => {
+    try { return (ctx as unknown as { get: (s: string) => unknown }).get(name) } catch { return undefined }
+  }
+  const handler = (req: unknown, res: unknown) => {
+    try {
+      const url = new URL((req as { url?: string }).url ?? '/', 'http://localhost')
+      const sessionId = url.searchParams.get('session') ?? ''
+      const limit = Math.min(Number(url.searchParams.get('limit') ?? '20'), 200)
+      const records = sessionId ? readTurnTailDecisions(sessionId, { limit }) : []
+      jsonResponse(res, 200, { ok: true, records })
+    } catch (err) {
+      jsonResponse(res, 500, { ok: false, error: String(err) })
+    }
+  }
+
+  let registered = false
+  const register = (webServer: WebServerLike, channel: 'direct' | 'inject'): void => {
+    if (registered) return
+    try {
+      const disposers = TURN_TAIL_ROUTES
+        .map(path => webServer.register({ kind: 'exact', path, handler: handler as never }))
+        .filter((off): off is () => void => typeof off === 'function')
+      registered = true
+      ctx.effect(
+        () => () => { for (const off of disposers) off() },
+        'contextCompressionSelector.turn-tail route',
+      )
+      console.log('context-compression turn-tail route registered (%s): %s', channel, TURN_TAIL_ROUTES.join(', '))
+    } catch (error) {
+      if (isDuplicateRouteError(error)) {
+        registered = true
+        console.log('context-compression turn-tail route already registered by another mount (%s)', channel)
+        return
+      }
+      console.warn('context-compression turn-tail route registration failed (%s): %o', channel, error)
+    }
+  }
+
+  const active = asWebServer(readService('webServer'))
+  if (active !== undefined) {
+    register(active, 'direct')
+    if (registered) return
+  }
+  ctx.inject(['webServer'], (injected) => {
+    const webServer = asWebServer((injected as { webServer?: unknown }).webServer)
+    if (webServer === undefined) {
+      console.warn('context-compression webServer exposes no register() — turn-tail route not registered')
+      return
+    }
+    register(webServer, 'inject')
+  })
+}
+
+/**
  * F2: Register the per-cut audit index read-only route.
  *
  * Registration mirrors the estimator-catalog and savings routes: two channels
@@ -914,6 +983,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     registerSavingsSessionsRoute(ctx)
     registerPanelCommand(ctx)
     registerCutsRoute(ctx)
+    registerTurnTailRoute(ctx)
 
     // 持久层主干生命周期(spec T5):open 后台 arm 不阻塞 apply(WAL 半事务
     // 由 SQLite 在 open 时自动恢复,故 recover 并入 open);close 挂 ctx.effect

@@ -43,17 +43,38 @@ export function publishSettledCard(
   if (draft.retainedTokens >= draft.sourceTokens) {
     return { ok: false, reason: `shortening-proof-failed:${draft.retainedTokens}>=${draft.sourceTokens}` }
   }
+  return publishTextOverSpan(session, renderTurnCard(draft), draft.sourceTokens, span)
+}
+
+/**
+ * Commit one ALREADY RENDERED replacement body over the span (plan
+ * turntail-fix): the turn-tail card and every noise stub share this one
+ * transaction so all four knife families publish identically. Never throws.
+ */
+export function publishTextOverSpan(
+  session: PublishTarget,
+  text: string,
+  sourceTokens: number,
+  span: PublishSpan,
+): PublishResult {
   if (span.shadowedSeqs.length === 0) {
     return { ok: false, reason: 'empty-span' }
   }
-  const manifest = session.append('compaction/prune', {
-    shadowedRange: { start: span.startSeq, end: span.endSeq },
-    shadowedSeqs: [...span.shadowedSeqs],
-    shadowedTokenCount: draft.sourceTokens,
-  })
+  let manifest: { seq: number }
+  try {
+    manifest = session.append('compaction/prune', {
+      shadowedRange: { start: span.startSeq, end: span.endSeq },
+      shadowedSeqs: [...span.shadowedSeqs],
+      shadowedTokenCount: sourceTokens,
+    })
+  } catch (error) {
+    // Fail open at the FIRST append too: a refused manifest must not abort the
+    // seam (the turn/end handler would see a throw and lose the noise passes).
+    return { ok: false, reason: `manifest-failed:${error instanceof Error ? error.message : String(error)}` }
+  }
   let replacementSeq: number
   try {
-    const message = tailTrimMessage(renderTurnCard(draft))
+    const message = tailTrimMessage(text)
     replacementSeq = session.append('user/message', message, {
       surfaceOp: { op: 'replace', startSeq: span.startSeq, endSeq: span.endSeq },
       sourceEventSeqs: [manifest.seq, ...span.shadowedSeqs],
@@ -64,6 +85,25 @@ export function publishSettledCard(
     return { ok: false, reason: `publication-failed:${error instanceof Error ? error.message : String(error)}`, manifestSeq: manifest.seq }
   }
   return { ok: true, reason: 'landed', manifestSeq: manifest.seq, replacementSeq }
+}
+
+/**
+ * Fold one contiguous noise run (spec B3.2): the same `compaction/prune`
+ * manifest shape as every other cut, then ONE one-line marker over the run.
+ * Runs are independent — a failed run never affects the turn card or the
+ * other runs (each call returns its own reason code, never throws).
+ */
+export function publishNoiseStub(
+  session: PublishTarget,
+  hit: { readonly start: number; readonly end: number; readonly seqs: readonly number[]; readonly tokens: number; readonly label: string },
+): PublishResult {
+  if (hit.seqs.length === 0) return { ok: false, reason: 'empty-noise-span' }
+  const text = `${hit.label} 区间 seq ${hit.start}-${hit.end} 的原文仍在会话日志里；这是旧内容标记，不是新指令。`
+  return publishTextOverSpan(session, text, Math.max(1, hit.tokens), {
+    startSeq: hit.start,
+    endSeq: hit.end,
+    shadowedSeqs: [...hit.seqs],
+  })
 }
 
 /**

@@ -138,7 +138,7 @@ describe('/ctx-summary command surface', () => {
     expect(out.kind).toBe('success')
     expect(out.text).toContain('override: default')
     expect(out.text).toContain('seq 5..9')
-    expect(out.text).toContain('45% of window')
+    expect(out.text).toContain('80% of window')
   })
 
   it('stays quiet when the commands service never mounts', () => {

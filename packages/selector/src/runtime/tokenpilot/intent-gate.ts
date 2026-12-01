@@ -10,8 +10,16 @@
  * live in the fold landing path, not here.
  */
 
-/** Floor: the live surface must exceed this fraction of the context window. */
-export const INTENT_GATE_FLOOR_FRACTION = 0.45
+/**
+ * Floor: the live surface must exceed this fraction of the context window.
+ * Plan turntail-fix raised it 0.45 → 0.8 so the gate tracks the window instead
+ * of sitting at an unreachable absolute figure (a 1M window made the old 450k
+ * floor fire only at 450k; the same 0.45 on a 200k window fired at 90k).
+ */
+export const INTENT_GATE_FLOOR_FRACTION = 0.8
+
+/** Absolute cap on the floor: 450k is the 1M-window figure (spec A4). */
+export const INTENT_GATE_FLOOR_CAP_TOKENS = 450_000
 
 /** Growth: the live surface must have grown by more than this since the last landed fold. */
 export const INTENT_GATE_GROWTH_TOKENS = 50_000
@@ -57,7 +65,8 @@ export function evaluateIntentGate(input: IntentGateInput): IntentGateSnapshot {
   if (input.override === 'off') return snapshot(false, 'override-off')
   if (!isUsableNumber(input.liveTokens)) return snapshot(false, 'below-floor')
   if (input.contextWindow === undefined || !isUsableNumber(input.contextWindow)) return snapshot(false, 'no-window')
-  if (!(input.liveTokens > input.contextWindow * INTENT_GATE_FLOOR_FRACTION)) return snapshot(false, 'below-floor')
+  const floor = Math.min(input.contextWindow * INTENT_GATE_FLOOR_FRACTION, INTENT_GATE_FLOOR_CAP_TOKENS)
+  if (!(input.liveTokens > floor)) return snapshot(false, 'below-floor')
   if (!isUsableNumber(input.baselineTokens)) return snapshot(false, 'below-growth')
   const growth = input.liveTokens - input.baselineTokens
   if (!(growth > INTENT_GATE_GROWTH_TOKENS)) return snapshot(false, 'below-growth')
