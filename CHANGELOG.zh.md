@@ -1,5 +1,7 @@
 # 更新日志（fork 新增条目）
 
+0.17.1：打包修正——回退 0.17.0 误加到 `files` 的 `lib/**/*.css`（违反 verify-release 的「不发独立 CSS」不变式，CI 红在门禁）；功能不变。
+
 0.17.0：turn 尾压缩加固并**取消默认门控**（真实语料回放驱动）。四处修正——推理块不再算富内容（否则推理模型上一张卡都不出）、替换区间改按宿主的位置语义发布、A1b 不再被自己上一刀的 manifest 触发、floor 两个键从"死配置"改成真实的可选刹车（默认 0 = 每 turn 都压，450k 归还宿主全局压缩）。新增 `scripts/turntail-replay.mjs` 回放与三条不变式；实测同一 22 turn 语料：20 刀 / 省 234.0k tok / 错误行 99-99 逐字 / P99 7.4ms。
 
 0.16.0：turn 尾部压缩落地（plan turntail-fix）。新增 `runtime/turn-tail/`：delta 抽取（段/冗余三规则/错误行逐字）、噪声预处理（历史读 + progress-union 协议提醒，跨 turn、与门控解耦）、分段压缩、卡组装、门控与模式判定、单一执行入口 `planAndPublishTurnTail`；发布面复用 `publishSettledCard` 的 `compaction/prune` + `surfaceOp: replace` 事务（抽出 `publishTextOverSpan`/`publishNoiseStub`）。触发门统一为 `floor = min(0.8 × window, 450k)`，`intent-gate` 的 0.45 同步改 0.8 并加上限（1M→450k、200k→160k）。唯一豁免是 turn 中途被宿主动进入全量压缩（A1b，`yield-mid-turn-compaction`，surface 零写入）。新增 5 个 `sediment` 配置键、`turntail-<session>.jsonl` 决策索引与 `/turn-tail` 只读路由（含 skipped 原因）。
@@ -11,6 +13,11 @@
 0.10.0：功能版——per-session 统计面板 + SQLite 持久化（claims 幂等、原文不落库）+ 旧会话 jsonl 回填 + `/ccip` 面板命令 + 记账口径修复；同版含宿主枚举补票 DSH 0.2.1-rc.3（18 rc，契约面零改动）。
 
 > 完整历史（含上游 0.1.0 及更早版本）见 [CHANGELOG.md](CHANGELOG.md)。本文件只翻译本 fork 的新增条目。 · [English](CHANGELOG.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
+
+## 0.17.1 - 2026-12-01
+
+- **打包修正**：0.17.0 的 `files` 白名单误加 `lib/**/*.css`，违反 `scripts/verify-release.mjs` 的不变式「selector must not rely on separately served CSS assets」（CI 在 `门禁` 步骤红在这一条），打出的 tarball 也多了一个从未被引用的样式文件（样式早已内联在 `lib/client.js`）。本版回退白名单——发布面回到 38 文件 / 13.7 MB。
+- 0.17.0 已在 npm 上（功能与 0.17.1 相同，仅多一个无害的 `style.css`）；已 `npm deprecate` 提示装 0.17.1。
 
 ## 0.17.0 - 2026-12-01
 

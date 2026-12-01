@@ -1,6 +1,6 @@
 {
   "name": "dsh-context-compression-improved",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Token-saving context-compression selector bundle for DeepSeek Harness — fewer tool-result tokens on every turn, fully auditable",
   "type": "module",
   "main": "lib/index.js",
@@ -28,7 +28,6 @@
   "files": [
     "lib/**/*.js",
     "lib/**/*.d.ts",
-    "lib/**/*.css",
     "cordis.patch.yml",
     "dsh.plugin.json",
     "screenshots.json",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.1 (2026-12-01)
+
+- **Packaging fix**: 0.17.0 added `lib/**/*.css` to the `files` whitelist, violating `scripts/verify-release.mjs`'s invariant "selector must not rely on separately served CSS assets" (CI failed on exactly that gate) and shipping an unused stylesheet (styles are already inlined in `lib/client.js`). The whitelist is reverted — the publish surface is back to 38 files / 13.7 MB.
+- 0.17.0 stays on npm (same behaviour, one harmless `style.css`); it is `npm deprecate`d in favour of 0.17.1.
+
 ## 0.17.0 (2026-12-01)
 
 Turn-tail hardening right after 0.16.0 shipped: a real-corpus replay (`scripts/turntail-replay.mjs`) found four defects, and the trigger gate is removed from the default path — 450k belongs to the HOST's global compaction, not to per-turn tail compression.
