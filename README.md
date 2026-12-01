@@ -68,9 +68,9 @@ Besides the master switch `sediment.enabled`, turn-tail compression takes five f
 | Key | Default | Meaning |
 |---|---|---|
 | `sediment.tailRoundsKept` | `0` | Trailing tool rounds kept verbatim in turn-card mode. **0 = compress the whole turn, last round included**; the only exemption is a mid-turn host-forced compaction (the whole turn yields, zero surface writes) |
-| `sediment.floorFraction` | `0.8` | Trigger floor: live > floorFraction × contextWindow |
-| `sediment.floorCapTokens` | `450000` | Absolute floor cap (450k is the 1M-window figure) |
-| `sediment.noiseProgressNotice` | `true` | Fold historical progress-union protocol reminders as noise (independent of the master switch and of the 450k gate) |
+| `sediment.floorFraction` | `0` | Optional emergency brake: only compress when live > floorFraction × contextWindow. **Default 0 = no gate; every turn is compressed** (450k belongs to the host's global compaction, not to turn-tail) |
+| `sediment.floorCapTokens` | `0` | Same, as an absolute cap; both at 0 disables the gate entirely. Set 450000 to restore the old behaviour |
+| `sediment.noiseProgressNotice` | `true` | Fold historical progress-union protocol reminders as noise (independent of the master switch and of any gate) |
 | `sediment.noiseKeepRecentNotices` | `1` | How many newest reminders stay verbatim (the newest is the protocol this turn is using) |
 
 Per-seam decisions (landed / skipped + reason + span + tokens before/after + noise stats) are appended to `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`, and served by `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`.

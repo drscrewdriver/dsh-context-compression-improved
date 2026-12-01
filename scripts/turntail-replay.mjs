@@ -105,6 +105,8 @@ function parseArgs(argv) {
     window: DEFAULT_WINDOW,
     live: 0,
     mode: 'sediment',
+    floorCap: 0,
+    floorFraction: 0,
     keepRecent: 1,
     repeat: 20,
     limitTurns: 0,
@@ -121,6 +123,8 @@ function parseArgs(argv) {
     else if (key === '--window') { args.window = value === 'none' ? undefined : Number(value); index++ }
     else if (key === '--live') { args.live = Number(value); index++ }
     else if (key === '--mode') { args.mode = value; index++ }
+    else if (key === '--floor-cap') { args.floorCap = Number(value); index++ }
+    else if (key === '--floor-fraction') { args.floorFraction = Number(value); index++ }
     else if (key === '--keep-recent') { args.keepRecent = Number(value); index++ }
     else if (key === '--repeat') { args.repeat = Number(value); index++ }
     else if (key === '--limit-turns') { args.limitTurns = Number(value); index++ }
@@ -441,7 +445,13 @@ function main() {
   const limited = args.limitTurns > 0 ? turns.slice(0, args.limitTurns) : turns
 
   const settings = {
-    sediment: { enabled: args.mode === 'sediment', tailRoundsKept: 0 },
+    sediment: {
+      enabled: args.mode === 'sediment',
+      tailRoundsKept: 0,
+      // 0 = 用默认（0.8 / 450k）；显式给值才能复现"调低门之后会怎样"。
+      ...(args.floorCap > 0 ? { floorCapTokens: args.floorCap } : {}),
+      ...(args.floorFraction > 0 ? { floorFraction: args.floorFraction } : {}),
+    },
     intentSummary: { enabled: false },
     tailTrim: { enabled: args.mode === 'tail-trim' },
   }
@@ -631,7 +641,9 @@ function main() {
     events: events.length,
     turns: limited.length,
     window: args.window ?? null,
-    floor: args.window === undefined ? null : Math.min(args.window * 0.8, FLOOR_CAP_TOKENS),
+    floor: args.window === undefined ? null
+      : Math.min(args.window * (args.floorFraction > 0 ? args.floorFraction : 0.8),
+        args.floorCap > 0 ? args.floorCap : FLOOR_CAP_TOKENS),
     mode: args.mode,
     cardsLanded,
     savedTokens,

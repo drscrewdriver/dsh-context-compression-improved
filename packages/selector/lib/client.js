@@ -83,8 +83,8 @@ window.__ModuleLoader__.load({
 			rewriteGuardRatio: 3,
 			maxTurnSpanTokens: 32e3,
 			tailRoundsKept: 0,
-			floorFraction: .8,
-			floorCapTokens: 45e4,
+			floorFraction: 0,
+			floorCapTokens: 0,
 			noiseProgressNotice: true,
 			noiseKeepRecentNotices: 1
 		};
@@ -153,8 +153,8 @@ window.__ModuleLoader__.load({
 				const entry = value[key];
 				if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < 0 || entry > 3)) return void 0;
 			}
-			if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction <= 0 || value.floorFraction > 1)) return void 0;
-			if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens <= 0)) return void 0;
+			if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) return void 0;
+			if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) return void 0;
 			if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") return void 0;
 			return {
 				enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
@@ -163,8 +163,8 @@ window.__ModuleLoader__.load({
 				rewriteGuardRatio: value.rewriteGuardRatio ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
 				maxTurnSpanTokens: value.maxTurnSpanTokens ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
 				tailRoundsKept: value.tailRoundsKept ?? 0,
-				floorFraction: value.floorFraction ?? .8,
-				floorCapTokens: value.floorCapTokens ?? 45e4,
+				floorFraction: value.floorFraction ?? 0,
+				floorCapTokens: value.floorCapTokens ?? 0,
 				noiseProgressNotice: value.noiseProgressNotice ?? true,
 				noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
 				...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },

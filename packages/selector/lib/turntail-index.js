@@ -2244,8 +2244,8 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	rewriteGuardRatio: 3,
 	maxTurnSpanTokens: 32e3,
 	tailRoundsKept: 0,
-	floorFraction: .8,
-	floorCapTokens: 45e4,
+	floorFraction: 0,
+	floorCapTokens: 0,
 	noiseProgressNotice: true,
 	noiseKeepRecentNotices: 1
 };
@@ -2317,8 +2317,8 @@ function parseSedimentSettings(value) {
 	}
 	if (value.tailRoundsKept !== void 0 && (typeof value.tailRoundsKept !== "number" || !Number.isSafeInteger(value.tailRoundsKept) || value.tailRoundsKept < 0 || value.tailRoundsKept > 3)) throw new TypeError("Context-compression sediment.tailRoundsKept must be an integer in [0, 3]");
 	if (value.noiseKeepRecentNotices !== void 0 && (typeof value.noiseKeepRecentNotices !== "number" || !Number.isSafeInteger(value.noiseKeepRecentNotices) || value.noiseKeepRecentNotices < 0 || value.noiseKeepRecentNotices > 3)) throw new TypeError("Context-compression sediment.noiseKeepRecentNotices must be an integer in [0, 3]");
-	if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction <= 0 || value.floorFraction > 1)) throw new TypeError("Context-compression sediment.floorFraction must be a number in (0, 1]");
-	if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens <= 0)) throw new TypeError("Context-compression sediment.floorCapTokens must be a positive integer");
+	if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) throw new TypeError("Context-compression sediment.floorFraction must be a number in [0, 1] (0 = no floor)");
+	if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) throw new TypeError("Context-compression sediment.floorCapTokens must be a non-negative integer (0 = no floor)");
 	if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") throw new TypeError("Context-compression sediment.noiseProgressNotice must be a boolean");
 	if (value.foldMode !== void 0 && value.foldMode !== "" && value.foldMode !== "host" && value.foldMode !== "direct") throw new TypeError("Context-compression sediment.foldMode must be \"\", \"host\", or \"direct\"");
 	for (const key of [
@@ -2336,8 +2336,8 @@ function parseSedimentSettings(value) {
 		rewriteGuardRatio: value.rewriteGuardRatio ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
 		maxTurnSpanTokens: value.maxTurnSpanTokens ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
 		tailRoundsKept: value.tailRoundsKept ?? 0,
-		floorFraction: value.floorFraction ?? .8,
-		floorCapTokens: value.floorCapTokens ?? 45e4,
+		floorFraction: value.floorFraction ?? 0,
+		floorCapTokens: value.floorCapTokens ?? 0,
 		noiseProgressNotice: value.noiseProgressNotice ?? true,
 		noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
 		...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },

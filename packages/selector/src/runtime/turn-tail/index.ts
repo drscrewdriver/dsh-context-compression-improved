@@ -33,6 +33,7 @@ import {
 import {
   evaluateTurnTailGate,
   isMidTurnForcedCompaction,
+  resolveTurnTailFloor,
   resolveTurnTailMode,
   type CompactionProbeEvent,
   type TurnTailMode,
@@ -118,12 +119,23 @@ export function planAndPublishTurnTail(
     tokens: noisePlan.tokens,
     rules: noisePlan.rules,
   }
-  const record = (entry: Omit<TurnTailDecision, 'ts' | 'sessionId'>): void => {
+  // NO GATE BY DEFAULT (spec A4 corrected 2026-12-01): 450k is the HOST's global
+  // compaction threshold, NOT a turn-tail trigger. Turn-tail compresses every
+  // turn/end regardless of the turn index or of how small the context window is.
+  // The two sediment floor keys remain as an opt-in emergency brake (either one
+  // set above 0 re-enables the floor + growth gate).
+  const brake = deps.settings.sediment
+  const gated = (brake?.floorCapTokens ?? 0) > 0 || (brake?.floorFraction ?? 0) > 0
+  const floor = gated ? resolveTurnTailFloor(deps.contextWindow, brake) : 0
+  const record = (entry: Omit<TurnTailDecision, 'ts' | 'sessionId' | 'floor' | 'liveTokens' | 'contextWindow'>): void => {
     try {
       deps.record?.({
         ts: new Date().toISOString(),
         sessionId: String(session.id),
         ...entry,
+        floor: Number.isFinite(floor) ? floor : null,
+        liveTokens: deps.liveTokens,
+        contextWindow: deps.contextWindow ?? null,
       })
     } catch (error) {
       deps.warn?.('record-failed', error)
@@ -235,13 +247,18 @@ export function planAndPublishTurnTail(
     }
   }
 
-  const gate = evaluateTurnTailGate({
-    enabled: true,
-    liveTokens: deps.liveTokens,
-    contextWindow: deps.contextWindow,
-    baselineTokens: deps.baselineTokens,
-  })
-  if (!gate.decision) {
+  // Opt-in brake only. Ungated (the default) → no floor, no growth check.
+  const gate = gated
+    ? evaluateTurnTailGate({
+        enabled: true,
+        liveTokens: deps.liveTokens,
+        contextWindow: deps.contextWindow,
+        baselineTokens: deps.baselineTokens,
+        ...(brake?.floorFraction === undefined ? {} : { floorFraction: brake.floorFraction }),
+        ...(brake?.floorCapTokens === undefined ? {} : { floorCapTokens: brake.floorCapTokens }),
+      })
+    : null
+  if (gate !== null && !gate.decision) {
     record({
       turn,
       mode: mode.mode,

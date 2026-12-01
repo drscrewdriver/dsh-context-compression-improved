@@ -168,8 +168,12 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   rewriteGuardRatio: 3,
   maxTurnSpanTokens: 32_000,
   tailRoundsKept: 0,
-  floorFraction: 0.8,
-  floorCapTokens: 450_000,
+  // Turn-tail is GATED OFF by default: the 450k figure belongs to the HOST's
+  // global compaction, not to per-turn tail compression. Turn-tail compresses
+  // every turn regardless of turn index or context-window size; these two keys
+  // are an opt-in emergency brake (set either above 0 to re-enable a floor).
+  floorFraction: 0,
+  floorCapTokens: 0,
   noiseProgressNotice: true,
   noiseKeepRecentNotices: 1,
 }
@@ -234,13 +238,13 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
   }
   if (value.floorFraction !== undefined
     && (typeof value.floorFraction !== 'number' || !Number.isFinite(value.floorFraction)
-      || value.floorFraction <= 0 || value.floorFraction > 1)) {
-    throw new TypeError('Context-compression sediment.floorFraction must be a number in (0, 1]')
+      || value.floorFraction < 0 || value.floorFraction > 1)) {
+    throw new TypeError('Context-compression sediment.floorFraction must be a number in [0, 1] (0 = no floor)')
   }
   if (value.floorCapTokens !== undefined
     && (typeof value.floorCapTokens !== 'number' || !Number.isSafeInteger(value.floorCapTokens)
-      || value.floorCapTokens <= 0)) {
-    throw new TypeError('Context-compression sediment.floorCapTokens must be a positive integer')
+      || value.floorCapTokens < 0)) {
+    throw new TypeError('Context-compression sediment.floorCapTokens must be a non-negative integer (0 = no floor)')
   }
   if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') {
     throw new TypeError('Context-compression sediment.noiseProgressNotice must be a boolean')
@@ -260,8 +264,8 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
     rewriteGuardRatio: value.rewriteGuardRatio as number | undefined ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
     maxTurnSpanTokens: value.maxTurnSpanTokens as number | undefined ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
     tailRoundsKept: value.tailRoundsKept as number | undefined ?? 0,
-    floorFraction: value.floorFraction as number | undefined ?? 0.8,
-    floorCapTokens: value.floorCapTokens as number | undefined ?? 450_000,
+    floorFraction: value.floorFraction as number | undefined ?? 0,
+    floorCapTokens: value.floorCapTokens as number | undefined ?? 0,
     noiseProgressNotice: value.noiseProgressNotice as boolean | undefined ?? true,
     noiseKeepRecentNotices: value.noiseKeepRecentNotices as number | undefined ?? 1,
     ...value.extraSignalPatterns === undefined

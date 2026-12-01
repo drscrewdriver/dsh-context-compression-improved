@@ -4034,6 +4034,19 @@ function resolveTurnTailMode(settings) {
 function usable(value) {
 	return Number.isFinite(value) && value >= 0;
 }
+/**
+* Resolve the trigger floor: @@min(fraction × window, cap)@@.
+*
+* ONE formula for both the gate and the decision record, so a persisted
+* @@below-floor@@ can be read back against the exact number that blocked it.
+* Window unknown (or unusable) → Infinity, i.e. the gate stays shut.
+*/
+function resolveTurnTailFloor(contextWindow, settings) {
+	if (contextWindow === void 0 || !usable(contextWindow)) return Number.POSITIVE_INFINITY;
+	const fraction = settings?.floorFraction ?? .8;
+	const cap = settings?.floorCapTokens ?? 45e4;
+	return Math.min(contextWindow * fraction, cap);
+}
 /** Evaluate the trigger gate. Window unknown fails CLOSED (spec A4). */
 function evaluateTurnTailGate(input) {
 	const floorFraction = input.floorFraction ?? .8;
@@ -4045,7 +4058,10 @@ function evaluateTurnTailGate(input) {
 		floor,
 		reason
 	});
-	const floor = input.contextWindow === void 0 ? Number.POSITIVE_INFINITY : Math.min(input.contextWindow * floorFraction, floorCap);
+	const floor = resolveTurnTailFloor(input.contextWindow, {
+		floorFraction,
+		floorCapTokens: floorCap
+	});
 	if (!input.enabled) return snapshot(false, "disabled", floor);
 	if (input.contextWindow === void 0 || !usable(input.contextWindow)) return snapshot(false, "no-window", floor);
 	if (!usable(input.liveTokens)) return snapshot(false, "below-floor", floor);
@@ -4134,12 +4150,18 @@ function planAndPublishTurnTail(session, turn, deps) {
 		tokens: noisePlan.tokens,
 		rules: noisePlan.rules
 	};
+	const brake = deps.settings.sediment;
+	const gated = (brake?.floorCapTokens ?? 0) > 0 || (brake?.floorFraction ?? 0) > 0;
+	const floor = gated ? resolveTurnTailFloor(deps.contextWindow, brake) : 0;
 	const record = (entry) => {
 		try {
 			deps.record?.({
 				ts: (/* @__PURE__ */ new Date()).toISOString(),
 				sessionId: String(session.id),
-				...entry
+				...entry,
+				floor: Number.isFinite(floor) ? floor : null,
+				liveTokens: deps.liveTokens,
+				contextWindow: deps.contextWindow ?? null
 			});
 		} catch (error) {
 			deps.warn?.("record-failed", error);
@@ -4249,13 +4271,15 @@ function planAndPublishTurnTail(session, turn, deps) {
 			}
 		};
 	}
-	const gate = evaluateTurnTailGate({
+	const gate = gated ? evaluateTurnTailGate({
 		enabled: true,
 		liveTokens: deps.liveTokens,
 		contextWindow: deps.contextWindow,
-		baselineTokens: deps.baselineTokens
-	});
-	if (!gate.decision) {
+		baselineTokens: deps.baselineTokens,
+		...brake?.floorFraction === void 0 ? {} : { floorFraction: brake.floorFraction },
+		...brake?.floorCapTokens === void 0 ? {} : { floorCapTokens: brake.floorCapTokens }
+	}) : null;
+	if (gate !== null && !gate.decision) {
 		record({
 			turn,
 			mode: mode.mode,

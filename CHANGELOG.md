@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.17.0 (2026-12-01)
+
+Turn-tail hardening right after 0.16.0 shipped: a real-corpus replay (`scripts/turntail-replay.mjs`) found four defects, and the trigger gate is removed from the default path — 450k belongs to the HOST's global compaction, not to per-turn tail compression.
+
+### Fixes (found by real-corpus replay)
+
+- **No card on a reasoning model**: `hasRichSurfaceBlocks` treated `reasoning`/`thinking` blocks as rich content (image class), so every card failed open with `rich-blocks`. 521 of 577 assistant messages in a real local session carry a reasoning block — the feature would never land a single card there. Reasoning is now a NEUTRAL block (not rich, and not part of the card's assistant line).
+- **The host resolves replacement ranges positionally**: `surfaceOp.replace` ranges are resolved by `indexOf(start)..indexOf(end)`, and `sourceEventSeqs` must cite EVERY node in that positional slice. A replacement marker inherits the position of what it replaced, so the node list is not numerically ascending; the old numeric-range span missed injected user/messages and existing markers, and the host rejected the card. The executor now maintains the post-fold surface position table and publishes both the card and every noise stub as a positional slice.
+- **A1b poisoned itself**: `isMidTurnForcedCompaction` counted events WITHOUT a turn tag as "this turn's events", so the `compaction/prune` manifest written by the previous cut was matched by the next turn's marker; every following turn then yielded and noise stopped folding. Only `data.turn === turn` events count now.
+
+### Changed
+
+- **Ungated by default**: turn-tail compression runs on EVERY `turn/end` regardless of turn index or context-window size (semantics corrected by the user on 2026-12-01; spec A4 updated). `floorFraction`/`floorCapTokens` become an OPTIONAL brake (default 0 = off); the `intent-gate` 0.45 → 0.8 move stays, gating the narrative channel's cost.
+- **The trigger floor was dead config**: both keys were parsed, schema-validated and documented, but the executor never passed them to the gate. One resolver (`resolveTurnTailFloor`) now feeds both the gate and the decision record.
+
+### Added
+
+- `scripts/turntail-replay.mjs`: offline replay of real session logs (multi-frame zstd decode + the host's own `foldSurface` to verify the surface turn by turn) with three invariants (span really leaves the surface / noise retention bound / error lines verbatim); any violation exits 1, and `--freeze` snapshots the corpus with a sha256 manifest. Measured on a real 22-turn session: 20 cards, 234.0k tokens saved.
+- Decision records now carry `floor` / `liveTokens` / `contextWindow`, so a `below-floor` row names the number that blocked it.
+
 ## 0.16.0 (2026-12-01)
 
 - feat(turn-tail): turn-tail compression lands (plan turntail-fix). New `runtime/turn-tail/` (delta extraction with the three redundancy rules, cross-turn noise pre-processing, segment compression, card assembly, gate/mode decisions, one executor `planAndPublishTurnTail`) plus `runtime/turntail-index.ts`. Every `turn/end` replaces that turn's assistant/tool events with one `CCI turn 尾卡`: verbatim error lines first (`linePool` families + non-zero exit codes), then read/write/exec/assistant segments, then a redundancy footnote. Publishing reuses the proven `compaction/prune` + `surfaceOp: replace` transaction through the new `publishTextOverSpan`/`publishNoiseStub`.
@@ -9,12 +29,6 @@
 - feat(observability): `GET /api|/endpoint/dsh-context-compression-improved/turn-tail?session=…` returns the recent decisions (including skip reasons), persisted to `turntail-<session>.jsonl`.
 - change(tail-trim): `landOldestTailTrimGroup` now runs only when tail-trim is the SELECTED mode, and `sedimentTurnEnd` no longer returns early on `sediment.enabled === false` — noise folding must still run.
 
-### Fixes (found by real-corpus replay)
-
-- **No card on a reasoning model**: `hasRichSurfaceBlocks` treated `reasoning`/`thinking` blocks as rich content (image class), so every card failed open with `rich-blocks`. 521 of 577 assistant messages in a real local session carry a reasoning block — the feature would never land a single card there. Reasoning is now a NEUTRAL block (not rich, and not part of the card's assistant line): the card quotes visible text blocks via `delta.ts::hasRichContentBlocks/visibleTextOf`.
-- **The host resolves replacement ranges positionally**: `surfaceOp.replace` ranges are resolved by `indexOf(start)..indexOf(end)`, and `sourceEventSeqs` must cite EVERY node in that positional slice. A replacement marker inherits the position of what it replaced, so the node list is not numerically ascending. The old numeric-range span missed injected user/messages inside the turn (runtime context, goal continuations, protocol notices) and existing markers, and the host rejected the card with `sourceEventSeqs must include every shadowed surface node`. The executor now maintains the post-fold surface position table and publishes both the card and every noise stub as a positional slice.
-- **A1b poisoned itself**: `isMidTurnForcedCompaction` counted events WITHOUT a turn tag as "this turn's events", so the `compaction/prune` manifest written by the previous cut was matched by the next turn's marker `sourceEventSeqs` — every following turn then yielded with `yield-mid-turn-compaction` and noise stopped folding. Only `data.turn === turn` events count now.
-- New `scripts/turntail-replay.mjs`: offline replay of real session logs (multi-frame zstd decode + the host's own `foldSurface` to verify the surface turn by turn) with three invariants (span really leaves the surface / noise retention bound / error lines verbatim); any violation exits 1, and `--freeze` snapshots the corpus with a sha256 manifest.
 
 
 ## 0.15.8 (2026-11-25)
@@ -52,7 +66,6 @@
 
 - 终端面（dsh-tui / Desktop 命令面板同源）：压缩设置只读面（status）。
 
-
 ## 0.11.0 (2026-11-07)
 
 - sediment: turn-tail sedimentation (default OFF, `sediment.enabled` gate) — whole-turn atomic replacement with three guards (reason=completed only / summary-quality tiering: closing ≥ floor → closing, else fold-model, else mechanical-only / tail round always kept), line-level protection pool (signals.ts, 0.4% size for 100% error-line recall), mask line for large reads and file writes (manifest-first, skeleton gutter), rewrite-cost guard (saved ≥ tail rewrite × ratio; community 1:15 re-pay defense), shortening proof before every publish, and `publishSettledCard()` reusing the generation-gated tail-trim release surface. PTC-aware aging short-circuit (omnibus runner registered + no direct write-family observed ⇒ rule-based superseded aging disabled, only while sediment is on) and a K=5 negative-feedback loop that tightens to conservative mode (rewrite guard ≥5x, fresh-large-only cuts). Fold channel (fold-router.ts): tiered LAN endpoints ≤2K→strata 8s / 2–8K→local-35 12–15s / >8K refused, queue depth 1, retries 0, max_tokens 400; observability line `context-compression sediment fold (…): tier=… ok=… latencyMs=…` consumed by scripts/sediment-latency-report.mjs (p50/p95/p99). Landing is pinned against the real durable event envelope (tests/runtime/sediment-real-shapes.spec.ts).
@@ -60,16 +73,13 @@
 - ui: settings row (same section as codeSkeleton, nine locales), monitor sediment block (cuts / conservative reason), panel disclosure text for the surface-visible removal; teaching-preset patch template at docs/shallow-teaching-preset-template.md (preset-level, zero injection for non-PTC presets).
 - gates: root engines/peers migrated to range shape (`>=0.1.1-rc.2 <0.3.0`) with verify-release range-shape check; package-contract spec single-sourced from scripts/hosts.mjs; the range engines are accepted by host 0.2.1-rc.5 in a live install where 15+ enum-shaped plugins are skipped.
 
-
 ## 0.10.2 (2026-10-28)
 
 - fab: monitor floating ball position persistence switched to viewport-fraction ({fx,fy}, 4-dec) — corner-follow promise on restart/maximize/resolution change, replacing the absolute-pixel model that only *looked* fine because resize-clamp kept it on-screen. Legacy {x,y} archives normalize on load (zero migration). Pure layout module `src/client/fab-pos.ts` is byte-identical with dsh-browser-cdp's (dual-side sync discipline); pinned by fab-pos.client.spec.ts (6) + rewritten monitor-fab position specs (fraction persist / legacy normalize / resize re-derive).
 
-
 ## 0.10.0 (2026-10-24)
 
 - hosts: 0.2.1-rc.3 declaration-level enum addendum (18 rc; contract plane zero diff per host source-analysis) — shipped together with the stats feature below.
-
 
 - stats: per-session 面板与持久化——节省统计三层口径（存量仪表 / 累计按 N 次 call 积分 / 缓存分权省钱估计）落 SQLite（`~/.dsh/storages/dsh-context-compression/stats.sqlite`，双驱动：better-sqlite3 optional → `node:sqlite`，缺席可见降级）；claims 以 (session_id, 绝对 seq, kind, component, basis) 复合主键幂等入库（BC #2671 双教训防御断言），原文与自由文本绝不落库；召回记账修复（offset 按存活面收敛、同 basis 翻负折叠 a−(b+R) 下限 −b、环形缓冲驱逐保护在面条目）；旧会话 jsonl 行为回填（sessionQuery 服务面优先 + 只读代次解码 fallback，分块调度、水位幂等、绝不写会话文件）；新增 `GET /savings/sessions` 分页面板端点（/savings 与 /monitor 契约冻结不动）；`/ccip` 面板实时控制命令（rows/mode/session/flush/backfill，optional commands 注入六线安全）；9 语面板键新增与"重启归零"文案替换；审计 errorMessage 首行+截断净化（自由文本不入持久面）。
 
@@ -173,7 +183,6 @@ All notable changes use this file. The project follows semantic versioning after
 
 - All `@deepseek-ai/dsh-*` peer ranges and `engines.dsh` enumerate the 15 rc
   explicitly, so no engine/peer gate blocks installation on any host line.
-
 
 ## 0.8.0 - 2026-10-02
 
@@ -500,7 +509,6 @@ All notable changes use this file. The project follows semantic versioning after
 - `presetOptions` writes are path-addressed. Writing the whole section replaced it, so touching any second estimator field (a provider, a model, an endpoint) deleted `estimatorMode` and every sibling override — silently switching the estimator back off while the panel still reported a successful save. Each field now writes only itself, `undefined` clears exactly the field it names, and the confirmation read validates the same field set instead of the mode alone.
 - New coverage: `packages/selector/tests/preset-options-write.client.spec.ts` (path-scoped writes, sibling preservation, explicit clears, no-op patches, uncommitted-write reporting) and `packages/selector/tests/estimator-channel.client.spec.tsx` (per-channel fields, catalog dropdowns, manual fallback).
 
-
 ### Added
 
 - New `tokenpilot-inspired` profile: a TokenPilot-paper-inspired capability matrix layered on the Balanced thresholds, selected explicitly from the settings UI; every pre-existing profile keeps a byte-identical resolved policy (enforced by a captured-baseline golden test).
@@ -556,54 +564,3 @@ This is a staged release. Exact **text-class** token counting for `deepseek-v4-f
 - The preset overlay writes the saved threshold into the generated `compaction-basic` composition as `thresholdRatio` (with `retainRatio` pinned at 0.16) and, from the same read, into the plugin runtime's deployment config as `autoCompactThresholdPercent`, so one standing generation never runs Auto Compact and micro compact on two different thresholds. Any generation-identity change — threshold, source, or module paths, including equal-length ones — produces a new standing composition generation. Deterministic identity-derived stamps use an 8-hex whole-second window; equal-prefix identities can collide in that first window on a coarse filesystem, so the overlay observes the staging file's real `mtimeMs+size` key and escalates to later hash windows before the atomic rename. Content, permissions, and the final unique stamp are complete before publication; already-running sessions keep their frozen policy.
 - `policy-resolved` audits now record the Auto Compact coordination facts (threshold percent, `A`, `D`, parameter source — including `deployment-override`/`mixed` when deployment config replaces linked History watermarks), the routed provider/model, and the bundled tokenizer identity.
 - Persisted settings reject present-but-invalid sections (`profile: null`, `custom: null`, own-property `undefined`) before any schema default can absorb them; a malformed stored document freezes the session losslessly (`profile: off`, audited as `settingsInvalidFallback: lossless-off`) instead of silently enabling the lossy Balanced default. The browser decoder applies the same rule and canonicalizes legacy Custom v1/v2 documents to the same v3 document the runtime resolver produces.
-- The History planner returns a discriminated outcome, and `component-evaluation` audits distinguish the full skip taxonomy: `below-profile-trigger`, `below-micro-deadline`, `exact-tokenizer-unavailable`, `no-safe-candidates` (only recovery-tool output or already-cleared results), `protected-working-set` (everything inside the protected tail), `insufficient-reclaim` and `cannot-reach-deadline-target` (with the reached/required token numbers), `adaptive-cost-rejected`, and `recovery-tool-unavailable`.
-
-### Known limitations
-
-- Images never claim exact counts. The official expansion depends on the absolute prompt position (system prompt, chat-template framing, adapter image handles) and on the adapter's final request-image projection (including per-route `imagePixelBudget`/`imageDetail` overrides and byte-cap reprojection), none of which is exposed through the current measurement seam. Intrinsic/default estimates may therefore differ materially from provider accounting. Upstream capability requests remain projected request-image dimensions and the absolute serialized position exposed to token-meter extensions.
-- History skips the whole batch whenever any tool-result candidate lacks an exact count, including image-bearing candidates, even though sibling text candidates are individually exact.
-- Custom remains manual token mode; its History parameters do not follow the Auto Compact watermark.
-- A vision token breakdown UI is not shipped; image estimates and the intrinsic alignment diagnostic are available on the measured token view, while lossy rewrite proofs still require exact counts.
-
-### Deferred
-
-- Audit `modality` field and the tokenizer artifact SHA-256 inside audit records (the audits already carry the routed provider/model and tokenizer identity).
-- Publishing the (now complete) runtime skip-reason taxonomy as a user-facing documentation table.
-- Custom-profile display of the A/D watermarks and an above-D warning; Custom remains fully manual.
-- Vision token breakdown UI and promotion of image estimates to exact measurement.
-
-## 0.1.0-beta.2 - 2026-08-28
-
-### Fixed
-
-- Resolve the official DeepSeek V4 Flash tokenizer route so Fresh and Aggregate can evaluate tool results for the supported V4 models.
-- Run Cache Strict History at the real request boundary once its configured capacity-pressure condition is met; trigger the capacity condition at 70% routed-context utilization.
-- Disable Harness-native head/middle/tail tool-result pruning whenever a selector profile is active, leaving the selector as the sole tool-result compactor.
-
-### Changed
-
-- Protect the newest 10 agent tool calls and a 64,000-token tool-result tail window before History/microcompact rewrites older results.
-
-## 0.1.0-beta.1 - 2026-08-27
-
-### Added
-
-- One-install DeepSeek Harness Product Bundle backed by a separate exact-version runtime package.
-- Web profile selector with preset-stable settings and an explicit built-in Minimal exception.
-- Fresh, Aggregate, routine/capacity-aware History, Native tool-result pruning, and default-off Custom TailTrim.
-- Standard-event TailTrim protocol using `compaction/prune` plus recoverable `user/message` replacement.
-- Plugin-owned `context_compression_retrieve` recovery tool.
-- Structured, content-free policy, evaluation, rewrite, failure, and Native auto-compact audit records.
-- Pinned official DeepSeek V4 tokenizer assets with runtime SHA-256 validation and upstream license.
-- Public-API component E2E, preset/Minimal, and parent/fork/spawn cache-prefix regression tests.
-
-### Compatibility
-
-- Verified against DeepSeek Harness `dsh-v0.1.1-rc.2` public packages.
-- Exact tokenizer mapping is currently limited to `deepseek-v4-flash` and `deepseek-v4-pro`.
-
-### Known limitations
-
-- Adaptive ordinary History fails closed when public request-level route/cache evidence is incomplete; capacity pressure remains a separate safety override.
-- Cache-prefix tests prove native fork inheritance and identical serialized prefixes, not a provider-specific cache allocation or a guaranteed DeepSeek cache hit.
-- Settings snapshots and first-exposure decisions are process-local to the mounted runtime.

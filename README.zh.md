@@ -55,9 +55,9 @@
 | 键 | 默认 | 含义 |
 |---|---|---|
 | `sediment.tailRoundsKept` | `0` | turn 卡模式下恒留的最后工具轮数。**0 = 连最后一轮也压**；唯一豁免是 turn 中途被宿主强制全量压缩（此时整轮让位、surface 零写入） |
-| `sediment.floorFraction` | `0.8` | 触发门：live > floorFraction × contextWindow |
-| `sediment.floorCapTokens` | `450000` | 触发门绝对上限（1M 窗口下即 450k） |
-| `sediment.noiseProgressNotice` | `true` | 是否把 progress-union 历史协议提醒当噪声折叠（与总开关、与 450k 门都无关） |
+| `sediment.floorFraction` | `0` | 可选的"紧急刹车"：live > floorFraction × contextWindow 才压。**默认 0 = 不设门，每个 turn 都压**（450k 属宿主的全局压缩，不是 turn 尾的触发条件） |
+| `sediment.floorCapTokens` | `0` | 同上，绝对上限；两个值都为 0 时彻底不设门。要恢复旧的 450k 门，把它设成 450000 |
+| `sediment.noiseProgressNotice` | `true` | 是否把 progress-union 历史协议提醒当噪声折叠（与总开关、与任何门都无关） |
 | `sediment.noiseKeepRecentNotices` | `1` | 噪声规则保留的最近条数（最新一条是本轮正在用的上报协议） |
 
 每个 turn 边界的决策（landed / skipped + 原因 + span + token 前后 + 噪声统计）落 `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`，也可读 `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`。

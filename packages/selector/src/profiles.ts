@@ -191,8 +191,8 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   rewriteGuardRatio: 3,
   maxTurnSpanTokens: 32_000,
   tailRoundsKept: 0,
-  floorFraction: 0.8,
-  floorCapTokens: 450_000,
+  floorFraction: 0,
+  floorCapTokens: 0,
   noiseProgressNotice: true,
   noiseKeepRecentNotices: 1,
 }
@@ -233,10 +233,10 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
   }
   if (value.floorFraction !== undefined
     && (typeof value.floorFraction !== 'number' || !Number.isFinite(value.floorFraction)
-      || value.floorFraction <= 0 || value.floorFraction > 1)) return undefined
+      || value.floorFraction < 0 || value.floorFraction > 1)) return undefined
   if (value.floorCapTokens !== undefined
     && (typeof value.floorCapTokens !== 'number' || !Number.isSafeInteger(value.floorCapTokens)
-      || value.floorCapTokens <= 0)) return undefined
+      || value.floorCapTokens < 0)) return undefined
   if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') return undefined
   return {
     enabled: (value.enabled as boolean | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
@@ -245,8 +245,8 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     rewriteGuardRatio: (value.rewriteGuardRatio as number | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
     maxTurnSpanTokens: (value.maxTurnSpanTokens as number | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
     tailRoundsKept: (value.tailRoundsKept as number | undefined) ?? 0,
-    floorFraction: (value.floorFraction as number | undefined) ?? 0.8,
-    floorCapTokens: (value.floorCapTokens as number | undefined) ?? 450_000,
+    floorFraction: (value.floorFraction as number | undefined) ?? 0,
+    floorCapTokens: (value.floorCapTokens as number | undefined) ?? 0,
     noiseProgressNotice: (value.noiseProgressNotice as boolean | undefined) ?? true,
     noiseKeepRecentNotices: (value.noiseKeepRecentNotices as number | undefined) ?? 1,
     ...value.extraSignalPatterns === undefined

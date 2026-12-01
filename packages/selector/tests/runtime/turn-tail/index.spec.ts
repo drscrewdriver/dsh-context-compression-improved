@@ -80,6 +80,47 @@ describe('planAndPublishTurnTail', () => {
     expect(built.decisions[0]?.tokensAfter).toBeLessThan(built.decisions[0]?.tokensBefore ?? 0)
   })
 
+  it('honours sediment.floorCapTokens instead of the hard-coded 450k floor', () => {
+    // Regression: floorFraction/floorCapTokens were parsed and documented but
+    // never passed to the gate, so a ~90k session could not lower the floor.
+    const session = fakeSession()
+    const built = deps({
+      settings: { sediment: { enabled: true, floorCapTokens: 60_000 } },
+      liveTokens: 90_000,
+      baselineTokens: 0,
+      contextWindow: 1_000_000,
+    })
+    const outcome = planAndPublishTurnTail(session, 1, built.deps)
+    expect(outcome.decision).toBe('landed')
+  })
+
+  it('compresses with no configuration at all — no floor by default', () => {
+    // Spec A4 corrected 2026-12-01: 450k is the HOST's global compaction
+    // threshold, not a turn-tail trigger. A ~90k session must still get turn
+    // cards, and the record must say the gate was OFF (floor 0), not "450k
+    // blocked you".
+    const session = fakeSession()
+    const built = deps({ liveTokens: 90_000, baselineTokens: 0, contextWindow: 1_000_000 })
+    const outcome = planAndPublishTurnTail(session, 1, built.deps)
+    expect(outcome.decision).toBe('landed')
+    expect(built.decisions[0]?.floor).toBe(0)
+    expect(built.decisions[0]?.liveTokens).toBe(90_000)
+  })
+
+  it('a small context window does not disable turn-tail', () => {
+    const session = fakeSession()
+    const built = deps({ liveTokens: 12_000, baselineTokens: 0, contextWindow: 32_000 })
+    const outcome = planAndPublishTurnTail(session, 1, built.deps)
+    expect(outcome.decision).toBe('landed')
+  })
+
+  it('an unknown context window does not disable turn-tail', () => {
+    const session = fakeSession()
+    const built = deps({ liveTokens: 40_000, baselineTokens: 0, contextWindow: undefined })
+    const outcome = planAndPublishTurnTail(session, 1, built.deps)
+    expect(outcome.decision).toBe('landed')
+  })
+
   it('cites injected user/messages that sit inside the positional span', () => {
     // The host resolves a replacement range POSITIONALLY and requires
     // sourceEventSeqs to cite every node in that slice. An injected
@@ -177,9 +218,12 @@ describe('planAndPublishTurnTail', () => {
     expect(session.appends).toHaveLength(0)
   })
 
-  it('skips the card below the floor but still records the decision', () => {
+  it('opt-in brake: skips below the configured floor but still records why', () => {
     const session = fakeSession()
-    const built = deps({ liveTokens: 120_000 })
+    const built = deps({
+      settings: { sediment: { enabled: true, floorCapTokens: 450_000 } },
+      liveTokens: 120_000,
+    })
     const outcome = planAndPublishTurnTail(session, 1, built.deps)
     expect(outcome.decision).toBe('skipped')
     expect(outcome.reason).toBe('below-floor')

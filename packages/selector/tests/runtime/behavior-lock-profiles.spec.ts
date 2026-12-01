@@ -84,8 +84,10 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       maxTurnSpanTokens: 32_000,
       // plan turntail-fix keys
       tailRoundsKept: 0,
-      floorFraction: 0.8,
-      floorCapTokens: 450_000,
+      // Turn-tail is ungated by default: 450k is the HOST's global-compaction
+      // threshold, not a per-turn trigger (spec A4 corrected 2026-12-01).
+      floorFraction: 0,
+      floorCapTokens: 0,
       noiseProgressNotice: true,
       noiseKeepRecentNotices: 1,
     })

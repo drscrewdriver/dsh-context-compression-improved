@@ -26,6 +26,10 @@ export interface TurnTailSettingsView {
   readonly sediment?: {
     readonly enabled?: boolean
     readonly tailRoundsKept?: number
+    /** Trigger floor as a window fraction (spec A4; default 0.8). */
+    readonly floorFraction?: number
+    /** Absolute floor cap in tokens (spec A4; default 450k = the 1M-window figure). */
+    readonly floorCapTokens?: number
   }
   readonly intentSummary?: { readonly enabled?: boolean }
   readonly tailTrim?: { readonly enabled?: boolean }
@@ -71,6 +75,23 @@ function usable(value: number): boolean {
   return Number.isFinite(value) && value >= 0
 }
 
+/**
+ * Resolve the trigger floor: @@min(fraction × window, cap)@@.
+ *
+ * ONE formula for both the gate and the decision record, so a persisted
+ * @@below-floor@@ can be read back against the exact number that blocked it.
+ * Window unknown (or unusable) → Infinity, i.e. the gate stays shut.
+ */
+export function resolveTurnTailFloor(
+  contextWindow: number | undefined,
+  settings?: { readonly floorFraction?: number, readonly floorCapTokens?: number },
+): number {
+  if (contextWindow === undefined || !usable(contextWindow)) return Number.POSITIVE_INFINITY
+  const fraction = settings?.floorFraction ?? TURN_TAIL_FLOOR_FRACTION
+  const cap = settings?.floorCapTokens ?? TURN_TAIL_FLOOR_CAP_TOKENS
+  return Math.min(contextWindow * fraction, cap)
+}
+
 /** Evaluate the trigger gate. Window unknown fails CLOSED (spec A4). */
 export function evaluateTurnTailGate(input: TurnTailGateInput): TurnTailGateSnapshot {
   const floorFraction = input.floorFraction ?? TURN_TAIL_FLOOR_FRACTION
@@ -82,8 +103,7 @@ export function evaluateTurnTailGate(input: TurnTailGateInput): TurnTailGateSnap
     floor,
     reason,
   })
-  const floor = input.contextWindow === undefined ? Number.POSITIVE_INFINITY
-    : Math.min(input.contextWindow * floorFraction, floorCap)
+  const floor = resolveTurnTailFloor(input.contextWindow, { floorFraction, floorCapTokens: floorCap })
   if (!input.enabled) return snapshot(false, 'disabled', floor)
   if (input.contextWindow === undefined || !usable(input.contextWindow)) return snapshot(false, 'no-window', floor)
   if (!usable(input.liveTokens)) return snapshot(false, 'below-floor', floor)

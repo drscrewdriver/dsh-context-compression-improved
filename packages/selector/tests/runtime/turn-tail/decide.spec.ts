@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   evaluateTurnTailGate,
   isMidTurnForcedCompaction,
+  resolveTurnTailFloor,
   resolveTurnTailMode,
   TURN_TAIL_FLOOR_CAP_TOKENS,
 } from '../../../src/runtime/turn-tail/decide.ts'
@@ -62,6 +63,16 @@ describe('evaluateTurnTailGate', () => {
     expect(passed.decision).toBe(true)
     const blocked = evaluateTurnTailGate({ enabled: true, liveTokens: 500_000, baselineTokens: 480_000, contextWindow: 1_000_000 })
     expect(blocked.reason).toBe('below-growth')
+  })
+})
+
+describe('resolveTurnTailFloor', () => {
+  it('applies min(fraction × window, cap) with defaults and overrides', () => {
+    expect(resolveTurnTailFloor(1_000_000)).toBe(450_000)
+    expect(resolveTurnTailFloor(200_000)).toBe(160_000)
+    expect(resolveTurnTailFloor(undefined)).toBe(Number.POSITIVE_INFINITY)
+    expect(resolveTurnTailFloor(1_000_000, { floorCapTokens: 60_000 })).toBe(60_000)
+    expect(resolveTurnTailFloor(1_000_000, { floorFraction: 0.05 })).toBe(50_000)
   })
 })
 

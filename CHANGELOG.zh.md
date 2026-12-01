@@ -1,5 +1,7 @@
 # 更新日志（fork 新增条目）
 
+0.17.0：turn 尾压缩加固并**取消默认门控**（真实语料回放驱动）。四处修正——推理块不再算富内容（否则推理模型上一张卡都不出）、替换区间改按宿主的位置语义发布、A1b 不再被自己上一刀的 manifest 触发、floor 两个键从"死配置"改成真实的可选刹车（默认 0 = 每 turn 都压，450k 归还宿主全局压缩）。新增 `scripts/turntail-replay.mjs` 回放与三条不变式；实测同一 22 turn 语料：20 刀 / 省 234.0k tok / 错误行 99-99 逐字 / P99 7.4ms。
+
 0.16.0：turn 尾部压缩落地（plan turntail-fix）。新增 `runtime/turn-tail/`：delta 抽取（段/冗余三规则/错误行逐字）、噪声预处理（历史读 + progress-union 协议提醒，跨 turn、与门控解耦）、分段压缩、卡组装、门控与模式判定、单一执行入口 `planAndPublishTurnTail`；发布面复用 `publishSettledCard` 的 `compaction/prune` + `surfaceOp: replace` 事务（抽出 `publishTextOverSpan`/`publishNoiseStub`）。触发门统一为 `floor = min(0.8 × window, 450k)`，`intent-gate` 的 0.45 同步改 0.8 并加上限（1M→450k、200k→160k）。唯一豁免是 turn 中途被宿主动进入全量压缩（A1b，`yield-mid-turn-compaction`，surface 零写入）。新增 5 个 `sediment` 配置键、`turntail-<session>.jsonl` 决策索引与 `/turn-tail` 只读路由（含 skipped 原因）。
 
 0.15.8：lint 门禁转绿（12 个既有 error：死赋值、空 catch、pruner 三个未用导入、测试里 5 个 any），CI 发版因此可跑；补 `scripts/release-notes.mjs`（发版第 ⑧ 步依赖它，缺了会在 npm 已写入后才失败）；`registerCutsRoute`/`cut-index` 的 `require()` 改静态导入，原「避免循环依赖」注释已过时。另修发版 workflow：打包与 `npm publish` 改在 `packages/selector` 下执行 —— 仓根同名包是 git 直装面（`dsh.bundle.patch` 指进 selector）、没有 `files` 白名单，在根上发会打出 349 文件 / 18 MB 且无根级 `dsh.plugin.json`，装上即坏。
@@ -9,6 +11,26 @@
 0.10.0：功能版——per-session 统计面板 + SQLite 持久化（claims 幂等、原文不落库）+ 旧会话 jsonl 回填 + `/ccip` 面板命令 + 记账口径修复；同版含宿主枚举补票 DSH 0.2.1-rc.3（18 rc，契约面零改动）。
 
 > 完整历史（含上游 0.1.0 及更早版本）见 [CHANGELOG.md](CHANGELOG.md)。本文件只翻译本 fork 的新增条目。 · [English](CHANGELOG.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
+
+## 0.17.0 - 2026-12-01
+
+> 0.16.0 发布后立刻用真实会话日志回放复核（`scripts/turntail-replay.mjs`），抓到四处问题；本版把 turn 尾压缩从"门控下的实验"改成"每个 turn 都压"的正式形态。
+
+### 变更
+
+- **不设门（默认）**：turn 尾压缩**每个 `turn/end` 都跑**，与第几个 turn、contextWindow 多大都无关——450k 是**宿主全局压缩**的临界，不是 turn 尾的触发条件（口径由用户当场纠正，spec A4 同步修正）。`floorFraction`/`floorCapTokens` 降级为**可选紧急刹车**（默认 0 = 不设门，设成正数才恢复"live 过线 + 增长 > 50k"的旧判定）；`intent-gate` 的 0.45→0.8 与 450k 上限保留，用于叙事（LLM）通道的成本门。
+- **触发门曾是死配置**：两个 floor 键解析、入 schema、写进 README，但执行器从没把它们传给门（恒按 0.8 / 450k 判定）。现由 `resolveTurnTailFloor` 单点解析（门与决策记录同一公式）。
+
+### 修复（真实语料回放发现）
+
+- **推理模型上永远不出卡**：`hasRichSurfaceBlocks` 把 `reasoning`/`thinking` 块当作富内容（image 类）→ 整卡 fail-open 跳过。本机真实会话 577 条 assistant 消息里 521 条带 reasoning 块，等于该功能在推理模型上零落刀。现按"中性块"处理（不富、也不进卡内正文），卡里的"助手首句"取可见 text 块而非思维链（`delta.ts::hasRichContentBlocks/visibleTextOf`）。
+- **宿主按位置解析替换区间**：`surfaceOp.replace` 的区间由宿主 `indexOf(start)..indexOf(end)` **按位置**取，并要求 `sourceEventSeqs` 覆盖该位置切片里的**每一个**节点；替换 marker 会占据被替换节点的位置，所以 surface 节点序列不是数值升序。原先按数值区间算 shadowed，遇到 turn 内注入的 user/message（runtime-context / goal / 协议提醒）或既有 marker 就会被宿主以 `sourceEventSeqs must include every shadowed surface node` 拒绝 → 卡发布失败。现在执行器维护"落刀后的 surface 位置表"，卡与噪声 stub 都按位置切片发布。
+- **A1b 自我中毒**：`isMidTurnForcedCompaction` 把"没有 turn 标记的事件"也算作本 turn 的事件，于是上一刀写下的 `compaction/prune` manifest（无 turn 字段）被下一 turn 的 marker `sourceEventSeqs` 命中 → 之后每个 turn 都以 `yield-mid-turn-compaction` 让位、噪声也不再折叠。现在只认 `data.turn === turn` 的事件。
+
+### 新增
+
+- `scripts/turntail-replay.mjs`：真实会话日志离线回放（多帧 zstd 解帧 + 宿主 `foldSurface` 逐 turn 核 surface），三条不变式（卡区间落下 / 噪声保留上限 / 错误行逐字）任一失败即退出码 1；`--freeze` 固化语料（附 sha256）。实测 22 turn / 20 刀 / 省 234.0k tok。
+- 决策记录新增 `floor` / `liveTokens` / `contextWindow`：`below-floor` 从此能读出被哪个数字挡住。
 
 ## 0.16.0 - 2026-12-01
 
@@ -24,14 +46,6 @@
 ### 变更
 
 - `pruner.landOldestTailTrimGroup` 的调用条件改为"tailTrim 是当前选中的执行模式"（`resolveTurnTailMode`），避免 sediment 与 tailTrim 同缝落两刀；`sedimentTurnEnd` 不再以 `sediment.enabled` 首道 return —— 卡片关闭时噪声折叠仍要跑。
-
-### 修复（真实语料回放发现）
-
-- **推理模型上永远不出卡**：`hasRichSurfaceBlocks` 把 `reasoning`/`thinking` 块当作富内容（image 类）→ 整卡 fail-open 跳过。本机真实会话 577 条 assistant 消息里 521 条带 reasoning 块，等于该功能在推理模型上零落刀。现按"中性块"处理（不富、也不进卡内正文），卡里的"助手首句"取可见 text 块而非思维链（`delta.ts::hasRichContentBlocks/visibleTextOf`）。
-- **宿主按位置解析替换区间**：`surfaceOp.replace` 的区间由宿主 `indexOf(start)..indexOf(end)` **按位置**取，并要求 `sourceEventSeqs` 覆盖该位置切片里的**每一个**节点；替换 marker 会占据被替换节点的位置，所以 surface 节点序列不是数值升序。原先按数值区间算 shadowed，遇到 turn 内注入的 user/message（runtime-context / goal / 协议提醒）或既有 marker 就会被宿主以 `sourceEventSeqs must include every shadowed surface node` 拒绝 → 卡发布失败。现在执行器维护"落刀后的 surface 位置表"，卡与噪声 stub 都按位置切片发布。
-- **A1b 自我中毒**：`isMidTurnForcedCompaction` 把"没有 turn 标记的事件"也算作本 turn 的事件，于是上一刀写下的 `compaction/prune` manifest（无 turn 字段）被下一 turn 的 marker `sourceEventSeqs` 命中 → 之后每个 turn 都以 `yield-mid-turn-compaction` 让位、噪声也不再折叠。现在只认 `data.turn === turn` 的事件。
-- 新增 `scripts/turntail-replay.mjs`：真实会话日志离线回放（多帧 zstd 解帧 + 宿主 `foldSurface` 逐 turn 核 surface），三条不变式（卡区间落下 / 噪声保留上限 / 错误行逐字）任一失败即退出码 1；`--freeze` 固化语料（附 sha256）。
-
 
 ## 0.11.0 - 2026-11-07
 
@@ -72,7 +86,6 @@
 
 - 全部 `@deepseek-ai/dsh-*` peer 范围与 `engines.dsh` 显式枚举 15 个 rc，
   任何宿主线上引擎/peer 闸不再拦截安装。
-
 
 ## 0.8.0-beta.1 - 2026-09-30
 
@@ -126,7 +139,6 @@
   中恢复了与其注册表 tarball 逐字节核验一致的完整内容。
 
 ## 0.5.4 - 2026-09-20
-
 
 ### Fixed
 
@@ -262,7 +274,6 @@
 - 估计器卡片在 Harness 宿主通道上不再要求 API Key。选择宿主通道后只显示实时供应商/模型下拉框，并标出当前真正生效的路由（显式覆盖优先，否则跟随会话默认模型）；既不显示密钥输入框，也不再有第二个手填模型输入——端点地址、模型文本框与只写密钥均只属于直连端点通道。
 - `presetOptions` 改为按路径写入。此前整段写入会替换整个分节，导致再改动估计器的任何一个字段（供应商、模型、端点）都会删掉 `estimatorMode` 及其余全部覆盖值——估计器被静默关回关闭状态，而面板却报告保存成功。现在每个字段只写自己，`undefined` 只清除指名的那一个字段，且 confirm-on-write 校验的是同一组字段而非仅校验通道。
 - 新增回归覆盖：`packages/selector/tests/preset-options-write.client.spec.ts`（按路径写入、保留同级字段、显式清除、空改动不写、未提交写入的报错）与 `packages/selector/tests/estimator-channel.client.spec.tsx`（各通道字段、目录下拉框、手填回退）。
-
 
 ### 新增
 

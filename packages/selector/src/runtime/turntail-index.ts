@@ -29,6 +29,12 @@ export interface TurnTailDecision {
   readonly tokensAfter: number
   readonly errorLinesCount: number
   readonly redundantCount: number
+  /** Resolved trigger floor at this seam (null = window unknown → gate shut). */
+  readonly floor?: number | null
+  /** Live context tokens measured at this seam. */
+  readonly liveTokens?: number
+  /** contextWindow used by the gate (null = unknown). */
+  readonly contextWindow?: number | null
   readonly noise?: {
     readonly hits: number
     readonly tokens: number
