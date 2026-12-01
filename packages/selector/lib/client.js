@@ -75,6 +75,15 @@ window.__ModuleLoader__.load({
 				trigger: 7e5
 			}
 		};
+		/** Concrete (non-optional) digest defaults for the browser mirror. */
+		const DIGEST_FALLBACKS = Object.freeze({
+			digestEnabled: false,
+			digestProviderKind: "aux",
+			digestChunkMaxTokens: 3500,
+			digestConcurrency: 2,
+			digestCoverageMin: .6,
+			digestBudgetMs: 2e4
+		});
 		/** Off-defaults mirrored browser-safe from the runtime sediment section. */
 		const DEFAULT_SEDIMENT_SETTINGS = {
 			enabled: false,
@@ -86,7 +95,13 @@ window.__ModuleLoader__.load({
 			floorFraction: 0,
 			floorCapTokens: 0,
 			noiseProgressNotice: true,
-			noiseKeepRecentNotices: 1
+			noiseKeepRecentNotices: 1,
+			digestEnabled: false,
+			digestProviderKind: "aux",
+			digestChunkMaxTokens: 3500,
+			digestConcurrency: 2,
+			digestCoverageMin: .6,
+			digestBudgetMs: 2e4
 		};
 		/**
 		* Browser-safe mirror of the runtime sediment section (absent inherits the off
@@ -114,7 +129,13 @@ window.__ModuleLoader__.load({
 				"foldStrataProvider",
 				"foldStrataModel",
 				"foldLocal35Provider",
-				"foldLocal35Model"
+				"foldLocal35Model",
+				"digestEnabled",
+				"digestProviderKind",
+				"digestChunkMaxTokens",
+				"digestConcurrency",
+				"digestCoverageMin",
+				"digestBudgetMs"
 			]);
 			if (Object.keys(value).some((key) => !allowed.has(key))) return void 0;
 			if (value.enabled !== void 0 && typeof value.enabled !== "boolean") return void 0;
@@ -156,6 +177,26 @@ window.__ModuleLoader__.load({
 			if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) return void 0;
 			if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) return void 0;
 			if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") return void 0;
+			if (value.digestEnabled !== void 0 && typeof value.digestEnabled !== "boolean") return void 0;
+			if (value.digestProviderKind !== void 0 && value.digestProviderKind !== "aux" && value.digestProviderKind !== "main") return void 0;
+			for (const [entry, min, max] of [
+				[
+					value.digestChunkMaxTokens,
+					1e3,
+					8e3
+				],
+				[
+					value.digestConcurrency,
+					1,
+					4
+				],
+				[
+					value.digestBudgetMs,
+					2e3,
+					6e4
+				]
+			]) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) return void 0;
+			if (value.digestCoverageMin !== void 0 && (typeof value.digestCoverageMin !== "number" || !Number.isFinite(value.digestCoverageMin) || value.digestCoverageMin < .3 || value.digestCoverageMin > 1)) return void 0;
 			return {
 				enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
 				granularity: value.granularity ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -174,7 +215,13 @@ window.__ModuleLoader__.load({
 				...value.foldStrataProvider === void 0 ? {} : { foldStrataProvider: value.foldStrataProvider },
 				...value.foldStrataModel === void 0 ? {} : { foldStrataModel: value.foldStrataModel },
 				...value.foldLocal35Provider === void 0 ? {} : { foldLocal35Provider: value.foldLocal35Provider },
-				...value.foldLocal35Model === void 0 ? {} : { foldLocal35Model: value.foldLocal35Model }
+				...value.foldLocal35Model === void 0 ? {} : { foldLocal35Model: value.foldLocal35Model },
+				digestEnabled: value.digestEnabled ?? DIGEST_FALLBACKS.digestEnabled,
+				digestProviderKind: value.digestProviderKind ?? DIGEST_FALLBACKS.digestProviderKind,
+				digestChunkMaxTokens: value.digestChunkMaxTokens ?? DIGEST_FALLBACKS.digestChunkMaxTokens,
+				digestConcurrency: value.digestConcurrency ?? DIGEST_FALLBACKS.digestConcurrency,
+				digestCoverageMin: value.digestCoverageMin ?? DIGEST_FALLBACKS.digestCoverageMin,
+				digestBudgetMs: value.digestBudgetMs ?? DIGEST_FALLBACKS.digestBudgetMs
 			};
 		}
 		/** Accept only parseable, length-bounded patterns; caps keep one scan linear. */

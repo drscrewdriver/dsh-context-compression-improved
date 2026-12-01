@@ -1,4 +1,5 @@
-import { l as sessionEvents, n as viewToolResult, s as RUNTIME_TOOL_NAMES, t as compressionMessageSource } from "./tool-result.js";
+import { n as viewToolResult, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
+import { n as RUNTIME_TOOL_NAMES } from "./tool-names.js";
 //#region src/compat/llm-messages.ts
 /** Recursive `Object.freeze` over own enumerable properties (arrays included). */
 function deepFreeze(value) {

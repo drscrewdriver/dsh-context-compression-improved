@@ -124,3 +124,51 @@ pnpm verify:release
 - 上游项目与全部既有工作：[WilliamShi666/dsh-context-compression-selector](https://github.com/WilliamShi666/dsh-context-compression-selector)，作者 WilliamShi666（MIT）。
 - fork 新增内容（代码骨架门、工具链、多语文档）：drscrewdriver。
 - MIT——见 [LICENSE](LICENSE)（保留上游版权声明）；内置 tokenizer 来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+
+## 逐 turn 预摘要 → 装配式压缩（可选，默认关闭）
+
+宿主压缩是在持锁状态下做**一次**全量摘要。本插件可以改为：在 `turn/end` 之后用**辅助模型**提前逐 turn 摘要（后台、不阻塞），压缩时只做**装配**——锁内几乎零 LLM 成本、零延迟。
+
+两种模式是同一套代码路径，由一个开关选择：
+
+| 模式 | 时机 | 摘要者 | 入口 |
+|---|---|---|---|
+| 一次性 | 压缩当下 | 主模型 | `/ctx-compact`（或宿主 `/compact`） |
+| 逐 turn 预摘要 | 每个 `turn/end` | 辅助模型 | `/ctx-digest` |
+
+### 六个键（持久化 `sediment` 节，默认全中性）
+
+| 键 | 默认 | 范围 | 语义 |
+|---|---|---|---|
+| `digestEnabled` | `false` | boolean | 总开关。关 = 生成的 `compaction-basic` 行与宿主逐字一致。 |
+| `digestProviderKind` | `'aux'` | `aux` \| `main` | `aux` = fold/侧信道端点；`main` = 会话路由模型。 |
+| `digestChunkMaxTokens` | `3500` | 1000..8000 | 单块（单次辅助调用）输入预算。 |
+| `digestConcurrency` | `2` | 1..4 | 单 turn 并发调用上限。 |
+| `digestCoverageMin` | `0.6` | 0.3..1 | 低于此值压缩回落宿主摘要器。 |
+| `digestBudgetMs` | `20000` | 2000..60000 | 单 turn 预摘要总预算。 |
+
+### 命令
+
+```
+/ctx-compact [dry|now|auto|status]     # 压缩当下入口（裸名 /compact 属宿主）
+/ctx-digest  [status|run [n]|pause|resume|clear]
+```
+
+- `dry` 只演算：去噪 + 分块 + 预计省幅，**零写盘**。
+- `now` 忽略预摘要缓存，但**仍原样直通**已有 checkpoint，只对可压部分现场摘要。
+- `auto`（默认）尊重缓存：覆盖达标即装配，否则回落宿主摘要。
+- `run [n]` 立即返回，摘要在关键路径之外进行。
+
+### 保证
+
+- **不阻塞 `turn/end`**：入队在同步 turn-tail 之后，单会话队列深度 1。
+- **绝不切开 tool call 与 result**：只在配对边界切块。
+- **错误永不被 mask**：失败结果与任何 `error`/`stderr` 行逐字保留，并在装配尾部重新追加。
+- **绝不提交更大的摘要**：可压输出必须小于可压原文，先削尾段，仍不行则回落宿主摘要。
+- **已有 checkpoint 原样直通**（用 `isCompactCheckpointSource` 识别），不计入覆盖率分母、不计入省幅统计、绝不重摘。
+- **返回未标记结果**：装配可能零次或多次调用，故刻意省略 `llmStreamCall`，计价按其"非单次调用摘要器"口径读取。
+
+### 成本与因果取舍（开启前必读）
+
+逐 turn 摘要看不到整段上下文，跨 turn 的因果链（同一个 bug 追杀十轮）会比一次全量摘要弱。缓解：每块 prompt 带前后各一条消息做衔接，装配保留 turn 序号与 seq 区间。同时预摘要在每个 turn 都会消耗辅助 token；覆盖率门限意味着压缩装配不成时这笔投入是白花的。辅助端点不便宜就别开 `digestEnabled`。

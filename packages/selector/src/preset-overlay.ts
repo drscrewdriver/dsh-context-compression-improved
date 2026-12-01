@@ -55,6 +55,13 @@ export interface PresetOverlayOptions {
   /** Preset ids that deliberately retain their native composition. */
   readonly excludedPresetIds?: readonly string[]
   /**
+   * Whether per-turn digests are enabled. `true` swaps the `compaction-basic`
+   * row's `name` for this plugin's engine entry; `false` (the default) emits
+   * the byte-identical Host row, so a disabled feature cannot change
+   * composition at all.
+   */
+  readonly digestEnabled?: () => boolean
+  /**
    * Reads the Auto Compact threshold percent (50�?0) to freeze into newly
    * generated compositions �?once per composition, into BOTH the
    * compaction-basic `thresholdRatio` and the runtime deployment config, so
@@ -215,7 +222,7 @@ class PresetOverlayStore {
     }
     const patched = applyEntryPatches(
       stripCompressionRows(rows),
-      [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent) }],
+      [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent, this.options.digestEnabled?.() === true) }],
       (message: string, ...args: unknown[]) => {
         throw new Error(renderPatchWarning(message, args))
       },
@@ -392,9 +399,13 @@ function stripCompressionRows(rows: EntryOptions[]): EntryOptions[] {
  * `retainRatio`) and the runtime deployment config, so plugin History and
  * native Auto Compact share one watermark for this whole generation.
  */
+/** Bare specifier of this plugin's compaction engine entry. */
+export const DIGEST_COMPACTION_ENTRY = 'dsh-context-compression-improved/compaction'
+
 function canonicalCompressionRows(
   modules: CompressionModulePaths,
   thresholdPercent?: number,
+  digestEnabled = false,
 ): EntryOptions[] {
   return [
     {
@@ -408,7 +419,7 @@ function canonicalCompressionRows(
       config: [
         {
           id: 'compaction-basic',
-          name: modules.compactionBasic,
+          name: digestEnabled ? DIGEST_COMPACTION_ENTRY : modules.compactionBasic,
           ...(thresholdPercent === undefined ? {} : {
             config: {
               thresholdRatio: thresholdPercent / 100,
@@ -469,7 +480,7 @@ function injectCompressionRows(
     const thresholdPercent = options.autoCompactThresholdPercent?.()
     const next = applyEntryPatches(
       stripCompressionRows(plugins as EntryOptions[]),
-      [{ insert: compressionRowsBySpecifier(thresholdPercent) }],
+      [{ insert: compressionRowsBySpecifier(thresholdPercent, options.digestEnabled?.() === true) }],
       (message: string, ...args: unknown[]) => {
         throw new Error(renderPatchWarning(message, args))
       },
@@ -488,7 +499,7 @@ function injectCompressionRows(
  * {@link resolveCompressionModulePaths} are NOT accepted there (empirically:
  * every injected row reports "never started").
  */
-function compressionRowsBySpecifier(thresholdPercent?: number): EntryOptions[] {
+export function compressionRowsBySpecifier(thresholdPercent?: number, digestEnabled = false): EntryOptions[] {
   return [
     {
       id: 'compaction',
@@ -498,7 +509,7 @@ function compressionRowsBySpecifier(thresholdPercent?: number): EntryOptions[] {
       config: [
         {
           id: 'compaction-basic',
-          name: '@deepseek-ai/dsh-compaction-basic',
+          name: digestEnabled ? DIGEST_COMPACTION_ENTRY : '@deepseek-ai/dsh-compaction-basic',
           ...(thresholdPercent === undefined ? {} : {
             config: { thresholdRatio: thresholdPercent / 100, retainRatio: 0.16 },
           }),

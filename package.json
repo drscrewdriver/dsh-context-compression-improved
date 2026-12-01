@@ -1,6 +1,6 @@
 {
   "name": "dsh-context-compression-improved",
-  "version": "0.17.1",
+  "version": "0.18.0-rc.1",
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "tag": "latest"
@@ -20,6 +20,10 @@
     "./pruner": {
       "types": "./packages/selector/lib/pruner.d.ts",
       "default": "./packages/selector/lib/pruner.js"
+    },
+    "./compaction": {
+      "types": "./lib/compaction.d.ts",
+      "default": "./lib/compaction.js"
     },
     "./client": {
       "types": "./packages/selector/lib/client.d.ts",

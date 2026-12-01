@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.18.0-rc.1 (pre-release, 2026-12-01)
+
+### Fixed in this pre-release
+
+- **turn-tail cards never landed on Harness 0.2.x.** `Session.append()` refuses a re-entrant append from a `session/event` observer (`session append cannot reenter while another append is being published`), and the sediment/turn-tail executor published its manifest + replacement synchronously from the `turn/end` observer. A real session recorded `decision:"skipped", reason:"manifest-failed: session append cannot reenter…"` twice, dropping a 57,075 → 3,234 token card (95%) each time.
+- The fix is ordering, not policy: `src/runtime/append-defer.ts` defers the publish to the next microtask (after the host cleared its `appending` flag, still before the next step derives history). Both observer-side write seams are covered — `turn/end` (noise folding + turn card) and `compaction/end` (summary locator rewrite). One deferred task per session, errors routed to the existing fail-open sink.
+- Covered by `tests/runtime/append-defer.spec.ts`: it reproduces the host guard first, then locks the landing order, the one-per-key rule, and the error sink.
+
+Per-turn digest → assembled compaction (plan `turntail-compaction-takeover`), opt-in and off by default.
+
+### Added
+
+- New engine entry `dsh-context-compression-improved/compaction`: overrides ONLY `summarize`, inherits replay/durable-marker/locking/pricing/shrink from `@deepseek-ai/dsh-compaction-basic`. The overlay row's `name` swaps to it only while `digestEnabled` is true; the disabled row stays byte-identical.
+- Background per-turn digest: ingest → denoise (noise masked, errors verbatim) → pair-safe chunking → bounded auxiliary calls → durable JSONL cache keyed by `Message.id` set. Fired after `turn/end`, depth-1 queue, aborted on session dispose.
+- Compaction-time assembly with a coverage gate (`digestCoverageMin`), verbatim pass-through of an existing compaction checkpoint, verbatim error tail, and a shrink guard that falls back to the Host summarizer instead of submitting a larger summary.
+- Commands `/ctx-compact [dry|now|auto|status]` and `/ctx-digest [status|run [n]|pause|resume|clear]` (silently absent on hosts without the `commands` registry).
+- Six persisted `sediment` keys, all neutral by default: `digestEnabled`, `digestProviderKind`, `digestChunkMaxTokens`, `digestConcurrency`, `digestCoverageMin`, `digestBudgetMs`.
+
+### Notes
+
+- A returned assembled summary is intentionally UNMARKED (`llmStreamCall` absent): assembly may have made zero or several model calls.
+- `/ctx-compact dry` performs zero writes; `/ctx-compact now` bypasses the cache but still copies an existing checkpoint verbatim.
+
 ## 0.17.1 (2026-12-01)
 
 - **Packaging fix**: 0.17.0 added `lib/**/*.css` to the `files` whitelist, violating `scripts/verify-release.mjs`'s invariant "selector must not rely on separately served CSS assets" (CI failed on exactly that gate) and shipping an unused stylesheet (styles are already inlined in `lib/client.js`). The whitelist is reverted — the publish surface is back to 38 files / 13.7 MB.

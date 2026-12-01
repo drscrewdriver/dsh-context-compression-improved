@@ -160,6 +160,20 @@ function parseMonitorPanelSettings(value: unknown): MonitorPanelSettings {
   return { enabled }
 }
 
+/**
+ * Concrete (non-optional) digest defaults. Declared separately so the parsed
+ * section carries real values instead of `undefined` under
+ * `exactOptionalPropertyTypes`.
+ */
+export const DIGEST_DEFAULTS = Object.freeze({
+  digestEnabled: false,
+  digestProviderKind: 'aux' as const,
+  digestChunkMaxTokens: 3_500,
+  digestConcurrency: 2,
+  digestCoverageMin: 0.6,
+  digestBudgetMs: 20_000,
+})
+
 /** Off defaults for the sediment gate; mirrored browser-side in profiles.ts DEFAULT_SEDIMENT_SETTINGS. */
 export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   enabled: false,
@@ -176,12 +190,21 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   floorCapTokens: 0,
   noiseProgressNotice: true,
   noiseKeepRecentNotices: 1,
+  // Per-turn digest (plan turntail-compaction-takeover): every knob is neutral
+  // by default — the feature is inert until `digestEnabled` is turned on.
+  digestEnabled: false,
+  digestProviderKind: 'aux',
+  digestChunkMaxTokens: 3_500,
+  digestConcurrency: 2,
+  digestCoverageMin: 0.6,
+  digestBudgetMs: 20_000,
 }
 
 const SEDIMENT_KEYS: ReadonlySet<string> = new Set([
   'enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns',
   'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices',
   'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model',
+  'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs',
 ])
 
 function isSafeSignalPatternSource(entry: unknown): boolean {
@@ -257,6 +280,31 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
       throw new TypeError(`Context-compression sediment.${key} must be a string`)
     }
   }
+  // Per-turn digest knobs (plan turntail-compaction-takeover): closed enum plus
+  // four bounded integers — never coerced, and the message names the field.
+  if (value.digestEnabled !== undefined && typeof value.digestEnabled !== 'boolean') {
+    throw new TypeError('Context-compression sediment.digestEnabled must be a boolean')
+  }
+  if (value.digestProviderKind !== undefined
+    && value.digestProviderKind !== 'aux' && value.digestProviderKind !== 'main') {
+    throw new TypeError('Context-compression sediment.digestProviderKind must be "aux" or "main"')
+  }
+  const digestBounded: Array<[string, unknown, number, number]> = [
+    ['digestChunkMaxTokens', value.digestChunkMaxTokens, 1_000, 8_000],
+    ['digestConcurrency', value.digestConcurrency, 1, 4],
+    ['digestBudgetMs', value.digestBudgetMs, 2_000, 60_000],
+  ]
+  for (const [name, entry, min, max] of digestBounded) {
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) {
+      throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`)
+    }
+  }
+  if (value.digestCoverageMin !== undefined
+    && (typeof value.digestCoverageMin !== 'number' || !Number.isFinite(value.digestCoverageMin)
+      || value.digestCoverageMin < 0.3 || value.digestCoverageMin > 1)) {
+    throw new TypeError('Context-compression sediment.digestCoverageMin must be a number in [0.3, 1]')
+  }
   return {
     enabled: value.enabled as boolean | undefined ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
     granularity: value.granularity as 'turn' | 'span' | undefined ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -278,6 +326,12 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
     ...(value.foldStrataModel === undefined ? {} : { foldStrataModel: value.foldStrataModel as string }),
     ...(value.foldLocal35Provider === undefined ? {} : { foldLocal35Provider: value.foldLocal35Provider as string }),
     ...(value.foldLocal35Model === undefined ? {} : { foldLocal35Model: value.foldLocal35Model as string }),
+    digestEnabled: value.digestEnabled as boolean | undefined ?? DIGEST_DEFAULTS.digestEnabled,
+    digestProviderKind: value.digestProviderKind as 'aux' | 'main' | undefined ?? DIGEST_DEFAULTS.digestProviderKind,
+    digestChunkMaxTokens: value.digestChunkMaxTokens as number | undefined ?? DIGEST_DEFAULTS.digestChunkMaxTokens,
+    digestConcurrency: value.digestConcurrency as number | undefined ?? DIGEST_DEFAULTS.digestConcurrency,
+    digestCoverageMin: value.digestCoverageMin as number | undefined ?? DIGEST_DEFAULTS.digestCoverageMin,
+    digestBudgetMs: value.digestBudgetMs as number | undefined ?? DIGEST_DEFAULTS.digestBudgetMs,
   }
 }
 

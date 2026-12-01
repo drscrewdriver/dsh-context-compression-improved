@@ -30,6 +30,12 @@ describe('decodeSedimentSettings (plan cci-sedimentation-triage T0.2/T0.3)', () 
       floorCapTokens: 500_000,
       noiseProgressNotice: false,
       noiseKeepRecentNotices: 2,
+      digestEnabled: true,
+      digestProviderKind: 'main',
+      digestChunkMaxTokens: 2_048,
+      digestConcurrency: 3,
+      digestCoverageMin: 0.75,
+      digestBudgetMs: 30_000,
     }
     expect(decodeSedimentSettings(input)).toEqual(input)
   })

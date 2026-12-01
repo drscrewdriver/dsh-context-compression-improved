@@ -203,3 +203,46 @@ export function collectNoise(
   }
   return { hits, excludedSeqs, tokens, rules: rules.map(rule => rule.id) }
 }
+
+/** Why one tool result counts as noise for the per-turn digest (plan Phase 2). */
+export type ToolResultNoiseReason = 'superseded-read' | 'bulk-read'
+
+/** Classification of one tool result body for the digest pre-processing step. */
+export interface ToolResultClass {
+  /** True when the body may be replaced by a `[noise: …]` locator line. */
+  readonly noise: boolean
+  /** Line count of the original body (survives masking). */
+  readonly lines: number
+  /** Meter of the original body. */
+  readonly tokens: number
+  readonly reason?: ToolResultNoiseReason
+  readonly path?: string
+}
+
+/** Default body size above which a read-family result is bulk noise. */
+export const DIGEST_BULK_READ_TOKENS = 1_200
+
+/**
+ * Shared tool-result classifier: the turn-tail noise rules and the per-turn
+ * digest pre-processing both decide "is this body worth keeping verbatim"
+ * through this one function, so the two seams can never drift.
+ * @param toolName - name of the tool that produced the result.
+ * @param text - the result body.
+ * @param options - turn-local context: a later read of the same path, and the
+ * bulk threshold (defaults to {@link DIGEST_BULK_READ_TOKENS}).
+ * @returns whether the body is noise, plus the exact size that must survive.
+ */
+export function classifyToolResult(
+  toolName: string,
+  text: string,
+  options: { readonly superseded?: boolean, readonly bulkTokens?: number, readonly path?: string } = {},
+): ToolResultClass {
+  const lines = text === '' ? 0 : text.split('\n').length
+  const tokens = estimateTokens(text)
+  const base = { lines, tokens, ...(options.path === undefined ? {} : { path: options.path }) }
+  if (!isReadToolName(toolName)) return { noise: false, ...base }
+  if (options.superseded === true) return { noise: true, reason: 'superseded-read', ...base }
+  const bulk = options.bulkTokens ?? DIGEST_BULK_READ_TOKENS
+  if (tokens >= bulk) return { noise: true, reason: 'bulk-read', ...base }
+  return { noise: false, ...base }
+}

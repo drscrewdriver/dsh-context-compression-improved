@@ -1,5 +1,6 @@
-import { l as sessionEvents, n as viewToolResult, s as RUNTIME_TOOL_NAMES } from "./tool-result.js";
-import z from "@deepseek-ai/schemastery";
+import { n as viewToolResult, s as sessionEvents } from "./tool-result.js";
+import { n as RUNTIME_TOOL_NAMES } from "./tool-names.js";
+import { $ as PRUNE_MARKER, C as isReadToolName, G as digestKey, K as digestMessagesTokens, U as estimateTokens, b as pathFromArgs, nt as codePointLength, q as estimateTextTokens, t as digestStoreFor, tt as charsToTokens, x as readRangeFromArgs } from "./store.js";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -1801,1114 +1802,6 @@ function safeResize(height, width, initialBestHeight, initialBestWidth) {
 		bestWidth
 	};
 }
-//#endregion
-//#region src/runtime/types.ts
-/** User-facing mixed strategy profile. */
-const COMPRESSION_PROFILES = [
-	"off",
-	"native",
-	"balanced",
-	"cache-strict",
-	"savings",
-	"adaptive",
-	"tokenpilot-inspired",
-	"ptc",
-	"custom"
-];
-//#endregion
-//#region src/runtime/value.ts
-/** Version-neutral immutable-value and closed-union helpers for the plugin runtime. */
-/**
-* Freeze an object graph in place without relying on a Harness utility export.
-* Live AbortSignals remain mutable so request cancellation continues to work.
-* @param value - Value to freeze recursively.
-* @returns The same deeply frozen value.
-*/
-function deepFreeze(value) {
-	const seen = /* @__PURE__ */ new WeakSet();
-	const pending = [{
-		kind: "visit",
-		node: value
-	}];
-	while (pending.length > 0) {
-		const task = pending.pop();
-		/* v8 ignore next -- the loop condition guarantees one pending task. */
-		if (task === void 0) continue;
-		if (task.kind === "property") {
-			pending.push({
-				kind: "visit",
-				node: task.source[task.key]
-			});
-			continue;
-		}
-		const node = task.node;
-		if (node === null || typeof node !== "object" || node instanceof AbortSignal || seen.has(node)) continue;
-		seen.add(node);
-		Object.freeze(node);
-		const keys = Object.keys(node);
-		for (let index = keys.length - 1; index >= 0; index--) {
-			const key = keys[index];
-			/* v8 ignore next -- the loop is bounded by the captured key count. */
-			if (key === void 0) continue;
-			pending.push({
-				kind: "property",
-				source: node,
-				key
-			});
-		}
-	}
-	return value;
-}
-/**
-* Throw for an impossible member of a closed discriminated union.
-* @param value - Value that escaped its closed union type.
-* @param context - Optional switch-site label.
-* @returns Never returns.
-*/
-function assertNever(value, context) {
-	const rendered = JSON.stringify(value) ?? String(value);
-	throw new Error(`unreachable variant${context === void 0 ? "" : ` in ${context}`}: ${rendered}`);
-}
-//#endregion
-//#region src/runtime/custom-policy.ts
-/** Strict versioned Custom policy parsing and effective-token resolution. */
-const budgetSchema = z.object({
-	enabled: z.boolean().required(),
-	trigger: z.number().required(),
-	target: z.number().required()
-}).required();
-const legacyHistorySchema = z.object({
-	enabled: z.boolean().required(),
-	trigger: z.number().required(),
-	keepRecentTurns: z.number().step(1).min(0).required(),
-	keepRecent: z.number().required(),
-	minReclaim: z.number().required()
-}).required();
-const historySchema = z.object({
-	enabled: z.boolean().required(),
-	trigger: z.number().required(),
-	keepRecentToolCalls: z.number().step(1).min(0).required(),
-	keepRecentTokens: z.number().required(),
-	minReclaim: z.number().required()
-}).required();
-const tailTrimSchema = z.object({
-	enabled: z.boolean().required(),
-	trigger: z.number().required()
-}).required();
-const customCompressionPolicyV1InputSchema = z.object({
-	version: z.const(1).required(),
-	unit: z.union(["tokens", "context-percent"]).required(),
-	fresh: budgetSchema,
-	aggregate: budgetSchema,
-	history: legacyHistorySchema,
-	prefixPolicy: z.union(["preserve", "pressure-break"]).required()
-}).required();
-const customCompressionPolicyV2InputSchema = z.object({
-	version: z.const(2).required(),
-	unit: z.union(["tokens", "context-percent"]).required(),
-	fresh: budgetSchema,
-	aggregate: budgetSchema,
-	history: legacyHistorySchema,
-	prefixPolicy: z.union(["preserve", "pressure-break"]).required(),
-	tailTrim: tailTrimSchema
-}).required();
-const customCompressionPolicyV3InputSchema = z.object({
-	version: z.const(3).required(),
-	unit: z.union(["tokens", "context-percent"]).required(),
-	fresh: budgetSchema,
-	aggregate: budgetSchema,
-	history: historySchema,
-	prefixPolicy: z.union(["preserve", "pressure-break"]).required(),
-	tailTrim: tailTrimSchema
-}).required();
-/** Canonical Custom document accepted by Host settings and the runtime resolver. */
-const CustomCompressionPolicySchema = z.transform(z.any().required(), (value) => {
-	assertExactPolicyShape(value);
-	const canonical = canonicalizeCustomPolicy(value.version === 1 ? customCompressionPolicyV1InputSchema(value) : value.version === 2 ? customCompressionPolicyV2InputSchema(value) : customCompressionPolicyV3InputSchema(value));
-	assertCanonicalRelations(canonical);
-	return deepFreeze(structuredClone(canonical));
-});
-/** Balanced-equivalent Custom policy stored as one token-canonical document. */
-const DEFAULT_CUSTOM_COMPRESSION_POLICY = deepFreeze({
-	version: 3,
-	unit: "tokens",
-	fresh: {
-		enabled: true,
-		trigger: 8192,
-		target: 3072
-	},
-	aggregate: {
-		enabled: true,
-		trigger: 32768,
-		target: 12288
-	},
-	history: {
-		enabled: true,
-		trigger: 5e5,
-		keepRecentToolCalls: 10,
-		keepRecentTokens: 64e3,
-		minReclaim: 96e3
-	},
-	prefixPolicy: "pressure-break",
-	tailTrim: {
-		enabled: false,
-		trigger: 7e5
-	}
-});
-/**
-* PTC/code-mode default policy: window-independent absolute watermarks tuned
-* for many-small-result sessions. `ptc` seeds its own editable `ptcCustom`
-* document from this value, so editing `ptcCustom` never touches `custom` /
-* `tokenpilot-inspired`.
-*/
-const DEFAULT_PTC_COMPRESSION_POLICY = deepFreeze({
-	version: 3,
-	unit: "tokens",
-	fresh: {
-		enabled: true,
-		trigger: 4096,
-		target: 1536
-	},
-	aggregate: {
-		enabled: true,
-		trigger: 16384,
-		target: 4096
-	},
-	history: {
-		enabled: true,
-		trigger: 2e4,
-		keepRecentToolCalls: 8,
-		keepRecentTokens: 8e3,
-		minReclaim: 6e3
-	},
-	prefixPolicy: "pressure-break",
-	tailTrim: {
-		enabled: false,
-		trigger: 7e5
-	}
-});
-/**
-* Resolve one validated Custom document to the same token policy used by public presets.
-* @param value - untrusted or typed Custom settings value.
-* @param options - routed model capacity for context-percent documents.
-* @returns a detached deeply immutable effective token policy.
-*/
-function resolveCustomPolicy(value, options = {}) {
-	const policy = canonicalizeCustomPolicy(CustomCompressionPolicySchema(value));
-	const effective = (name, amount) => {
-		if (policy.unit === "tokens") return amount;
-		const contextWindow = options.contextWindowTokens;
-		if (!Number.isSafeInteger(contextWindow) || contextWindow === void 0 || contextWindow <= 0) throw new Error("Custom context-percent policy requires a resolved positive model context window");
-		const tokens = Math.floor(contextWindow * amount / 100);
-		if (!Number.isSafeInteger(tokens) || amount > 0 && tokens <= 0) throw new Error(`Custom ${name} has no valid effective token value for this model`);
-		return tokens;
-	};
-	const resolved = {
-		profile: "custom",
-		nativeToolResultEnabled: false,
-		freshEnabled: policy.fresh.enabled,
-		aggregateEnabled: policy.aggregate.enabled,
-		historyMode: !policy.history.enabled ? "disabled" : policy.prefixPolicy === "preserve" ? "capacity-pressure" : "routine",
-		nativeTriggerTokens: Number.MAX_SAFE_INTEGER,
-		nativeTargetTokens: Number.MAX_SAFE_INTEGER,
-		freshTriggerTokens: effective("Fresh trigger", policy.fresh.trigger),
-		freshTargetTokens: effective("Fresh target", policy.fresh.target),
-		aggregateTriggerTokens: effective("Aggregate trigger", policy.aggregate.trigger),
-		aggregateTargetTokens: effective("Aggregate target", policy.aggregate.target),
-		historyTriggerTokens: effective("History trigger", policy.history.trigger),
-		historyKeepRecentToolCalls: policy.history.keepRecentToolCalls,
-		historyKeepRecentTokens: effective("History recent token tail", policy.history.keepRecentTokens),
-		historyMinReclaimTokens: effective("History min-reclaim", policy.history.minReclaim),
-		tailTrim: {
-			enabled: policy.tailTrim.enabled,
-			triggerTokens: effective("TailTrim trigger", policy.tailTrim.trigger)
-		}
-	};
-	assertEffectiveRelations(resolved);
-	return deepFreeze(resolved);
-}
-function canonicalizeCustomPolicy(policy) {
-	if (policy.version === 3) return policy;
-	return {
-		version: 3,
-		unit: policy.unit,
-		fresh: policy.fresh,
-		aggregate: policy.aggregate,
-		history: {
-			enabled: policy.history.enabled,
-			trigger: policy.history.trigger,
-			keepRecentToolCalls: 10,
-			keepRecentTokens: policy.history.keepRecent,
-			minReclaim: policy.history.minReclaim
-		},
-		prefixPolicy: policy.prefixPolicy,
-		tailTrim: policy.version === 1 ? {
-			enabled: false,
-			trigger: 7e5
-		} : policy.tailTrim
-	};
-}
-function measuredValues(policy) {
-	return [
-		policy.fresh.trigger,
-		policy.fresh.target,
-		policy.aggregate.trigger,
-		policy.aggregate.target,
-		policy.history.trigger,
-		policy.history.keepRecentTokens,
-		policy.history.minReclaim,
-		policy.tailTrim.trigger
-	];
-}
-function validMeasuredValues(policy) {
-	const values = measuredValues(policy);
-	if (![
-		policy.fresh.trigger,
-		policy.fresh.target,
-		policy.aggregate.trigger,
-		policy.aggregate.target,
-		policy.history.trigger,
-		policy.history.minReclaim,
-		policy.tailTrim.trigger
-	].every((value) => value > 0) || policy.history.keepRecentTokens < 0 || !Number.isSafeInteger(policy.history.keepRecentToolCalls) || policy.history.keepRecentToolCalls < 0) return false;
-	return policy.unit === "tokens" ? values.every(Number.isSafeInteger) : values.every((value) => Number.isFinite(value) && value <= 100);
-}
-function assertCanonicalRelations(policy) {
-	if (!validMeasuredValues(policy)) throw new TypeError("Custom measured values must use the selected canonical unit");
-	if (policy.fresh.target >= policy.fresh.trigger) throw new TypeError("Custom Fresh target must be below trigger");
-	if (policy.aggregate.target >= policy.aggregate.trigger) throw new TypeError("Custom Aggregate target must be below trigger");
-	if (policy.history.minReclaim > policy.history.trigger) throw new TypeError("Custom History min-reclaim must not exceed its trigger");
-}
-function assertExactPolicyShape(value) {
-	if (!isPlainRecord$1(value)) throw new TypeError("Custom must be a plain object");
-	if (value.version !== 1 && value.version !== 2 && value.version !== 3) throw new TypeError("Custom version must be 1, 2, or 3");
-	assertExactKeys(value, value.version === 1 ? [
-		"version",
-		"unit",
-		"fresh",
-		"aggregate",
-		"history",
-		"prefixPolicy"
-	] : [
-		"version",
-		"unit",
-		"fresh",
-		"aggregate",
-		"history",
-		"prefixPolicy",
-		"tailTrim"
-	], "Custom");
-	assertExactKeys(value.fresh, [
-		"enabled",
-		"trigger",
-		"target"
-	], "Custom Fresh");
-	assertExactKeys(value.aggregate, [
-		"enabled",
-		"trigger",
-		"target"
-	], "Custom Aggregate");
-	assertExactKeys(value.history, value.version === 3 ? [
-		"enabled",
-		"trigger",
-		"keepRecentToolCalls",
-		"keepRecentTokens",
-		"minReclaim"
-	] : [
-		"enabled",
-		"trigger",
-		"keepRecentTurns",
-		"keepRecent",
-		"minReclaim"
-	], "Custom History");
-	if (value.version !== 1) assertExactKeys(value.tailTrim, ["enabled", "trigger"], "Custom TailTrim");
-}
-function assertExactKeys(value, allowed, label) {
-	if (!isPlainRecord$1(value)) throw new TypeError(`${label} must be a plain object`);
-	const allowedKeys = new Set(allowed);
-	const unknown = Object.keys(value).find((key) => !allowedKeys.has(key));
-	if (unknown !== void 0) throw new TypeError(`${label}: unknown key "${unknown}"`);
-}
-function isPlainRecord$1(value) {
-	if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-	const prototype = Object.getPrototypeOf(value);
-	return prototype === Object.prototype || prototype === null;
-}
-function assertEffectiveRelations(policy) {
-	if (policy.freshTargetTokens >= policy.freshTriggerTokens) throw new Error("Custom effective Fresh target must be below trigger");
-	if (policy.aggregateTargetTokens >= policy.aggregateTriggerTokens) throw new Error("Custom effective Aggregate target must be below trigger");
-	if (policy.historyMinReclaimTokens > policy.historyTriggerTokens) throw new Error("Custom effective History min-reclaim must not exceed its trigger");
-}
-//#endregion
-//#region src/runtime/config.ts
-/** Configuration resolution for the mixed deterministic context-compression selector. */
-/** Settings namespace shared by the Host service and browser selector. */
-const CONTEXT_COMPRESSION_SETTINGS_NAMESPACE = "context-compression";
-/** Fixed native fallback marker. */
-const PRUNE_MARKER = "\n\n[... tool result middle pruned ...]\n\n";
-/**
-* The one Auto Compact threshold contract shared by the settings UI, the
-* persisted settings schema, and the runtime resolver. Every integer in the
-* range is valid and entered directly in the UI.
-*/
-const AUTO_COMPACT_THRESHOLD_LIMITS = deepFreeze({
-	min: 50,
-	max: 90,
-	step: 1,
-	default: 80
-});
-/** Narrow one untrusted value to a valid Auto Compact threshold percent. */
-function isValidAutoCompactThresholdPercent(value) {
-	return typeof value === "number" && Number.isSafeInteger(value) && value >= AUTO_COMPACT_THRESHOLD_LIMITS.min && value <= AUTO_COMPACT_THRESHOLD_LIMITS.max;
-}
-const AUTO_COMPACT_DEFAULT = deepFreeze({ thresholdPercent: AUTO_COMPACT_THRESHOLD_LIMITS.default });
-/** Accept JSON-object records while rejecting class instances and exotic prototypes. */
-function isPlainRecord(value) {
-	if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-	const prototype = Object.getPrototypeOf(value);
-	return prototype === Object.prototype || prototype === null;
-}
-/** Reject exotic prototypes anywhere in the JSON-like settings tree. */
-function assertPlainDataTree(value, seen = /* @__PURE__ */ new WeakSet()) {
-	if (value === null || typeof value !== "object") return;
-	if (seen.has(value)) return;
-	seen.add(value);
-	if (Array.isArray(value)) {
-		for (const entry of value) assertPlainDataTree(entry, seen);
-		return;
-	}
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression settings must contain only plain objects");
-	for (const entry of Object.values(value)) assertPlainDataTree(entry, seen);
-}
-/**
-* Strictly parse the persisted autoCompact section. Schemastery object
-* defaults silently absorb null, empty, and extra-key sections, so this stays
-* hand-validated beside the top-level unknown-key check.
-*/
-function parseAutoCompactSettings(value) {
-	if (value === void 0) return AUTO_COMPACT_DEFAULT;
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression autoCompact must be a plain object");
-	const keys = Object.keys(value);
-	if (keys.length !== 1 || keys[0] !== "thresholdPercent") throw new TypeError(`Context-compression autoCompact: expected exactly "thresholdPercent", got "${keys.join("\", \"")}"`);
-	const thresholdPercent = value.thresholdPercent;
-	if (!isValidAutoCompactThresholdPercent(thresholdPercent)) throw new TypeError(`Context-compression autoCompact.thresholdPercent (${String(thresholdPercent)}) must be an integer between ${String(AUTO_COMPACT_THRESHOLD_LIMITS.min)} and ${String(AUTO_COMPACT_THRESHOLD_LIMITS.max)}`);
-	return { thresholdPercent };
-}
-/**
-* Strictly parse the persisted codeSkeleton section. The gate is orthogonal
-* to every profile: absent inherits the lossless `false` default, while a
-* present-but-invalid section is an explicitly invalid document.
-*/
-function parseCodeSkeletonSettings(value) {
-	if (value === void 0) return { enabled: true };
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression codeSkeleton must be a plain object");
-	const keys = Object.keys(value);
-	if (keys.length !== 1 || keys[0] !== "enabled") throw new TypeError(`Context-compression codeSkeleton: expected exactly "enabled", got "${keys.join("\", \"")}"`);
-	const enabled = value.enabled;
-	if (typeof enabled !== "boolean") throw new TypeError("Context-compression codeSkeleton.enabled must be a boolean");
-	return { enabled };
-}
-/**
-* Strictly parse the persisted intentSummary section. Mirrors the codeSkeleton
-* section semantics: absent inherits the lossless `false` default, while a
-* present-but-invalid section is an explicitly invalid document.
-*/
-function parseIntentSummarySettings(value) {
-	if (value === void 0) return { enabled: false };
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression intentSummary must be a plain object");
-	const keys = Object.keys(value);
-	if (keys.length !== 1 || keys[0] !== "enabled") throw new TypeError(`Context-compression intentSummary: expected exactly "enabled", got "${keys.join("\", \"")}"`);
-	const enabled = value.enabled;
-	if (typeof enabled !== "boolean") throw new TypeError("Context-compression intentSummary.enabled must be a boolean");
-	return { enabled };
-}
-/**
-* Strictly parse the persisted monitorPanel section. Mirrors the intentSummary
-* section semantics: absent inherits the hidden default, while a
-* present-but-invalid section is an explicitly invalid document.
-*/
-function parseMonitorPanelSettings(value) {
-	if (value === void 0) return { enabled: false };
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression monitorPanel must be a plain object");
-	const keys = Object.keys(value);
-	if (keys.length !== 1 || keys[0] !== "enabled") throw new TypeError(`Context-compression monitorPanel: expected exactly "enabled", got "${keys.join("\", \"")}"`);
-	const enabled = value.enabled;
-	if (typeof enabled !== "boolean") throw new TypeError("Context-compression monitorPanel.enabled must be a boolean");
-	return { enabled };
-}
-/** Off defaults for the sediment gate; mirrored browser-side in profiles.ts DEFAULT_SEDIMENT_SETTINGS. */
-const DEFAULT_SEDIMENT_SETTINGS = {
-	enabled: false,
-	granularity: "turn",
-	minClosingTokens: 120,
-	rewriteGuardRatio: 3,
-	maxTurnSpanTokens: 32e3,
-	tailRoundsKept: 0,
-	floorFraction: 0,
-	floorCapTokens: 0,
-	noiseProgressNotice: true,
-	noiseKeepRecentNotices: 1
-};
-const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
-	"enabled",
-	"granularity",
-	"minClosingTokens",
-	"rewriteGuardRatio",
-	"maxTurnSpanTokens",
-	"extraSignalPatterns",
-	"tailRoundsKept",
-	"floorFraction",
-	"floorCapTokens",
-	"noiseProgressNotice",
-	"noiseKeepRecentNotices",
-	"foldMode",
-	"foldBaseUrl",
-	"foldBaseUrlKey",
-	"foldStrataProvider",
-	"foldStrataModel",
-	"foldLocal35Provider",
-	"foldLocal35Model"
-]);
-function isSafeSignalPatternSource(entry) {
-	return typeof entry === "string" && entry.length > 0 && entry.length <= 200 && (() => {
-		try {
-			new RegExp(entry);
-			return true;
-		} catch {
-			return false;
-		}
-	})();
-}
-/**
-* Strictly parse the persisted sediment section (plan cci-sedimentation-triage
-* T0.2/T0.3): absent inherits the off defaults; present-but-invalid values
-* throw — never coerced, never silently dropped.
-*/
-function parseSedimentSettings(value) {
-	if (value === void 0) return { ...DEFAULT_SEDIMENT_SETTINGS };
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression sediment must be a plain object");
-	const unknownKey = Object.keys(value).find((key) => !SEDIMENT_KEYS.has(key));
-	if (unknownKey !== void 0) throw new TypeError(`Context-compression sediment: unknown key "${unknownKey}"`);
-	if (value.enabled !== void 0 && typeof value.enabled !== "boolean") throw new TypeError("Context-compression sediment.enabled must be a boolean");
-	if (value.granularity !== void 0 && value.granularity !== "turn" && value.granularity !== "span") throw new TypeError("Context-compression sediment.granularity must be \"turn\" or \"span\"");
-	const bounded = [
-		[
-			"minClosingTokens",
-			value.minClosingTokens,
-			40,
-			2e3
-		],
-		[
-			"rewriteGuardRatio",
-			value.rewriteGuardRatio,
-			1,
-			10
-		],
-		[
-			"maxTurnSpanTokens",
-			value.maxTurnSpanTokens,
-			4e3,
-			64e3
-		]
-	];
-	for (const [name, entry, min, max] of bounded) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`);
-	if (value.extraSignalPatterns !== void 0) {
-		if (!Array.isArray(value.extraSignalPatterns) || value.extraSignalPatterns.some((entry) => !isSafeSignalPatternSource(entry))) throw new TypeError("Context-compression sediment.extraSignalPatterns must be parseable non-empty patterns");
-	}
-	if (value.tailRoundsKept !== void 0 && (typeof value.tailRoundsKept !== "number" || !Number.isSafeInteger(value.tailRoundsKept) || value.tailRoundsKept < 0 || value.tailRoundsKept > 3)) throw new TypeError("Context-compression sediment.tailRoundsKept must be an integer in [0, 3]");
-	if (value.noiseKeepRecentNotices !== void 0 && (typeof value.noiseKeepRecentNotices !== "number" || !Number.isSafeInteger(value.noiseKeepRecentNotices) || value.noiseKeepRecentNotices < 0 || value.noiseKeepRecentNotices > 3)) throw new TypeError("Context-compression sediment.noiseKeepRecentNotices must be an integer in [0, 3]");
-	if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) throw new TypeError("Context-compression sediment.floorFraction must be a number in [0, 1] (0 = no floor)");
-	if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) throw new TypeError("Context-compression sediment.floorCapTokens must be a non-negative integer (0 = no floor)");
-	if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") throw new TypeError("Context-compression sediment.noiseProgressNotice must be a boolean");
-	if (value.foldMode !== void 0 && value.foldMode !== "" && value.foldMode !== "host" && value.foldMode !== "direct") throw new TypeError("Context-compression sediment.foldMode must be \"\", \"host\", or \"direct\"");
-	for (const key of [
-		"foldBaseUrl",
-		"foldBaseUrlKey",
-		"foldStrataProvider",
-		"foldStrataModel",
-		"foldLocal35Provider",
-		"foldLocal35Model"
-	]) if (value[key] !== void 0 && typeof value[key] !== "string") throw new TypeError(`Context-compression sediment.${key} must be a string`);
-	return {
-		enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
-		granularity: value.granularity ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
-		minClosingTokens: value.minClosingTokens ?? DEFAULT_SEDIMENT_SETTINGS.minClosingTokens,
-		rewriteGuardRatio: value.rewriteGuardRatio ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
-		maxTurnSpanTokens: value.maxTurnSpanTokens ?? DEFAULT_SEDIMENT_SETTINGS.maxTurnSpanTokens,
-		tailRoundsKept: value.tailRoundsKept ?? 0,
-		floorFraction: value.floorFraction ?? 0,
-		floorCapTokens: value.floorCapTokens ?? 0,
-		noiseProgressNotice: value.noiseProgressNotice ?? true,
-		noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
-		...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
-		...value.foldMode === void 0 ? {} : { foldMode: value.foldMode },
-		...value.foldBaseUrl === void 0 ? {} : { foldBaseUrl: value.foldBaseUrl },
-		...value.foldBaseUrlKey === void 0 ? {} : { foldBaseUrlKey: value.foldBaseUrlKey },
-		...value.foldStrataProvider === void 0 ? {} : { foldStrataProvider: value.foldStrataProvider },
-		...value.foldStrataModel === void 0 ? {} : { foldStrataModel: value.foldStrataModel },
-		...value.foldLocal35Provider === void 0 ? {} : { foldLocal35Provider: value.foldLocal35Provider },
-		...value.foldLocal35Model === void 0 ? {} : { foldLocal35Model: value.foldLocal35Model }
-	};
-}
-/**
-* Parse the optional tokenpilot-inspired preset sub-capability section. Absent
-* inherits the preset defaults; present-but-invalid is rejected, mirroring the
-* codeSkeleton section semantics.
-*/
-function parsePresetOptionsSettings(value) {
-	if (value === void 0) return void 0;
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression presetOptions must be a plain object");
-	const allowed = /* @__PURE__ */ new Set([
-		"dedupeToolResults",
-		"summaryLocator",
-		"prefixStabilizer",
-		"readState",
-		"estimatorMode",
-		"estimatorProvider",
-		"estimatorModel",
-		"estimatorBaseUrl",
-		"estimatorApiKey",
-		"estimatorTimeoutMs",
-		"reviewMode",
-		"reviewTimeoutTurns",
-		"cacheHitDiscountAlpha",
-		"reviewHighImpactTokens",
-		"advisorMode",
-		"advisorTimeoutMs",
-		"advisorRefreshTurns",
-		"advisorScoreThreshold",
-		"advisorSampleLimit",
-		"advisorMinTokens"
-	]);
-	const unknown = Object.keys(value).find((key) => !allowed.has(key));
-	if (unknown !== void 0) throw new TypeError(`Context-compression presetOptions: unknown key "${unknown}"`);
-	for (const key of [
-		"dedupeToolResults",
-		"summaryLocator",
-		"prefixStabilizer",
-		"readState"
-	]) {
-		const entry = value[key];
-		if (entry !== void 0 && typeof entry !== "boolean") throw new TypeError(`Context-compression presetOptions.${key} must be a boolean`);
-	}
-	const estimatorMode = value.estimatorMode;
-	if (estimatorMode !== void 0 && estimatorMode !== "" && estimatorMode !== "host" && estimatorMode !== "direct") throw new TypeError("Context-compression presetOptions.estimatorMode must be \"\", \"host\", or \"direct\"");
-	const advisorMode = value.advisorMode;
-	if (advisorMode !== void 0 && advisorMode !== "" && advisorMode !== "host" && advisorMode !== "direct") throw new TypeError("Context-compression presetOptions.advisorMode must be \"\", \"host\", or \"direct\"");
-	const advisorTimeoutMs = value.advisorTimeoutMs;
-	if (advisorTimeoutMs !== void 0 && (typeof advisorTimeoutMs !== "number" || !Number.isSafeInteger(advisorTimeoutMs) || advisorTimeoutMs < 100 || advisorTimeoutMs > 6e4)) throw new TypeError("Context-compression presetOptions.advisorTimeoutMs must be an integer between 100 and 60000");
-	const advisorRefreshTurns = value.advisorRefreshTurns;
-	if (advisorRefreshTurns !== void 0 && (typeof advisorRefreshTurns !== "number" || !Number.isSafeInteger(advisorRefreshTurns) || advisorRefreshTurns < 1)) throw new TypeError("Context-compression presetOptions.advisorRefreshTurns must be an integer of at least 1");
-	const advisorScoreThreshold = value.advisorScoreThreshold;
-	if (advisorScoreThreshold !== void 0 && (typeof advisorScoreThreshold !== "number" || !Number.isFinite(advisorScoreThreshold) || advisorScoreThreshold <= 0 || advisorScoreThreshold >= 1)) throw new TypeError("Context-compression presetOptions.advisorScoreThreshold must be a number strictly between 0 and 1");
-	const advisorSampleLimit = value.advisorSampleLimit;
-	if (advisorSampleLimit !== void 0 && (typeof advisorSampleLimit !== "number" || !Number.isSafeInteger(advisorSampleLimit) || advisorSampleLimit < 1 || advisorSampleLimit > 64)) throw new TypeError("Context-compression presetOptions.advisorSampleLimit must be an integer between 1 and 64");
-	const advisorMinTokens = value.advisorMinTokens;
-	if (advisorMinTokens !== void 0 && (typeof advisorMinTokens !== "number" || !Number.isSafeInteger(advisorMinTokens) || advisorMinTokens < 1)) throw new TypeError("Context-compression presetOptions.advisorMinTokens must be a positive integer");
-	const estimatorTimeoutMs = value.estimatorTimeoutMs;
-	if (estimatorTimeoutMs !== void 0 && (typeof estimatorTimeoutMs !== "number" || !Number.isSafeInteger(estimatorTimeoutMs) || estimatorTimeoutMs < 100 || estimatorTimeoutMs > 6e4)) throw new TypeError("Context-compression presetOptions.estimatorTimeoutMs must be an integer between 100 and 60000");
-	for (const key of [
-		"estimatorProvider",
-		"estimatorModel",
-		"estimatorBaseUrl",
-		"estimatorApiKey"
-	]) {
-		const entry = value[key];
-		if (entry !== void 0 && typeof entry !== "string") throw new TypeError(`Context-compression presetOptions.${key} must be a string`);
-	}
-	const result = {};
-	if (value.dedupeToolResults !== void 0) result.dedupeToolResults = value.dedupeToolResults;
-	if (value.summaryLocator !== void 0) result.summaryLocator = value.summaryLocator;
-	if (value.prefixStabilizer !== void 0) result.prefixStabilizer = value.prefixStabilizer;
-	if (value.readState !== void 0) result.readState = value.readState;
-	if (estimatorMode !== void 0) result.estimatorMode = estimatorMode;
-	if (value.estimatorProvider !== void 0) result.estimatorProvider = value.estimatorProvider;
-	if (value.estimatorModel !== void 0) result.estimatorModel = value.estimatorModel;
-	if (value.estimatorBaseUrl !== void 0) result.estimatorBaseUrl = value.estimatorBaseUrl;
-	if (value.estimatorApiKey !== void 0) result.estimatorApiKey = value.estimatorApiKey;
-	if (estimatorTimeoutMs !== void 0) result.estimatorTimeoutMs = estimatorTimeoutMs;
-	if (advisorMode !== void 0) result.advisorMode = advisorMode;
-	if (advisorTimeoutMs !== void 0) result.advisorTimeoutMs = advisorTimeoutMs;
-	if (advisorRefreshTurns !== void 0) result.advisorRefreshTurns = advisorRefreshTurns;
-	if (advisorScoreThreshold !== void 0) result.advisorScoreThreshold = advisorScoreThreshold;
-	if (advisorSampleLimit !== void 0) result.advisorSampleLimit = advisorSampleLimit;
-	if (advisorMinTokens !== void 0) result.advisorMinTokens = advisorMinTokens;
-	return result;
-}
-/** Settings schema used by the user-facing profile selector. */
-const contextCompressionSettingsInputSchema = z.object({
-	profile: z.union([...COMPRESSION_PROFILES]).default("balanced"),
-	custom: CustomCompressionPolicySchema.default(DEFAULT_CUSTOM_COMPRESSION_POLICY),
-	ptcCustom: CustomCompressionPolicySchema.default(DEFAULT_PTC_COMPRESSION_POLICY)
-});
-/**
-* Reject a section that is PRESENT but not a usable value. Schemastery
-* `.default(...)` silently substitutes null and undefined, which would turn a
-* hand-corrupted store into the (lossy) default policy; only genuinely absent
-* keys may inherit defaults, and that distinction must be made before any
-* default can fire.
-*/
-function assertPresentSection(candidate, key, valid) {
-	if (!Object.hasOwn(candidate, key)) return;
-	if (!valid(candidate[key])) throw new TypeError(`Context-compression settings: "${key}" is present but invalid (${String(candidate[key])})`);
-}
-const isSupportedProfile = (value) => typeof value === "string" && COMPRESSION_PROFILES.includes(value);
-const isUsableCustomDocument = (value) => isPlainRecord(value);
-const DEFAULT_CONTEXT_COMPRESSION_SETTINGS = {
-	profile: "balanced",
-	custom: structuredClone(DEFAULT_CUSTOM_COMPRESSION_POLICY),
-	ptcCustom: structuredClone(DEFAULT_PTC_COMPRESSION_POLICY),
-	autoCompact: { thresholdPercent: AUTO_COMPACT_THRESHOLD_LIMITS.default },
-	codeSkeleton: { enabled: true },
-	intentSummary: { enabled: false },
-	monitorPanel: { enabled: false },
-	sediment: { ...DEFAULT_SEDIMENT_SETTINGS }
-};
-/**
-* Parse one settings document with the persisted-section semantics: `undefined`
-* inherits the defaults (an absent section), while `null` is an explicitly
-* invalid document and must never silently become the default policy.
-*/
-function parseContextCompressionSettings(value) {
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression settings must be a plain object");
-	const keys = Object.keys(value);
-	if (keys.length === 0 || !keys.includes("profile") || !keys.includes("custom")) throw new TypeError("Context-compression settings document is missing its complete shape");
-	return ContextCompressionSettingsSchema(value);
-}
-/** Settings schema used by the user-facing profile selector. */
-const ContextCompressionSettingsSchema = z.transform(z.any().required(), (value) => {
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression settings must be a plain object");
-	assertPlainDataTree(value);
-	const candidate = structuredClone(value);
-	const unknown = Object.keys(candidate).find((key) => key !== "profile" && key !== "custom" && key !== "ptcCustom" && key !== "autoCompact" && key !== "codeSkeleton" && key !== "intentSummary" && key !== "monitorPanel" && key !== "sediment" && key !== "presetOptions");
-	if (unknown !== void 0) throw new TypeError(`Context-compression settings: unknown key "${unknown}"`);
-	assertPresentSection(candidate, "profile", isSupportedProfile);
-	assertPresentSection(candidate, "custom", isUsableCustomDocument);
-	assertPresentSection(candidate, "ptcCustom", isUsableCustomDocument);
-	const autoCompact = parseAutoCompactSettings(candidate.autoCompact);
-	const codeSkeleton = parseCodeSkeletonSettings(candidate.codeSkeleton);
-	const intentSummary = parseIntentSummarySettings(candidate.intentSummary);
-	const monitorPanel = parseMonitorPanelSettings(candidate.monitorPanel);
-	const sediment = parseSedimentSettings(candidate.sediment);
-	const presetOptions = parsePresetOptionsSettings(candidate.presetOptions);
-	return {
-		...contextCompressionSettingsInputSchema(candidate),
-		autoCompact,
-		codeSkeleton,
-		intentSummary,
-		monitorPanel,
-		sediment,
-		...presetOptions === void 0 ? {} : { presetOptions }
-	};
-}).default(DEFAULT_CONTEXT_COMPRESSION_SETTINGS);
-/** Low-friction defaults; token budgets live in resolved profile policy. */
-const DEFAULTS = deepFreeze({
-	profile: "balanced",
-	headChars: 4096,
-	tailChars: 1024
-});
-const CONFIG_KEYS = /* @__PURE__ */ new Set([
-	"profile",
-	"headChars",
-	"tailChars",
-	"nativeTriggerTokens",
-	"nativeTargetTokens",
-	"freshTriggerTokens",
-	"freshTargetTokens",
-	"aggregateTriggerTokens",
-	"aggregateTargetTokens",
-	"historyTriggerTokens",
-	"historyKeepRecentToolCalls",
-	"historyKeepRecentTokens",
-	"historyMinReclaimTokens",
-	"readInputCapChars",
-	"autoCompactThresholdPercent",
-	"presetOptions"
-]);
-const LEGACY_GATE_REPLACEMENTS = Object.freeze({
-	thresholdChars: "nativeTriggerTokens",
-	freshThresholdChars: "freshTriggerTokens",
-	freshTargetChars: "freshTargetTokens",
-	freshBatchTriggerChars: "aggregateTriggerTokens",
-	freshBatchTargetChars: "aggregateTargetTokens",
-	historyTriggerChars: "historyTriggerTokens",
-	historyKeepRecentChars: "historyKeepRecentTokens",
-	historyMinReclaimChars: "historyMinReclaimTokens",
-	historyKeepRecentTurns: "historyKeepRecentToolCalls"
-});
-/**
-* Count Unicode code points without splitting surrogate pairs.
-* @param text - text whose code points are counted.
-* @returns the number of Unicode code points.
-*/
-function codePointLength(text) {
-	let length = 0;
-	for (const _point of text) length++;
-	return length;
-}
-/** Express one token-named policy gate on the character basis. */
-function charsForTokens(tokens) {
-	return tokens * 4;
-}
-/** Derive the telemetry-only token figure from a character measurement. */
-function charsToTokens(chars) {
-	if (!Number.isFinite(chars) || chars <= 0) return 0;
-	return Math.max(1, Math.round(chars / 4));
-}
-/**
-* Test whether a settings value names a supported compression profile.
-* @param value - untrusted settings value.
-* @returns whether the value is a supported compression profile.
-*/
-function isCompressionProfile(value) {
-	return typeof value === "string" && COMPRESSION_PROFILES.includes(value);
-}
-/**
-* Resolve and validate plugin configuration.
-* @param config - optional composition overrides.
-* @returns a detached, deeply immutable configuration snapshot.
-*/
-function resolveConfig(config = {}) {
-	for (const key of Object.keys(config)) {
-		const replacement = LEGACY_GATE_REPLACEMENTS[key];
-		if (replacement !== void 0) throw new Error(`ToolResultPruneConfig: legacy gate "${key}" is no longer accepted; choose "${replacement}" manually in tokens (no character conversion is applied)`);
-		if (!CONFIG_KEYS.has(key)) throw new Error(`ToolResultPruneConfig: unknown key "${key}"`);
-	}
-	const resolved = {
-		profile: config.profile ?? DEFAULTS.profile,
-		headChars: config.headChars ?? DEFAULTS.headChars,
-		tailChars: config.tailChars ?? DEFAULTS.tailChars,
-		...config.nativeTriggerTokens === void 0 ? {} : { nativeTriggerTokens: config.nativeTriggerTokens },
-		...config.nativeTargetTokens === void 0 ? {} : { nativeTargetTokens: config.nativeTargetTokens },
-		...config.freshTriggerTokens === void 0 ? {} : { freshTriggerTokens: config.freshTriggerTokens },
-		...config.freshTargetTokens === void 0 ? {} : { freshTargetTokens: config.freshTargetTokens },
-		...config.aggregateTriggerTokens === void 0 ? {} : { aggregateTriggerTokens: config.aggregateTriggerTokens },
-		...config.aggregateTargetTokens === void 0 ? {} : { aggregateTargetTokens: config.aggregateTargetTokens },
-		...config.historyTriggerTokens === void 0 ? {} : { historyTriggerTokens: config.historyTriggerTokens },
-		...config.historyKeepRecentToolCalls === void 0 ? {} : { historyKeepRecentToolCalls: config.historyKeepRecentToolCalls },
-		...config.historyKeepRecentTokens === void 0 ? {} : { historyKeepRecentTokens: config.historyKeepRecentTokens },
-		...config.historyMinReclaimTokens === void 0 ? {} : { historyMinReclaimTokens: config.historyMinReclaimTokens },
-		...config.readInputCapChars === void 0 ? {} : { readInputCapChars: config.readInputCapChars },
-		...config.autoCompactThresholdPercent === void 0 ? {} : { autoCompactThresholdPercent: config.autoCompactThresholdPercent },
-		...config.presetOptions === void 0 ? {} : { presetOptions: config.presetOptions }
-	};
-	if (!isCompressionProfile(resolved.profile)) throw new Error(`ToolResultPruneConfig: unsupported profile "${String(resolved.profile)}"`);
-	assertNonNegativeInteger("headChars", resolved.headChars);
-	assertNonNegativeInteger("tailChars", resolved.tailChars);
-	for (const key of [
-		"nativeTriggerTokens",
-		"nativeTargetTokens",
-		"freshTriggerTokens",
-		"freshTargetTokens",
-		"aggregateTriggerTokens",
-		"aggregateTargetTokens",
-		"historyTriggerTokens",
-		"historyMinReclaimTokens",
-		"readInputCapChars"
-	]) {
-		const value = resolved[key];
-		if (value !== void 0) assertPositiveInteger(key, value);
-	}
-	if (resolved.historyKeepRecentToolCalls !== void 0) assertNonNegativeInteger("historyKeepRecentToolCalls", resolved.historyKeepRecentToolCalls);
-	if (resolved.historyKeepRecentTokens !== void 0) assertNonNegativeInteger("historyKeepRecentTokens", resolved.historyKeepRecentTokens);
-	if (resolved.autoCompactThresholdPercent !== void 0 && !isValidAutoCompactThresholdPercent(resolved.autoCompactThresholdPercent)) throw new Error(`ToolResultPruneConfig: autoCompactThresholdPercent (${String(resolved.autoCompactThresholdPercent)}) must be an integer between ${String(AUTO_COMPACT_THRESHOLD_LIMITS.min)} and ${String(AUTO_COMPACT_THRESHOLD_LIMITS.max)}`);
-	assertTargetBelowTrigger("native", resolved.nativeTargetTokens, resolved.nativeTriggerTokens);
-	assertTargetBelowTrigger("fresh", resolved.freshTargetTokens, resolved.freshTriggerTokens);
-	assertTargetBelowTrigger("aggregate", resolved.aggregateTargetTokens, resolved.aggregateTriggerTokens);
-	return deepFreeze(structuredClone(resolved));
-}
-/** Per-profile History linkage ratios applied to the Auto Compact watermark. */
-const AUTO_COMPACT_HISTORY_RATIOS = Object.freeze({
-	balanced: Object.freeze({
-		trigger: .625,
-		minReclaim: .12,
-		keepRecentTokens: .08
-	}),
-	savings: Object.freeze({
-		trigger: .5,
-		minReclaim: .16,
-		keepRecentTokens: .08
-	}),
-	"cache-strict": Object.freeze({
-		trigger: .75,
-		minReclaim: .16,
-		keepRecentTokens: .08
-	}),
-	adaptive: Object.freeze({
-		trigger: .625,
-		minReclaim: .12,
-		keepRecentTokens: .08
-	}),
-	"tokenpilot-inspired": Object.freeze({
-		trigger: .625,
-		minReclaim: .12,
-		keepRecentTokens: .08
-	})
-});
-/** Micro-compact last-chance ratio: `D = floor(A × 0.875)`. */
-const MICRO_DEADLINE_RATIO = .875;
-/**
-* TokenPilot-inspired sub-capability defaults. Every capability is on except
-* the estimator, which requires an explicit endpoint channel (host or direct)
-* before any consumer may leave its rule-only fallback.
-*/
-const PRESET_OPTION_DEFAULTS = deepFreeze({
-	noNetSavingsGuard: true,
-	skipReductionRecovery: true,
-	dedupeToolResults: true,
-	summaryLocator: true,
-	prefixStabilizer: true,
-	readState: true,
-	estimator: { mode: "" },
-	advisor: {
-		mode: "",
-		timeoutMs: 8e3,
-		refreshTurns: 8,
-		scoreThreshold: .35,
-		sampleLimit: 16,
-		minTokens: 250
-	}
-});
-/**
-* Merge persisted presetOptions overrides over the tokenpilot-inspired
-* defaults. Persisted booleans are three-state (undefined = inherit); the
-* estimator channel overrides the default empty mode wholesale.
-*/
-function mergePresetOptions(overrides) {
-	if (overrides === void 0) return PRESET_OPTION_DEFAULTS;
-	return deepFreeze({
-		noNetSavingsGuard: true,
-		skipReductionRecovery: true,
-		dedupeToolResults: overrides.dedupeToolResults ?? PRESET_OPTION_DEFAULTS.dedupeToolResults,
-		summaryLocator: overrides.summaryLocator ?? PRESET_OPTION_DEFAULTS.summaryLocator,
-		prefixStabilizer: overrides.prefixStabilizer ?? PRESET_OPTION_DEFAULTS.prefixStabilizer,
-		readState: overrides.readState ?? PRESET_OPTION_DEFAULTS.readState,
-		estimator: { mode: overrides.estimatorMode ?? PRESET_OPTION_DEFAULTS.estimator.mode },
-		advisor: {
-			mode: overrides.advisorMode ?? PRESET_OPTION_DEFAULTS.advisor.mode,
-			timeoutMs: overrides.advisorTimeoutMs ?? PRESET_OPTION_DEFAULTS.advisor.timeoutMs,
-			refreshTurns: overrides.advisorRefreshTurns ?? PRESET_OPTION_DEFAULTS.advisor.refreshTurns,
-			scoreThreshold: overrides.advisorScoreThreshold ?? PRESET_OPTION_DEFAULTS.advisor.scoreThreshold,
-			sampleLimit: overrides.advisorSampleLimit ?? PRESET_OPTION_DEFAULTS.advisor.sampleLimit,
-			minTokens: overrides.advisorMinTokens ?? PRESET_OPTION_DEFAULTS.advisor.minTokens
-		}
-	});
-}
-/**
-* Resolve the Auto-Compact-linked History watermarks for one standard profile.
-*
-* `A = floor(C × a)` is the Auto Compact token watermark for the routed
-* context window `C` and the user threshold `a = p / 100`; the History
-* trigger, minimum reclaim, and recent-token tail scale with `A`, and the
-* micro-compact last-chance deadline is `D = floor(A × 0.875)`. At the shipped
-* defaults (`C = 1,000,000`, `p = 80`) the ratios reproduce the previous fixed
-* preset numbers exactly. Custom stays manual and Off/Native run no History,
-* so none of them link.
-*/
-function resolveAutoCompactLinkage(profile, options) {
-	const ratios = profile === "custom" ? void 0 : AUTO_COMPACT_HISTORY_RATIOS[profile];
-	const contextWindow = options.contextWindowTokens;
-	const threshold = options.autoCompactThresholdPercent;
-	if (ratios === void 0) return void 0;
-	if (!isValidAutoCompactThresholdPercent(threshold)) return void 0;
-	if (!Number.isSafeInteger(contextWindow) || contextWindow === void 0 || contextWindow <= 0) return void 0;
-	const autoCompactTokens = Math.floor(contextWindow * (threshold / 100));
-	if (!Number.isSafeInteger(autoCompactTokens) || autoCompactTokens <= 0) return void 0;
-	const linked = {
-		autoCompactTokens,
-		microDeadlineTokens: Math.floor(autoCompactTokens * MICRO_DEADLINE_RATIO),
-		historyTriggerTokens: Math.floor(ratios.trigger * autoCompactTokens),
-		historyMinReclaimTokens: Math.floor(ratios.minReclaim * autoCompactTokens),
-		historyKeepRecentTokens: Math.floor(ratios.keepRecentTokens * autoCompactTokens)
-	};
-	for (const value of Object.values(linked)) if (!Number.isSafeInteger(value) || value <= 0) return void 0;
-	return linked;
-}
-/**
-* Resolve one public profile into a complete mixed-strategy policy.
-* @param config - validated composition configuration.
-* @param profile - profile frozen for the target Session.
-* @param custom - versioned Custom document used only by the `custom` profile.
-* @param options - routed capacity and the frozen Auto Compact threshold used
-* to resolve context-percent Custom values and standard-profile linkage.
-* @returns the effective deterministic compression policy.
-*/
-function resolvePolicy(config, profile, custom = DEFAULT_CUSTOM_COMPRESSION_POLICY, options = {}, ptcCustom = DEFAULT_PTC_COMPRESSION_POLICY) {
-	if (profile === "custom") return resolveCustomPolicy(custom, options);
-	if (profile === "ptc") {
-		const resolved = resolveCustomPolicy(ptcCustom, options);
-		const policy = {
-			...resolved,
-			profile: "ptc",
-			freshTriggerTokens: config.freshTriggerTokens ?? resolved.freshTriggerTokens,
-			freshTargetTokens: config.freshTargetTokens ?? resolved.freshTargetTokens,
-			aggregateTriggerTokens: config.aggregateTriggerTokens ?? resolved.aggregateTriggerTokens,
-			aggregateTargetTokens: config.aggregateTargetTokens ?? resolved.aggregateTargetTokens,
-			historyTriggerTokens: config.historyTriggerTokens ?? resolved.historyTriggerTokens,
-			historyKeepRecentToolCalls: config.historyKeepRecentToolCalls ?? resolved.historyKeepRecentToolCalls,
-			historyKeepRecentTokens: config.historyKeepRecentTokens ?? resolved.historyKeepRecentTokens,
-			historyMinReclaimTokens: config.historyMinReclaimTokens ?? resolved.historyMinReclaimTokens,
-			...config.readInputCapChars === void 0 ? {} : { readInputCapChars: config.readInputCapChars }
-		};
-		if (policy.freshTargetTokens >= policy.freshTriggerTokens && policy.freshEnabled) throw new Error("context compression policy: fresh target must be below trigger");
-		if (policy.aggregateTargetTokens >= policy.aggregateTriggerTokens && policy.aggregateEnabled) throw new Error("context compression policy: aggregate target must be below trigger");
-		if (policy.readInputCapChars !== void 0 && policy.readInputCapChars <= policy.freshTriggerTokens * 4) throw new Error("context compression policy: read input cap would silence the fresh path");
-		return deepFreeze(policy);
-	}
-	if (profile === "tokenpilot-inspired") {
-		const resolved = resolveCustomPolicy(custom, options);
-		const policy = {
-			...resolved,
-			profile: "tokenpilot-inspired",
-			freshTriggerTokens: config.freshTriggerTokens ?? resolved.freshTriggerTokens,
-			freshTargetTokens: config.freshTargetTokens ?? resolved.freshTargetTokens,
-			aggregateTriggerTokens: config.aggregateTriggerTokens ?? resolved.aggregateTriggerTokens,
-			aggregateTargetTokens: config.aggregateTargetTokens ?? resolved.aggregateTargetTokens,
-			historyTriggerTokens: config.historyTriggerTokens ?? resolved.historyTriggerTokens,
-			historyKeepRecentToolCalls: config.historyKeepRecentToolCalls ?? resolved.historyKeepRecentToolCalls,
-			historyKeepRecentTokens: config.historyKeepRecentTokens ?? resolved.historyKeepRecentTokens,
-			historyMinReclaimTokens: config.historyMinReclaimTokens ?? resolved.historyMinReclaimTokens,
-			...config.readInputCapChars === void 0 ? {} : { readInputCapChars: config.readInputCapChars },
-			presetOptions: mergePresetOptions(config.presetOptions)
-		};
-		if (policy.freshTargetTokens >= policy.freshTriggerTokens && policy.freshEnabled) throw new Error("context compression policy: fresh target must be below trigger");
-		if (policy.aggregateTargetTokens >= policy.aggregateTriggerTokens && policy.aggregateEnabled) throw new Error("context compression policy: aggregate target must be below trigger");
-		return deepFreeze(policy);
-	}
-	const preset = {
-		off: {
-			nativeToolResultEnabled: false,
-			freshEnabled: false,
-			aggregateEnabled: false,
-			historyMode: "disabled",
-			nativeTriggerTokens: Number.MAX_SAFE_INTEGER,
-			nativeTargetTokens: Number.MAX_SAFE_INTEGER,
-			freshTriggerTokens: Number.MAX_SAFE_INTEGER,
-			freshTargetTokens: Number.MAX_SAFE_INTEGER,
-			aggregateTriggerTokens: Number.MAX_SAFE_INTEGER,
-			aggregateTargetTokens: Number.MAX_SAFE_INTEGER,
-			historyTriggerTokens: Number.MAX_SAFE_INTEGER,
-			historyKeepRecentToolCalls: 10,
-			historyKeepRecentTokens: 64e3,
-			historyMinReclaimTokens: Number.MAX_SAFE_INTEGER
-		},
-		native: {
-			nativeToolResultEnabled: true,
-			freshEnabled: false,
-			aggregateEnabled: false,
-			historyMode: "disabled",
-			nativeTriggerTokens: 4096,
-			nativeTargetTokens: 2048,
-			freshTriggerTokens: Number.MAX_SAFE_INTEGER,
-			freshTargetTokens: Number.MAX_SAFE_INTEGER,
-			aggregateTriggerTokens: Number.MAX_SAFE_INTEGER,
-			aggregateTargetTokens: Number.MAX_SAFE_INTEGER,
-			historyTriggerTokens: Number.MAX_SAFE_INTEGER,
-			historyKeepRecentToolCalls: 10,
-			historyKeepRecentTokens: 64e3,
-			historyMinReclaimTokens: Number.MAX_SAFE_INTEGER
-		},
-		balanced: {
-			nativeToolResultEnabled: false,
-			freshEnabled: true,
-			aggregateEnabled: true,
-			historyMode: "routine",
-			nativeTriggerTokens: Number.MAX_SAFE_INTEGER,
-			nativeTargetTokens: Number.MAX_SAFE_INTEGER,
-			freshTriggerTokens: 8192,
-			freshTargetTokens: 3072,
-			aggregateTriggerTokens: 32768,
-			aggregateTargetTokens: 12288,
-			historyTriggerTokens: 5e5,
-			historyKeepRecentToolCalls: 10,
-			historyKeepRecentTokens: 64e3,
-			historyMinReclaimTokens: 96e3
-		},
-		"cache-strict": {
-			nativeToolResultEnabled: false,
-			freshEnabled: true,
-			aggregateEnabled: true,
-			historyMode: "capacity-pressure",
-			nativeTriggerTokens: Number.MAX_SAFE_INTEGER,
-			nativeTargetTokens: Number.MAX_SAFE_INTEGER,
-			freshTriggerTokens: 8192,
-			freshTargetTokens: 3072,
-			aggregateTriggerTokens: 32768,
-			aggregateTargetTokens: 12288,
-			historyTriggerTokens: 6e5,
-			historyKeepRecentToolCalls: 10,
-			historyKeepRecentTokens: 64e3,
-			historyMinReclaimTokens: 128e3
-		},
-		savings: {
-			nativeToolResultEnabled: false,
-			freshEnabled: true,
-			aggregateEnabled: true,
-			historyMode: "routine",
-			nativeTriggerTokens: Number.MAX_SAFE_INTEGER,
-			nativeTargetTokens: Number.MAX_SAFE_INTEGER,
-			freshTriggerTokens: 4096,
-			freshTargetTokens: 1536,
-			aggregateTriggerTokens: 16384,
-			aggregateTargetTokens: 4096,
-			historyTriggerTokens: 4e5,
-			historyKeepRecentToolCalls: 10,
-			historyKeepRecentTokens: 64e3,
-			historyMinReclaimTokens: 128e3
-		},
-		adaptive: {
-			nativeToolResultEnabled: false,
-			freshEnabled: true,
-			aggregateEnabled: true,
-			historyMode: "adaptive",
-			nativeTriggerTokens: Number.MAX_SAFE_INTEGER,
-			nativeTargetTokens: Number.MAX_SAFE_INTEGER,
-			freshTriggerTokens: 8192,
-			freshTargetTokens: 3072,
-			aggregateTriggerTokens: 32768,
-			aggregateTargetTokens: 12288,
-			historyTriggerTokens: 5e5,
-			historyKeepRecentToolCalls: 10,
-			historyKeepRecentTokens: 64e3,
-			historyMinReclaimTokens: 96e3
-		}
-	}[profile];
-	const linkage = resolveAutoCompactLinkage(profile, options);
-	const policy = {
-		profile,
-		...preset,
-		nativeTriggerTokens: config.nativeTriggerTokens ?? preset.nativeTriggerTokens,
-		nativeTargetTokens: config.nativeTargetTokens ?? preset.nativeTargetTokens,
-		freshTriggerTokens: config.freshTriggerTokens ?? preset.freshTriggerTokens,
-		freshTargetTokens: config.freshTargetTokens ?? preset.freshTargetTokens,
-		aggregateTriggerTokens: config.aggregateTriggerTokens ?? preset.aggregateTriggerTokens,
-		aggregateTargetTokens: config.aggregateTargetTokens ?? preset.aggregateTargetTokens,
-		historyTriggerTokens: config.historyTriggerTokens ?? linkage?.historyTriggerTokens ?? preset.historyTriggerTokens,
-		historyKeepRecentToolCalls: config.historyKeepRecentToolCalls ?? preset.historyKeepRecentToolCalls,
-		historyKeepRecentTokens: config.historyKeepRecentTokens ?? linkage?.historyKeepRecentTokens ?? preset.historyKeepRecentTokens,
-		historyMinReclaimTokens: config.historyMinReclaimTokens ?? linkage?.historyMinReclaimTokens ?? preset.historyMinReclaimTokens,
-		...config.readInputCapChars === void 0 ? {} : { readInputCapChars: config.readInputCapChars },
-		...linkage === void 0 ? {} : {
-			autoCompactTokens: linkage.autoCompactTokens,
-			microDeadlineTokens: linkage.microDeadlineTokens
-		}
-	};
-	if (policy.nativeTargetTokens >= policy.nativeTriggerTokens && profile === "native") throw new Error("context compression policy: native target must be below trigger");
-	if (policy.freshTargetTokens >= policy.freshTriggerTokens && policy.freshEnabled) throw new Error("context compression policy: fresh target must be below trigger");
-	if (policy.aggregateTargetTokens >= policy.aggregateTriggerTokens && policy.freshEnabled) throw new Error("context compression policy: aggregate target must be below trigger");
-	if (policy.readInputCapChars !== void 0 && policy.readInputCapChars <= policy.freshTriggerTokens * 4) throw new Error("context compression policy: read input cap would silence the fresh path");
-	return deepFreeze(policy);
-}
-function assertTargetBelowTrigger(label, target, trigger) {
-	if (target === void 0 !== (trigger === void 0)) throw new Error(`ToolResultPruneConfig: ${label} target and trigger tokens must be provided together`);
-	if (target !== void 0 && trigger !== void 0 && target >= trigger) throw new Error(`ToolResultPruneConfig: ${label} target tokens must be below trigger tokens`);
-}
-function assertPositiveInteger(name, value) {
-	if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`ToolResultPruneConfig: ${name} (${String(value)}) must be a positive safe integer`);
-}
-function assertNonNegativeInteger(name, value) {
-	if (!Number.isSafeInteger(value) || value < 0) throw new Error(`ToolResultPruneConfig: ${name} (${String(value)}) must be a non-negative safe integer`);
-}
 /** Count the lines present in the original but absent from the replacement. */
 function countOmittedLines(original, replacement) {
 	const omitted = original.split("\n").length - replacement.split("\n").length;
@@ -4663,6 +3556,906 @@ async function runStatsBackfillPass(options = {}) {
 	}
 }
 //#endregion
+//#region src/runtime/digest/chunk.ts
+/**
+* Chunking: cut a turn into auxiliary-model-sized pieces WITHOUT splitting a
+* tool call from its result.
+*
+* A chunk is the unit one auxiliary call summarises. The pairing rule is hard:
+* an assistant message carrying `tool-call` blocks starts an atomic unit that
+* absorbs the tool results answering those calls; a unit is never divided.
+*
+* @module runtime/digest/chunk
+*/
+function atomicUnits(messages) {
+	const units = [];
+	let index = 0;
+	while (index < messages.length) {
+		const head = messages[index];
+		if (head === void 0) {
+			index += 1;
+			continue;
+		}
+		const group = [head];
+		index += 1;
+		const callIds = new Set(head.toolCallIds ?? []);
+		while (index < messages.length && callIds.size > 0) {
+			const next = messages[index];
+			if (next === void 0 || next.role !== "tool" || next.toolCallId === void 0) break;
+			if (!callIds.has(next.toolCallId)) break;
+			group.push(next);
+			index += 1;
+		}
+		units.push({
+			messages: group,
+			tokens: digestMessagesTokens(group)
+		});
+	}
+	return units;
+}
+/**
+* Split one turn into at most `maxChunks` chunks of at most `maxTokens` each.
+* @param messages - one denoised turn in surface order.
+* @param options - token budget per chunk and the chunk count ceiling.
+* @returns chunks; an indivisible over-budget unit becomes its own `oversize` chunk.
+*/
+function chunkTurnMessages(messages, options) {
+	const maxTokens = Math.max(1, options.maxTokens);
+	const maxChunks = Math.max(1, options.maxChunks);
+	const chunks = [];
+	for (const unit of atomicUnits(messages)) {
+		const last = chunks[chunks.length - 1];
+		if (last !== void 0 && !last.oversize && last.tokens + unit.tokens <= maxTokens && last !== void 0) {
+			last.messages.push(...unit.messages);
+			last.tokens += unit.tokens;
+			continue;
+		}
+		chunks.push({
+			messages: [...unit.messages],
+			tokens: unit.tokens,
+			oversize: unit.tokens > maxTokens
+		});
+	}
+	while (chunks.length > maxChunks) {
+		let bestIndex = 0;
+		let bestCost = Number.POSITIVE_INFINITY;
+		for (let index = 0; index + 1 < chunks.length; index += 1) {
+			const left = chunks[index];
+			const right = chunks[index + 1];
+			if (left === void 0 || right === void 0) continue;
+			const cost = left.tokens + right.tokens;
+			if (cost < bestCost) {
+				bestCost = cost;
+				bestIndex = index;
+			}
+		}
+		const left = chunks[bestIndex];
+		const right = chunks[bestIndex + 1];
+		if (left === void 0 || right === void 0) break;
+		left.messages.push(...right.messages);
+		left.tokens += right.tokens;
+		left.oversize = left.tokens > maxTokens;
+		chunks.splice(bestIndex + 1, 1);
+	}
+	return chunks.map((chunk, index) => ({
+		index,
+		messages: chunk.messages,
+		tokens: chunk.tokens,
+		oversize: chunk.oversize
+	}));
+}
+//#endregion
+//#region src/runtime/tokenpilot/sidechannel.ts
+/** One bound side channel. `ask` resolves `undefined` on ANY failure. */
+var SideChannel = class {
+	ctx;
+	options;
+	overrides;
+	/**
+	* @param overrides - per-consumer overrides of the estimator-named options.
+	* The estimator itself never passes them (byte-identical behavior); the
+	* advisory advisor passes its own mode/timeout/output budget so both
+	* consumers share one transport without sharing one configuration.
+	*/
+	constructor(ctx, options, overrides) {
+		this.ctx = ctx;
+		this.options = options;
+		this.overrides = overrides;
+	}
+	get mode() {
+		return this.overrides?.mode ?? this.options.estimatorMode ?? "";
+	}
+	get enabled() {
+		return this.mode === "host" || this.mode === "direct";
+	}
+	async ask(request) {
+		const timeoutMs = this.overrides?.timeoutMs ?? this.options.estimatorTimeoutMs ?? 3e3;
+		const timeout = AbortSignal.timeout(timeoutMs);
+		const signal = typeof AbortSignal.any === "function" ? AbortSignal.any([request.signal, timeout]) : timeout;
+		try {
+			if (this.mode === "host") return await this.askHost(request.system, request.user, signal);
+			if (this.mode === "direct") return await this.askDirect(request.system, request.user, signal);
+			return;
+		} catch {
+			return;
+		}
+	}
+	/** Failure-open wrapper that also records one audit record per call. */
+	async askAudited(request) {
+		const now = Date.now();
+		const text = await this.ask(request);
+		const audit = {
+			ok: text !== void 0,
+			latencyMs: Date.now() - now,
+			...this.identity() !== void 0 ? { channel: this.identity() } : {},
+			...text === void 0 ? { reason: "channel returned no content (timeout, non-2xx, parse failure, or reasoning ate the output-token budget)" } : {}
+		};
+		return {
+			...text === void 0 ? {} : { text },
+			audit
+		};
+	}
+	identity() {
+		if (this.mode === "direct") return `direct:${this.options.estimatorModel ?? ""}`;
+		if (this.mode === "host") {
+			const route = this.resolveHostRoute();
+			return route === void 0 ? "host" : `host:${route.provider}/${route.model}`;
+		}
+	}
+	/** Same host-route resolution as the estimator: explicit, then host default. */
+	resolveHostRoute() {
+		const provider = this.options.estimatorProvider ?? "";
+		const model = this.options.estimatorModel ?? "";
+		if (provider.length > 0 && model.length > 0) return {
+			provider,
+			model
+		};
+		try {
+			const selected = this.ctx.get("agentDefaultModel")?.currentSelection?.();
+			const selectedProvider = selected?.provider ?? "";
+			const selectedModel = selected?.model ?? "";
+			if (selectedProvider.length > 0 && selectedModel.length > 0) return {
+				provider: provider.length > 0 ? provider : selectedProvider,
+				model: model.length > 0 ? model : selectedModel
+			};
+		} catch {}
+	}
+	async askHost(system, user, signal) {
+		let llm;
+		try {
+			llm = this.ctx.get("llm");
+		} catch {
+			return;
+		}
+		if (llm?.stream === void 0) return void 0;
+		const route = this.resolveHostRoute();
+		if (route === void 0) return void 0;
+		let text = "";
+		const stream = llm.stream({
+			provider: route.provider,
+			model: route.model,
+			messages: [{
+				role: "user",
+				content: [{
+					type: "text",
+					text: user
+				}]
+			}],
+			system,
+			temperature: 0,
+			reasoningEffort: "off",
+			maxTokens: this.overrides?.maxTokens ?? 256,
+			signal
+		});
+		for await (const chunk of stream) if (chunk.type === "text-delta" && typeof chunk.text === "string") text += chunk.text;
+		else if (chunk.type === "finish" && chunk.text === void 0) break;
+		return text.trim().length > 0 ? text : void 0;
+	}
+	async askDirect(system, user, signal) {
+		const baseUrl = this.options.estimatorBaseUrl;
+		if (baseUrl === void 0 || baseUrl.length === 0) return void 0;
+		const headers = { "content-type": "application/json" };
+		if (this.options.estimatorApiKey !== void 0 && this.options.estimatorApiKey.length > 0) headers.authorization = `Bearer ${this.options.estimatorApiKey}`;
+		const model = this.options.estimatorModel ?? "";
+		if (model.length === 0) return void 0;
+		const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+			method: "POST",
+			headers,
+			body: JSON.stringify({
+				model,
+				messages: [{
+					role: "system",
+					content: system
+				}, {
+					role: "user",
+					content: user
+				}],
+				temperature: 0,
+				max_tokens: this.overrides?.maxTokens ?? 256
+			}),
+			signal
+		});
+		if (!response.ok) return void 0;
+		const text = (await response.json()).choices?.[0]?.message?.content;
+		return typeof text === "string" && text.trim().length > 0 ? text : void 0;
+	}
+};
+//#endregion
+//#region src/runtime/fold-router.ts
+/** Tier limits in tokens of fold INPUT (spans + template). */
+const FOLD_TIER_LIMITS = Object.freeze({
+	strataMax: 2048,
+	local35Max: 8192
+});
+/** Per-tier timeout budgets (ms): sized for cold prefill, not warm round-trips. */
+const FOLD_TIMEOUT_MS = Object.freeze({
+	strata: 8e3,
+	local35: 12e3,
+	large: 15e3
+});
+/** Tier decision over the fold input size. */
+function foldTier(inputTokens) {
+	if (inputTokens > FOLD_TIER_LIMITS.local35Max) return "skip";
+	return inputTokens <= FOLD_TIER_LIMITS.strataMax ? "strata" : "local35";
+}
+const FOLD_SYSTEM = "You are writing a short connective narrative for a durable context card. Summarize ONLY the material given below: what was attempted and what was concluded, in 2-6 bullets. The card already contains verbatim error lines, file manifests, and code skeletons that were DELIBERATELY withheld from you. Never restate, guess, or reconstitute withheld output; never add facts not present in the material. Output only the bullets.";
+/** Rough meter aligned with the replay corpus estimator (CJK-aware, F9 fix: all CJK ranges). */
+function foldTokens(text) {
+	const cjk = (text.match(/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/g) ?? []).length;
+	return Math.ceil(cjk / 1.5 + (text.length - cjk) / 4);
+}
+/**
+* Assemble the fold prompt from residual narrative only. Lines that appear
+* in the protection pool or any mask section are excluded BY CONSTRUCTION
+* (S4): the caller passes triage output, and the spans entering the prompt
+* are the residual ones.
+*/
+function buildFoldPrompt(spans, protectedLines, masks) {
+	const protectedText = new Set(protectedLines.map((line) => line.text));
+	const maskText = masks.flatMap((mask) => mask.kind === "skeleton" ? [...mask.lines] : []);
+	const body = spans.filter((span) => !protectedText.has(span.text) && !maskText.includes(span.text)).map((span) => `[${span.role}] ${span.text}`).join("\n");
+	if (body.trim() === "") return null;
+	const user = `Material to fold (turn narrative residue):\n${body}`;
+	return {
+		system: FOLD_SYSTEM,
+		user,
+		inputTokens: foldTokens(user)
+	};
+}
+/**
+* One fold channel per pruner instance family; queue depth 1 per session id.
+* `fold` never throws and never retries; undefined text = tier-3 mechanical card.
+*/
+var FoldRouter = class {
+	ctx;
+	settings;
+	busy = /* @__PURE__ */ new Set();
+	constructor(ctx, settings) {
+		this.ctx = ctx;
+		this.settings = settings;
+	}
+	/** True while a fold call for that session is in flight. */
+	isBusy(sessionId) {
+		return this.busy.has(sessionId);
+	}
+	async fold(sessionId, prompt, signal) {
+		const tier = foldTier(prompt.inputTokens);
+		if (tier === "skip") return { audit: {
+			ok: false,
+			latencyMs: 0,
+			reason: "fold-input-over-8k-refused"
+		} };
+		if (this.settings.foldMode === void 0 || this.settings.foldMode === "") return { audit: {
+			ok: false,
+			latencyMs: 0,
+			reason: "fold-unconfigured"
+		} };
+		if (this.busy.has(sessionId)) return { audit: {
+			ok: false,
+			latencyMs: 0,
+			reason: "fold-busy-skip"
+		} };
+		this.busy.add(sessionId);
+		try {
+			const endpoint = tier === "strata" ? {
+				provider: this.settings.foldStrataProvider,
+				model: this.settings.foldStrataModel
+			} : {
+				provider: this.settings.foldLocal35Provider,
+				model: this.settings.foldLocal35Model
+			};
+			if (endpoint.provider === void 0 || endpoint.model === void 0) return { audit: {
+				ok: false,
+				latencyMs: 0,
+				reason: `fold-endpoint-missing:${tier}`
+			} };
+			const timeoutMs = tier === "strata" ? FOLD_TIMEOUT_MS.strata : prompt.inputTokens > FOLD_TIER_LIMITS.strataMax ? FOLD_TIMEOUT_MS.large : FOLD_TIMEOUT_MS.local35;
+			return await new SideChannel(this.ctx, {
+				estimatorMode: this.settings.foldMode,
+				estimatorProvider: endpoint.provider,
+				estimatorModel: endpoint.model,
+				...this.settings.foldBaseUrl === void 0 ? {} : { estimatorBaseUrl: this.settings.foldBaseUrl },
+				...this.settings.foldBaseUrlKey === void 0 ? {} : { estimatorApiKey: this.settings.foldBaseUrlKey }
+			}, {
+				timeoutMs,
+				maxTokens: 400
+			}).askAudited({
+				system: prompt.system,
+				user: prompt.user,
+				signal
+			});
+		} finally {
+			this.busy.delete(sessionId);
+		}
+	}
+};
+//#endregion
+//#region src/runtime/turn-tail/noise.ts
+/**
+* Turn-tail pre-processing noise rules (plan turntail-fix, spec B).
+*
+* The turn-tail pass excludes CROSS-TURN accumulated noise before the card is
+* built — the same place and the same way historical file reads are excluded:
+*
+*   1. `superseded-read` — an older read of a path that a later read on the
+*      surface already superseded;
+*   2. `progress-notice` — the progress-union protocol reminder injected once
+*      per turn while its board is off (883 chars / ~347 tok each; a real
+*      session held 7 of them at once, 2.4k tok, until native compaction ate
+*      them wholesale).
+*
+* A rule selects whole events, the plan merges contiguous seqs into one
+* replacement range per run, and the card assembly skips every excluded seq.
+* Only events that are CURRENT surface nodes are selectable: a replacement can
+* only shadow what the surface still holds.
+*
+* @module runtime/turn-tail/noise
+*/
+/** The exact provenance triple of a progress-union protocol reminder (B2). */
+function matchesProgressNotice(event) {
+	if (event.type !== "user/message") return false;
+	const source = event.source;
+	return source?.kind === "plugin:dsh-progress-union" && source.form === "notice" && source.summary === "任务进度上报协议";
+}
+/** Historical progress-union reminders, newest `keepRecent` kept (B3, default 1). */
+function progressNoticeRule(keepRecent = 1) {
+	return {
+		id: "progress-notice",
+		label: "[progress-notice 已折叠]",
+		keepRecent,
+		select: (events) => events.filter(matchesProgressNotice)
+	};
+}
+function readCandidates(events) {
+	const out = [];
+	for (const event of events) {
+		if (event.type !== "tool/result" || !isReadToolName(event.toolName ?? "")) continue;
+		const path = pathFromArgs(event.argsJson);
+		if (path === void 0) continue;
+		const range = readRangeFromArgs(event.argsJson);
+		out.push({
+			event,
+			...range === void 0 ? {} : { range },
+			path
+		});
+	}
+	return out;
+}
+/**
+* Whether a later read on the same path already superseded this one — the
+* shared predicate the historical-read aging path and this rule both use.
+*/
+function isSupersededRead(candidate, laterReads) {
+	for (const later of laterReads) {
+		if (later.path !== candidate.path) continue;
+		if (later.range === void 0) return true;
+		if (candidate.range === void 0) continue;
+		const aOffset = candidate.range.offset ?? 0;
+		const aLimit = candidate.range.limit;
+		if (aLimit === void 0) continue;
+		const bOffset = later.range.offset ?? 0;
+		const bLimit = later.range.limit;
+		if (bOffset <= aOffset && (bLimit === void 0 || bOffset + bLimit >= aOffset + aLimit)) return true;
+	}
+	return false;
+}
+/** Historical file reads superseded by a later read of the same path. */
+function supersededReadRule(keepRecent = 0) {
+	return {
+		id: "superseded-read",
+		label: "[superseded-read 已折叠]",
+		keepRecent,
+		select: (events) => {
+			const candidates = readCandidates(events);
+			const selected = [];
+			for (let index = 0; index < candidates.length; index += 1) {
+				const candidate = candidates[index];
+				if (candidate === void 0) continue;
+				if (isSupersededRead(candidate, candidates.slice(index + 1))) selected.push(candidate.event);
+			}
+			return selected;
+		}
+	};
+}
+/** Merge an ascending seq list into contiguous runs. */
+function contiguousRuns(seqs) {
+	const runs = [];
+	for (const seq of [...seqs].sort((a, b) => a - b)) {
+		const last = runs[runs.length - 1];
+		const previous = last?.[last.length - 1];
+		if (last !== void 0 && previous !== void 0 && seq === previous + 1) last.push(seq);
+		else runs.push([seq]);
+	}
+	return runs;
+}
+/**
+* Collect the noise plan for one turn. Only current surface nodes are
+* selectable; `keepRecent` drops the newest selected events per rule.
+*/
+function collectNoise(scan, _turn, rules) {
+	const onSurface = new Set(scan.surfaceSeqs);
+	const bySeq = /* @__PURE__ */ new Map();
+	for (const event of scan.events) if (onSurface.has(event.seq)) bySeq.set(event.seq, event);
+	const visible = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+	const excludedSeqs = /* @__PURE__ */ new Set();
+	const hits = [];
+	let tokens = 0;
+	for (const rule of rules) {
+		const selected = [...rule.select(visible)].filter((event) => onSurface.has(event.seq)).sort((a, b) => a.seq - b.seq);
+		const keep = Math.max(0, rule.keepRecent);
+		const foldable = keep === 0 ? selected : selected.slice(0, Math.max(0, selected.length - keep));
+		for (const run of contiguousRuns(foldable.map((event) => event.seq))) {
+			const runTokens = run.map((seq) => bySeq.get(seq)).filter((event) => event !== void 0).reduce((sum, event) => sum + estimateTokens(event.text ?? ""), 0);
+			const first = run[0];
+			const last = run[run.length - 1];
+			if (first === void 0 || last === void 0) continue;
+			hits.push({
+				rule: rule.id,
+				seqs: run,
+				start: first,
+				end: last,
+				tokens: runTokens,
+				label: rule.label
+			});
+			for (const seq of run) excludedSeqs.add(seq);
+			tokens += runTokens;
+		}
+	}
+	return {
+		hits,
+		excludedSeqs,
+		tokens,
+		rules: rules.map((rule) => rule.id)
+	};
+}
+/**
+* Shared tool-result classifier: the turn-tail noise rules and the per-turn
+* digest pre-processing both decide "is this body worth keeping verbatim"
+* through this one function, so the two seams can never drift.
+* @param toolName - name of the tool that produced the result.
+* @param text - the result body.
+* @param options - turn-local context: a later read of the same path, and the
+* bulk threshold (defaults to {@link DIGEST_BULK_READ_TOKENS}).
+* @returns whether the body is noise, plus the exact size that must survive.
+*/
+function classifyToolResult(toolName, text, options = {}) {
+	const lines = text === "" ? 0 : text.split("\n").length;
+	const tokens = estimateTokens(text);
+	const base = {
+		lines,
+		tokens,
+		...options.path === void 0 ? {} : { path: options.path }
+	};
+	if (!isReadToolName(toolName)) return {
+		noise: false,
+		...base
+	};
+	if (options.superseded === true) return {
+		noise: true,
+		reason: "superseded-read",
+		...base
+	};
+	if (tokens >= (options.bulkTokens ?? 1200)) return {
+		noise: true,
+		reason: "bulk-read",
+		...base
+	};
+	return {
+		noise: false,
+		...base
+	};
+}
+//#endregion
+//#region src/runtime/digest/denoise.ts
+/**
+* Digest pre-processing: mask noise tool-result bodies before chunking.
+*
+* Two invariants drive every rule here:
+*  1. the message COUNT never changes — a digest must stay aligned with the
+*     turn's id set (the cache key), so masking replaces a body, never drops a
+*     message;
+*  2. a failed / erroring result is NEVER masked. Error text is the highest
+*     value material in a session and is preserved verbatim (`isError`, or a
+*     body whose lines carry `error` / `stderr`).
+*
+* @module runtime/digest/denoise
+*/
+const ERROR_LINE = /(?:\berror\b|\bstderr\b|\bTraceback\b|\bE[A-Z]{2,}\d+)/u;
+/** Whether a body carries an error signal that must survive verbatim. */
+function hasErrorSignal(message) {
+	if (message.isError === true) return true;
+	return ERROR_LINE.test(message.text);
+}
+/** The masking line that replaces a noise body. */
+function noiseLocator(message, lines) {
+	return `[noise: ${message.toolName ?? "tool"}${message.path === void 0 ? "" : ` ${message.path}`} ±${String(lines)} 行]`;
+}
+/**
+* Replace noise tool-result bodies with a locator line.
+*
+* A read-family result is noise when a later message of the same turn reads the
+* same path (superseded) or when its body exceeds the bulk threshold. The last
+* read of a path and every erroring result stay verbatim.
+* @param messages - one turn's messages in surface order.
+* @param options - bulk threshold override (tests).
+* @returns the SAME array reference when nothing is masked, else a new array
+* with identical length and order.
+*/
+function denoiseMessages(messages, options = {}) {
+	const laterPaths = messages.map(() => []);
+	for (let index = messages.length - 1; index >= 0; index -= 1) {
+		if (messages[index] === void 0) continue;
+		const paths = [];
+		for (let later = index + 1; later < messages.length; later += 1) {
+			const next = messages[later];
+			if (next === void 0 || next.role !== "tool" || next.path === void 0) continue;
+			paths.push(next.path);
+		}
+		laterPaths[index] = paths;
+	}
+	let changed = false;
+	const out = messages.map((message, index) => {
+		if (message.role !== "tool") return message;
+		if (hasErrorSignal(message)) return message;
+		const superseded = message.path !== void 0 && (laterPaths[index] ?? []).includes(message.path);
+		const verdict = classifyToolResult(message.toolName ?? "", message.text, {
+			superseded,
+			...options.bulkTokens === void 0 ? {} : { bulkTokens: options.bulkTokens },
+			...message.path === void 0 ? {} : { path: message.path }
+		});
+		if (!verdict.noise) return message;
+		changed = true;
+		return {
+			...message,
+			text: noiseLocator(message, verdict.lines)
+		};
+	});
+	return changed ? out : messages;
+}
+const DIGEST_SYSTEM = "You summarize one slice of a coding-agent session turn so a later compaction can reassemble it. Output 2-4 short Chinese bullets: what was attempted, what was concluded, what remains open. Preserve exact file paths, tool names, error codes and identifiers verbatim. Never invent facts, never restate the surrounding context lines, output only the bullets.";
+function firstLine(text, max = 120) {
+	for (const line of text.split("\n")) {
+		const trimmed = line.trim();
+		if (trimmed !== "") return trimmed.length <= max ? trimmed : `${trimmed.slice(0, max)}…`;
+	}
+	return "";
+}
+/** Mechanical rule line for a chunk that never reached the model. */
+function ruleLineForChunk(chunk) {
+	const parts = [];
+	for (const message of chunk.messages) {
+		if (message.role === "tool") {
+			const tool = message.toolName ?? "tool";
+			const path = message.path === void 0 ? "" : ` ${message.path}`;
+			const lines = message.text === "" ? 0 : message.text.split("\n").length;
+			const head = firstLine(message.text);
+			parts.push(`- ${tool}${path} ±${String(lines)} 行${head === "" ? "" : `: ${head}`}`);
+			continue;
+		}
+		const head = firstLine(message.text);
+		if (head === "") continue;
+		parts.push(`- [${message.role}] ${head}`);
+	}
+	if (parts.length === 0) return "- (空切片)";
+	return parts.join("\n");
+}
+function neighbourLines(messages, chunk) {
+	const first = chunk.messages[0];
+	const last = chunk.messages[chunk.messages.length - 1];
+	const indexOf = (message) => message === void 0 ? -1 : messages.findIndex((candidate) => candidate.id === message.id);
+	const beforeIndex = indexOf(first);
+	const afterIndex = indexOf(last);
+	const before = beforeIndex > 0 ? messages[beforeIndex - 1] : void 0;
+	const after = afterIndex >= 0 && afterIndex + 1 < messages.length ? messages[afterIndex + 1] : void 0;
+	return {
+		before: before === void 0 ? "" : `[${before.role}] ${firstLine(before.text, 160)}`,
+		after: after === void 0 ? "" : `[${after.role}] ${firstLine(after.text, 160)}`
+	};
+}
+/** Build one chunk prompt, with one message of connective context on each side. */
+function buildChunkPrompt(messages, chunk) {
+	const { before, after } = neighbourLines(messages, chunk);
+	const material = chunk.messages.map((message) => `[${message.role}${message.toolName === void 0 ? "" : `:${message.toolName}`}] ${message.text}`).join("\n");
+	const user = [
+		before === "" ? void 0 : `Preceding context (do not summarize): ${before}`,
+		`Material to summarize (part ${String(chunk.index + 1)} of this turn):\n${material}`,
+		after === "" ? void 0 : `Following context (do not summarize): ${after}`
+	].filter((line) => line !== void 0).join("\n\n");
+	return {
+		system: DIGEST_SYSTEM,
+		user
+	};
+}
+async function askWithTimeout(ask, prompt, timeoutMs, signal) {
+	const timeout = AbortSignal.timeout(timeoutMs);
+	const combined = signal === void 0 ? timeout : typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : timeout;
+	try {
+		const text = await ask(prompt, combined);
+		if (typeof text !== "string" || text.trim() === "") return void 0;
+		return text.trim();
+	} catch {
+		return;
+	}
+}
+/** Run the per-chunk calls with a bounded pool. */
+async function summarizeChunks(messages, chunks, options, ask, signal) {
+	const texts = chunks.map(() => "");
+	let failed = 0;
+	let cursor = 0;
+	const deadline = (options.now ?? Date.now)() + Math.max(0, options.budgetMs);
+	const worker = async () => {
+		for (;;) {
+			const index = cursor;
+			cursor += 1;
+			const chunk = chunks[index];
+			if (chunk === void 0) return;
+			const remaining = deadline - (options.now ?? Date.now)();
+			if (signal?.aborted === true || remaining <= 0) {
+				texts[index] = ruleLineForChunk(chunk);
+				failed += 1;
+				continue;
+			}
+			const timeoutMs = Math.min(remaining, options.chunkTimeoutMs ?? 12e3);
+			const text = await askWithTimeout(ask, buildChunkPrompt(messages, chunk), timeoutMs, signal);
+			if (text === void 0) {
+				texts[index] = ruleLineForChunk(chunk);
+				failed += 1;
+			} else texts[index] = text;
+		}
+	};
+	const pool = Math.max(1, Math.min(options.concurrency, chunks.length));
+	await Promise.all(Array.from({ length: pool }, () => worker()));
+	return {
+		texts,
+		failed
+	};
+}
+/**
+* Produce one turn digest.
+* @param messages - the turn's messages in surface order.
+* @param options - budgets, model identity, and the auxiliary call.
+* @param signal - session-scoped cancellation.
+* @returns the stored-ready entry, or `null` when no digest path is configured.
+*/
+async function digestTurn(messages, options, signal) {
+	const ask = options.ask;
+	if (ask === void 0) return null;
+	if (messages.length === 0) return null;
+	const denoised = denoiseMessages(messages);
+	const chunks = chunkTurnMessages(denoised, {
+		maxTokens: options.chunkMaxTokens,
+		maxChunks: options.maxChunks ?? 6
+	});
+	if (chunks.length === 0) return null;
+	const { texts, failed } = await summarizeChunks(denoised, chunks, options, ask, signal);
+	const text = texts.filter((entry) => entry !== "").join("\n\n").trim();
+	if (text === "") return null;
+	const messageIds = messages.map((message) => message.id);
+	const startSeq = messages[0]?.seq ?? 0;
+	const endSeq = messages[messages.length - 1]?.seq ?? 0;
+	return {
+		key: digestKey(messageIds, options.version ?? 1),
+		turn: options.turn,
+		messageIds,
+		text,
+		tokens: estimateTextTokens(text),
+		model: options.model,
+		version: options.version ?? 1,
+		createdAt: (options.now ?? Date.now)(),
+		startSeq,
+		endSeq,
+		...failed === 0 ? {} : { failedChunks: failed }
+	};
+}
+//#endregion
+//#region src/runtime/digest/scheduler.ts
+const queues = /* @__PURE__ */ new Map();
+function queueOf(sessionId) {
+	const existing = queues.get(sessionId);
+	if (existing !== void 0) return existing;
+	const created = {
+		running: false,
+		pending: void 0,
+		controller: void 0,
+		seen: /* @__PURE__ */ new Set(),
+		completed: 0,
+		failed: 0,
+		skipped: 0
+	};
+	queues.set(sessionId, created);
+	return created;
+}
+/** Queue depth for `/ctx-digest status` (0 or 1). */
+function digestQueueDepth(sessionId) {
+	const queue = queues.get(sessionId);
+	if (queue === void 0) return 0;
+	return (queue.running ? 1 : 0) + (queue.pending === void 0 ? 0 : 1);
+}
+/** Counters for one session. */
+function digestSchedulerStats(sessionId) {
+	const queue = queues.get(sessionId);
+	if (queue === void 0) return {
+		completed: 0,
+		failed: 0,
+		skipped: 0,
+		depth: 0
+	};
+	return {
+		completed: queue.completed,
+		failed: queue.failed,
+		skipped: queue.skipped,
+		depth: (queue.running ? 1 : 0) + (queue.pending === void 0 ? 0 : 1)
+	};
+}
+/**
+* Queue one turn for background digesting. Returns immediately — the caller is
+* `turn/end`, which must not block.
+* @param job - the turn, its messages, and the auxiliary call.
+* @returns whether the job was accepted (false = duplicate, other turn in flight, or already cached).
+*/
+function scheduleTurnDigest(job) {
+	const queue = queueOf(job.sessionId);
+	const store = job.store ?? digestStoreFor(job.sessionId);
+	if (job.messages.length === 0) {
+		queue.skipped += 1;
+		return false;
+	}
+	if (store.entryForIds(job.messages.map((message) => message.id)) !== void 0) {
+		queue.skipped += 1;
+		return false;
+	}
+	if (queue.seen.has(job.turn) || queue.pending?.turn === job.turn) {
+		queue.skipped += 1;
+		return false;
+	}
+	if (queue.running) {
+		queue.pending = job;
+		queue.seen.add(job.turn);
+		return true;
+	}
+	queue.seen.add(job.turn);
+	runQueue(job.sessionId, job, store);
+	return true;
+}
+async function runQueue(sessionId, job, store) {
+	const queue = queueOf(sessionId);
+	let current = job;
+	while (current !== void 0) {
+		queue.running = true;
+		const controller = new AbortController();
+		queue.controller = controller;
+		try {
+			const entry = await digestTurn(current.messages, {
+				turn: current.turn,
+				chunkMaxTokens: current.config.chunkMaxTokens,
+				concurrency: current.config.concurrency,
+				budgetMs: current.config.budgetMs,
+				model: current.model,
+				...current.ask === void 0 ? {} : { ask: current.ask },
+				...current.now === void 0 ? {} : { now: current.now }
+			}, controller.signal);
+			if (entry !== null && !controller.signal.aborted) {
+				store.put(entry);
+				queue.completed += 1;
+			} else queue.skipped += 1;
+		} catch {
+			queue.failed += 1;
+		} finally {
+			queue.running = false;
+			queue.controller = void 0;
+		}
+		current = queue.pending;
+		queue.pending = void 0;
+	}
+}
+/** Abort in-flight work and forget the queue (session dispose / plugin unload). */
+function releaseSessionDigests(sessionId) {
+	const queue = queues.get(sessionId);
+	if (queue === void 0) return;
+	queue.controller?.abort();
+	queue.pending = void 0;
+	queue.running = false;
+	queue.controller = void 0;
+	queues.delete(sessionId);
+}
+function textOfDeltas(deltas) {
+	return (async () => {
+		let text = "";
+		for await (const delta of deltas) if (typeof delta.text === "string") text += delta.text;
+		return text;
+	})();
+}
+/**
+* Build the auxiliary call for one session.
+*
+* `aux` routes to the fold endpoints (the same LAN side channel the narrative
+* fold uses); `main` routes to the session's own model through `ctx.llm` when
+* the routed header can be resolved. Any missing piece returns `undefined`,
+* which simply leaves the turn undigested (compaction then falls back).
+* @param ctx - host context (llm + side-channel transport).
+* @param sediment - the folded settings document.
+* @param config - resolved digest knobs.
+* @param route - optional resolved session route for `main`.
+* @returns the ask function and the model identity recorded with the digest.
+*/
+function buildDigestAsk(ctx, sediment, config, route) {
+	if (config.providerKind === "aux") {
+		const mode = sediment?.foldMode;
+		if (mode !== "host" && mode !== "direct") return { model: "rule-only" };
+		const useStrata = config.chunkMaxTokens <= FOLD_TIER_LIMITS.strataMax;
+		const provider = useStrata ? sediment?.foldStrataProvider : sediment?.foldLocal35Provider;
+		const model = useStrata ? sediment?.foldStrataModel : sediment?.foldLocal35Model;
+		if (provider === void 0 || model === void 0) return { model: "rule-only" };
+		const channel = new SideChannel(ctx, {
+			estimatorMode: mode,
+			estimatorProvider: provider,
+			estimatorModel: model,
+			...sediment?.foldBaseUrl === void 0 ? {} : { estimatorBaseUrl: sediment.foldBaseUrl },
+			...sediment?.foldBaseUrlKey === void 0 ? {} : { estimatorApiKey: sediment.foldBaseUrlKey }
+		}, {
+			timeoutMs: 12e3,
+			maxTokens: 300
+		});
+		return {
+			model: `aux:${provider}/${model}`,
+			ask: (prompt, signal) => channel.ask({
+				system: prompt.system,
+				user: prompt.user,
+				signal
+			})
+		};
+	}
+	if (route?.provider === void 0 || route.model === void 0) return { model: "rule-only" };
+	const provider = route.provider;
+	const model = route.model;
+	return {
+		model: `main:${provider}/${model}`,
+		ask: async (prompt, signal) => {
+			try {
+				const llm = ctx.get("llm");
+				if (llm === void 0) return void 0;
+				return await textOfDeltas(llm.stream({
+					provider,
+					model,
+					system: prompt.system,
+					temperature: 0,
+					maxTokens: 300,
+					messages: [{
+						role: "user",
+						content: [{
+							type: "text",
+							text: prompt.user
+						}]
+					}],
+					signal
+				}));
+			} catch {
+				return;
+			}
+		}
+	};
+}
+//#endregion
 //#region src/runtime/savings-integral.ts
 /** 采样时刻事件日志的最大绝对 seq;空日志(无从定键)返回 undefined。 */
 function latestEventSeq(session) {
@@ -4829,4 +4622,4 @@ function enforceLimit(filePath) {
 	} catch {}
 }
 //#endregion
-export { charsForTokens as $, dedupeHash as A, getObservedIntentEnabled as At, pressureCost as B, priceOfficialDeepSeekUsage as Bt, closeStatsStore as C, observeContextUsage as Ct, resolveStatsDshHome as D, evaluateIntentGate as Dt, statsPersistenceState as E, INTENT_GATE_GROWTH_TOKENS as Et, countToolContent as F, recordRecertified as Ft, CAPACITY_PRESSURE_RATIO as G, sameProviderMeasurementKey as H, getSavingsLedger as Ht, emptyResult as I, recordScore as It, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as J, countOmittedLines as K, nativePruneContent as L, setSummaryOverride as Lt, flattenPlainText as M, invalidateOnTaskChange as Mt, measureForCompaction as N, observeIntentEnabled as Nt, projectSessionSavings as O, getAdvisorState as Ot, officialRequestUsage as P, recordIntentFold as Pt, PRUNE_MARKER as Q, onlyTextBlock as R, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as Rt, setStatsLivePathBusy as S, mergeCompositionByComponent as St, getStatsStore as T, INTENT_GATE_FLOOR_FRACTION as Tt, summarize as U, recoveryMarker as V, resolveOfficialDeepSeekPrice as Vt, unavailableCount as W, DEFAULTS as X, ContextCompressionSettingsSchema as Y, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Z, flushPendingUsageNow as _, applySessionOverride as _t, estimateIntegralMoney as a, resolveConfig as at, reclaimFromTailTrim as b, estimateSavingsPricing as bt, discoverBackfillSessionLogs as c, DEFAULT_CUSTOM_COMPRESSION_POLICY as ct, kickStatsBackfillOnRouteHit as d, deepFreeze as dt, charsToTokens as et, pauseStatsBackfill as f, COMPRESSION_PROFILES as ft, claimOffset as g, deepSeekV4TokenizerForModel as gt, claimFromLand as h, decodeSessionLogBytes as ht, readCuts as i, parseContextCompressionSettings as it, dedupePlaceholder as j, getSummaryOverride as jt, DedupeTable as k, getLastIntentFold as kt, getStatsBackfillStatus as l, resolveCustomPolicy as lt, cancelPendingUsageFlushes as m, unavailableTokenCount as mt, readTurnTailDecisions as n, isCompressionProfile as nt, sampleIntegralBoundary as o, resolvePolicy as ot, resumeStatsBackfill as p, countExactCanonicalTextFields as pt, AUTO_COMPACT_THRESHOLD_LIMITS as q, appendCut as r, isValidAutoCompactThresholdPercent as rt, configureStatsBackfillTrigger as s, CustomCompressionPolicySchema as st, appendTurnTailDecision as t, codePointLength as tt, kickStatsBackfillOnDispose as u, assertNever as ut, flushUsageOnDispose as v, buildMonitorSnapshot as vt, ensureStatsStore as w, setSedimentObservation as wt, scheduleUsageFlush as x, isSessionOverrideAction as xt, getStatsActiveSessionId as y, drsTotalsFragment as yt, onlyTextBlocks as z, decimalRateNanoUnits as zt };
+export { onlyTextBlocks as $, claimOffset as A, recordScore as At, statsPersistenceState as B, getStatsBackfillStatus as C, getLastIntentFold as Ct, resumeStatsBackfill as D, observeIntentEnabled as Dt, pauseStatsBackfill as E, invalidateOnTaskChange as Et, scheduleUsageFlush as F, resolveOfficialDeepSeekPrice as Ft, dedupePlaceholder as G, projectSessionSavings as H, setStatsLivePathBusy as I, getSavingsLedger as It, officialRequestUsage as J, flattenPlainText as K, closeStatsStore as L, flushUsageOnDispose as M, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as Mt, getStatsActiveSessionId as N, decimalRateNanoUnits as Nt, cancelPendingUsageFlushes as O, recordIntentFold as Ot, reclaimFromTailTrim as P, priceOfficialDeepSeekUsage as Pt, onlyTextBlock as Q, ensureStatsStore as R, discoverBackfillSessionLogs as S, getAdvisorState as St, kickStatsBackfillOnRouteHit as T, getSummaryOverride as Tt, DedupeTable as U, resolveStatsDshHome as V, dedupeHash as W, emptyResult as X, countToolContent as Y, nativePruneContent as Z, buildFoldPrompt as _, observeContextUsage as _t, estimateIntegralMoney as a, CAPACITY_PRESSURE_RATIO as at, chunkTurnMessages as b, INTENT_GATE_GROWTH_TOKENS as bt, digestQueueDepth as c, unavailableTokenCount as ct, scheduleTurnDigest as d, applySessionOverride as dt, pressureCost as et, denoiseMessages as f, buildMonitorSnapshot as ft, FoldRouter as g, mergeCompositionByComponent as gt, supersededReadRule as h, isSessionOverrideAction as ht, readCuts as i, unavailableCount as it, flushPendingUsageNow as j, setSummaryOverride as jt, claimFromLand as k, recordRecertified as kt, digestSchedulerStats as l, decodeSessionLogBytes as lt, progressNoticeRule as m, estimateSavingsPricing as mt, readTurnTailDecisions as n, sameProviderMeasurementKey as nt, sampleIntegralBoundary as o, countOmittedLines as ot, collectNoise as p, drsTotalsFragment as pt, measureForCompaction as q, appendCut as r, summarize as rt, buildDigestAsk as s, countExactCanonicalTextFields as st, appendTurnTailDecision as t, recoveryMarker as tt, releaseSessionDigests as u, deepSeekV4TokenizerForModel as ut, foldTier as v, setSedimentObservation as vt, kickStatsBackfillOnDispose as w, getObservedIntentEnabled as wt, configureStatsBackfillTrigger as x, evaluateIntentGate as xt, SideChannel as y, INTENT_GATE_FLOOR_FRACTION as yt, getStatsStore as z };

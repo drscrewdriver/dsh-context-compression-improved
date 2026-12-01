@@ -120,6 +120,13 @@ interface SedimentSettings {
   foldStrataModel?: string;
   foldLocal35Provider?: string;
   foldLocal35Model?: string;
+  /** Per-turn digest master switch (mirror of the runtime section). */
+  digestEnabled?: boolean;
+  digestProviderKind?: 'aux' | 'main';
+  digestChunkMaxTokens?: number;
+  digestConcurrency?: number;
+  digestCoverageMin?: number;
+  digestBudgetMs?: number;
 }
 /** Browser-safe mirror of the runtime presetOptions section. */
 interface PresetOptionsSettings {

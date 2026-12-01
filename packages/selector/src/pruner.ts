@@ -147,8 +147,18 @@ import { checkNetGain } from './runtime/netgain.ts'
 import { appendCut } from './runtime/cut-index.ts'
 import { claimFromLand, flushUsageOnDispose, reclaimFromTailTrim, scheduleUsageFlush, setStatsLivePathBusy } from './runtime/stats-sync.ts'
 import { kickStatsBackfillOnDispose } from './runtime/stats-backfill.ts'
+import { collectTurnMessages, type DigestEvent } from './runtime/digest/ingest.ts'
+import {
+  digestConfigFromSettings,
+  isDigestPaused,
+  noteSessionDigestConfig,
+  noteSessionSediment,
+  releaseSessionDigestConfig,
+} from './runtime/digest/runtime.ts'
+import { buildDigestAsk, releaseSessionDigests, scheduleTurnDigest } from './runtime/digest/scheduler.ts'
 import { sampleIntegralBoundary } from './runtime/savings-integral.ts'
 import { projectSessionSavings } from './runtime/savings-projection.ts'
+import { deferOutsideAppend } from './runtime/append-defer.ts'
 
 /** Loose read-only event face for sediment accounting (sessionEvents is opaque across generations). */
 type LooseRecord = Record<string, unknown>
@@ -394,6 +404,15 @@ export class ToolResultPruner extends Service {
             // T9:dispose 是 usage 残量出口——取消在途 debounce、立即 flush 并
             // 标 source=live;老代际不发该事件时随写随刷路径不受影响。
             flushUsageOnDispose(session)
+            // Per-turn digest: abort in-flight auxiliary work and forget the
+            // session's queue/config; a disposed session must leave no dangling
+            // promise behind (checklist: leak check).
+            try {
+              releaseSessionDigests(String(session.id))
+              releaseSessionDigestConfig(String(session.id))
+            } catch {
+              /* release is best-effort and never affects dispose */
+            }
             // T21:dispose 后低频回填 kick(调度器内部节流,最多 10 分钟一次)。
             kickStatsBackfillOnDispose()
             const line = getSavingsLedger().sessionSummaryLine(String(session.id))
@@ -418,24 +437,41 @@ export class ToolResultPruner extends Service {
       if (event.type === 'compaction/end') {
         // TokenPilot-inspired A2: annotate the landed summary checkpoint with
         // an Exact Sources locator block. Strictly after compaction/end so no
-        // open-compaction invariant ever observes the rewrite.
-        try {
-          this.attachSummaryLocator(session, event.data.compactionId)
-        } catch (error: unknown) {
+        // open-compaction invariant ever observes the rewrite — and deferred
+        // out of the append boundary: the rewrite is itself a surface write,
+        // and 0.2.x rejects a re-entrant append from an observer.
+        const compactionId = event.data.compactionId
+        deferOutsideAppend(session, () => {
+          try {
+            this.attachSummaryLocator(session, compactionId)
+          } catch (error: unknown) {
+            this.auditFailure(session, 'pressure', 'summary-locator', error)
+            ctx.logger.warn('context-compression summary locator failed open: %o', error)
+          }
+        }, (error: unknown) => {
           this.auditFailure(session, 'pressure', 'summary-locator', error)
           ctx.logger.warn('context-compression summary locator failed open: %o', error)
-        }
+        })
       }
       if (event.type === 'turn/end') {
-        // Sedimentation (plan cci-sedimentation-triage): the enabled gate is
-        // the first check inside — with default-off settings this returns
-        // without touching the orchestrator, the event reader, or the ledger.
-        try {
-          this.sedimentTurnEnd(session)
-        } catch (error: unknown) {
+        // Sedimentation (plan cci-sedimentation-triage) + turn-tail. Both WRITE
+        // the surface (noise stubs, the turn card) and both run from this
+        // observer, i.e. INSIDE the `turn/end` publication boundary — where
+        // 0.2.x rejects a re-entrant append. Run the pass on the next microtask
+        // so the plan stays synchronous and the publish happens after the flag
+        // clears (measured regression: 57k→3.2k card dropped with
+        // `manifest-failed: session append cannot reenter…`).
+        deferOutsideAppend(session, () => {
+          try {
+            this.sedimentTurnEnd(session)
+          } catch (error: unknown) {
+            this.auditFailure(session, 'pressure', 'sediment', error)
+            ctx.logger.warn('context-compression sediment pass failed open: %o', error)
+          }
+        }, (error: unknown) => {
           this.auditFailure(session, 'pressure', 'sediment', error)
           ctx.logger.warn('context-compression sediment pass failed open: %o', error)
-        }
+        })
       }
     })
 
@@ -893,6 +929,62 @@ export class ToolResultPruner extends Service {
         (outcome.card?.sourceTokens ?? 0) - (outcome.card?.retainedTokens ?? 0),
         outcome.noise.tokens,
       )
+    }
+    // Per-turn digest (plan turntail-compaction-takeover Phase 5): queued AFTER
+    // the synchronous turn-tail work, fire-and-forget, so `turn/end` never waits
+    // on an auxiliary model. With the master switch off this is two memory reads.
+    this.scheduleTurnDigest(session, turn, settings, events)
+  }
+
+  /**
+   * Queue this turn for background digesting.
+   *
+   * The settings are noted even when the feature is off (the engine and the
+   * commands read the same registry), then the turn is handed to the depth-1
+   * scheduler. Every failure mode degrades to "no digest", which simply makes
+   * the next compaction fall back to the Host summarizer.
+   */
+  private scheduleTurnDigest(
+    session: Session,
+    turn: number,
+    settings: ContextCompressionSettings,
+    events: readonly LooseEvent[],
+  ): void {
+    const sessionId = String(session.id)
+    const config = digestConfigFromSettings(settings.sediment)
+    noteSessionDigestConfig(sessionId, config)
+    noteSessionSediment(sessionId, settings.sediment)
+    if (!config.enabled || isDigestPaused(sessionId)) return
+    let messages: ReturnType<typeof collectTurnMessages>
+    try {
+      messages = collectTurnMessages(events as unknown as readonly DigestEvent[], turn)
+    } catch {
+      return
+    }
+    if (messages.length === 0) return
+    const { ask, model } = buildDigestAsk(this.ctx, settings.sediment, config, this.digestRoute(session))
+    scheduleTurnDigest({
+      sessionId,
+      turn,
+      messages,
+      config,
+      ...(ask === undefined ? {} : { ask }),
+      model,
+    })
+  }
+
+  /** Best-effort routed provider/model for `digestProviderKind: 'main'`. */
+  private digestRoute(session: Session): { readonly provider?: string, readonly model?: string } | undefined {
+    try {
+      const header = (session as unknown as { requestHeader?: () => unknown }).requestHeader?.()
+      if (typeof header !== 'object' || header === null) return undefined
+      const record = header as Record<string, unknown>
+      const provider = typeof record.provider === 'string' ? record.provider : undefined
+      const model = typeof record.model === 'string' ? record.model : undefined
+      if (provider === undefined && model === undefined) return undefined
+      return { ...(provider === undefined ? {} : { provider }), ...(model === undefined ? {} : { model }) }
+    } catch {
+      return undefined
     }
   }
 

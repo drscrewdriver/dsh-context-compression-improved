@@ -23,6 +23,9 @@ import {
 
 import { getAdvisorState } from './runtime/tokenpilot/advisor-state.ts'
 import { registerSummaryCommand } from './runtime/summary-command.ts'
+import { registerCompactCommand } from './runtime/compact-command.ts'
+import { registerDigestCommand } from './runtime/digest-command.ts'
+import { digestConfigFromSettings, setGlobalDigestConfig } from './runtime/digest/runtime.ts'
 import { wireSettingsBridge } from './settings-bridge.ts'
 import { closeStatsStore, ensureStatsStore, getStatsStore, statsPersistenceState } from './runtime/stats-db.ts'
 import { cancelPendingUsageFlushes, getStatsActiveSessionId } from './runtime/stats-sync.ts'
@@ -1024,6 +1027,13 @@ export function apply(ctx: Context, config: Config = {}): void {
     // setting plus the session-scoped override this command controls.
     registerSummaryCommand(ctx)
 
+    // Per-turn digest (plan turntail-compaction-takeover): publish the resolved
+    // knobs process-wide (the engine entry and both commands read them) and mount
+    // the two command surfaces. All of it is inert while `digestEnabled` is off.
+    setGlobalDigestConfig(digestConfigFromSettings(readCompressionDoc(config)?.sediment))
+    registerCompactCommand(ctx)
+    registerDigestCommand(ctx)
+
     if (config.presetOverlay !== true) return
 
     ctx.inject(['agentPresets'], (presetsCtx) => {
@@ -1033,6 +1043,9 @@ export function apply(ctx: Context, config: Config = {}): void {
           modules: resolveCompressionModulePaths(),
           excludedPresetIds: ['minimal'],
           autoCompactThresholdPercent: () => resolveAutoCompactThresholdPercent(config, presetsCtx),
+          // Same seam, same read: the compaction row's `name` only moves to this
+          // plugin's engine while the digest master switch is on.
+          digestEnabled: () => digestEnabledFromDoc(config, presetsCtx),
         },
       )
       presetsCtx.effect(() => () => installation.dispose(), 'contextCompressionSelector.agentPresets()')
@@ -1048,6 +1061,28 @@ export function apply(ctx: Context, config: Config = {}): void {
  * values are revalidated here, and any unreadable value falls back to the 80%
  * default rather than blocking preset composition.
  */
+/**
+ * Whether per-turn digests are enabled, read at composition time.
+ *
+ * A missing or unreadable sediment section means `false`: the generated row
+ * stays byte-identical to the Host's, so turning the feature on is the ONLY way
+ * to change composition.
+ * @param config - the plugin's row config.
+ * @param presetsCtx - optional settings service fallback.
+ * @returns whether the digest engine should replace the Host compaction row.
+ */
+function digestEnabledFromDoc(config: Config | undefined, presetsCtx?: Context): boolean {
+  const raw = readCompressionDoc(config)
+    ?? (presetsCtx?.get('settings') as { get?: (ns: never) => unknown } | undefined)
+      ?.get?.(CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as never)
+  try {
+    const record = structuredClone(raw) as { sediment?: { digestEnabled?: unknown } } | undefined
+    return record?.sediment?.digestEnabled === true
+  } catch {
+    return false
+  }
+}
+
 function resolveAutoCompactThresholdPercent(config: Config | undefined, presetsCtx?: Context): number {
   // 0.1.7: the volatile entry field is authoritative; the legacy per-namespace
   // read stays as a fallback so a host that still serves the old service shape

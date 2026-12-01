@@ -181,7 +181,24 @@ export interface SedimentSettings {
   foldStrataModel?: string
   foldLocal35Provider?: string
   foldLocal35Model?: string
+  /** Per-turn digest master switch (mirror of the runtime section). */
+  digestEnabled?: boolean
+  digestProviderKind?: 'aux' | 'main'
+  digestChunkMaxTokens?: number
+  digestConcurrency?: number
+  digestCoverageMin?: number
+  digestBudgetMs?: number
 }
+
+/** Concrete (non-optional) digest defaults for the browser mirror. */
+const DIGEST_FALLBACKS = Object.freeze({
+  digestEnabled: false,
+  digestProviderKind: 'aux' as const,
+  digestChunkMaxTokens: 3_500,
+  digestConcurrency: 2,
+  digestCoverageMin: 0.6,
+  digestBudgetMs: 20_000,
+})
 
 /** Off-defaults mirrored browser-safe from the runtime sediment section. */
 export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
@@ -195,6 +212,12 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   floorCapTokens: 0,
   noiseProgressNotice: true,
   noiseKeepRecentNotices: 1,
+  digestEnabled: false,
+  digestProviderKind: 'aux',
+  digestChunkMaxTokens: 3_500,
+  digestConcurrency: 2,
+  digestCoverageMin: 0.6,
+  digestBudgetMs: 20_000,
 }
 
 /**
@@ -205,7 +228,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 export function decodeSedimentSettings(value: unknown): SedimentSettings | undefined {
   if (value === undefined) return { ...DEFAULT_SEDIMENT_SETTINGS }
   if (!isPlainRecord(value)) return undefined
-  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model'])
+  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs'])
   if (Object.keys(value).some(key => !allowed.has(key))) return undefined
   if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return undefined
   if (value.granularity !== undefined && value.granularity !== 'turn' && value.granularity !== 'span') return undefined
@@ -238,6 +261,20 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     && (typeof value.floorCapTokens !== 'number' || !Number.isSafeInteger(value.floorCapTokens)
       || value.floorCapTokens < 0)) return undefined
   if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') return undefined
+  if (value.digestEnabled !== undefined && typeof value.digestEnabled !== 'boolean') return undefined
+  if (value.digestProviderKind !== undefined
+    && value.digestProviderKind !== 'aux' && value.digestProviderKind !== 'main') return undefined
+  for (const [entry, min, max] of [
+    [value.digestChunkMaxTokens, 1_000, 8_000],
+    [value.digestConcurrency, 1, 4],
+    [value.digestBudgetMs, 2_000, 60_000],
+  ] as Array<[unknown, number, number]>) {
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) return undefined
+  }
+  if (value.digestCoverageMin !== undefined
+    && (typeof value.digestCoverageMin !== 'number' || !Number.isFinite(value.digestCoverageMin)
+      || value.digestCoverageMin < 0.3 || value.digestCoverageMin > 1)) return undefined
   return {
     enabled: (value.enabled as boolean | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
     granularity: (value.granularity as 'turn' | 'span' | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -259,6 +296,14 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     ...(value.foldStrataModel === undefined ? {} : { foldStrataModel: value.foldStrataModel as string }),
     ...(value.foldLocal35Provider === undefined ? {} : { foldLocal35Provider: value.foldLocal35Provider as string }),
     ...(value.foldLocal35Model === undefined ? {} : { foldLocal35Model: value.foldLocal35Model as string }),
+    // Digest knobs mirror the runtime section exactly: a partial document
+    // inherits the per-field default, never `undefined`.
+    digestEnabled: (value.digestEnabled as boolean | undefined) ?? DIGEST_FALLBACKS.digestEnabled,
+    digestProviderKind: (value.digestProviderKind as 'aux' | 'main' | undefined) ?? DIGEST_FALLBACKS.digestProviderKind,
+    digestChunkMaxTokens: (value.digestChunkMaxTokens as number | undefined) ?? DIGEST_FALLBACKS.digestChunkMaxTokens,
+    digestConcurrency: (value.digestConcurrency as number | undefined) ?? DIGEST_FALLBACKS.digestConcurrency,
+    digestCoverageMin: (value.digestCoverageMin as number | undefined) ?? DIGEST_FALLBACKS.digestCoverageMin,
+    digestBudgetMs: (value.digestBudgetMs as number | undefined) ?? DIGEST_FALLBACKS.digestBudgetMs,
   }
 }
 

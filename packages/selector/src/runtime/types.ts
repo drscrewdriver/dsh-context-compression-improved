@@ -185,6 +185,22 @@ export interface SedimentSettings {
   /** Tier-2 endpoint (2~8K input): stable cold-prefill profile. */
   foldLocal35Provider?: string
   foldLocal35Model?: string
+  /**
+   * Per-turn digest master switch (plan turntail-compaction-takeover). Off by
+   * default: with it off the preset rows and the compaction engine are exactly
+   * the official ones.
+   */
+  digestEnabled?: boolean
+  /** `aux` = the fold/side-channel endpoint, `main` = the session's routed model. */
+  digestProviderKind?: 'aux' | 'main'
+  /** Token budget of one auxiliary call (1000..8000). */
+  digestChunkMaxTokens?: number
+  /** Concurrent auxiliary calls per turn (1..4). */
+  digestConcurrency?: number
+  /** Coverage below which compaction falls back to the Host summarizer (0.3..1). */
+  digestCoverageMin?: number
+  /** Whole-turn digest budget in ms (2000..60000). */
+  digestBudgetMs?: number
 }
 
 /**

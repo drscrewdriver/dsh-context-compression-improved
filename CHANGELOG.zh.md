@@ -292,3 +292,25 @@
 
 - 新增 ESLint 平铺配置基线（`pnpm lint`，CI 同步强制）与 `pnpm test:watch` TDD 环路；清理死导入，并修复 lint 基线暴露的两处错误处理路径。
 - 本仓库现为 `WilliamShi666/dsh-context-compression-selector` 的改进版 fork；文档提供英、简中、日、韩四种语言。
+## 0.18.0-rc.1 (pre-release, 2026-12-01)
+
+### 本预发版修复
+
+- **0.2.x 宿主上 turn-tail 卡从未真正落盘。** `Session.append()` 拒绝从 `session/event` 观察者里重入写入（`session append cannot reenter while another append is being published`），而沉降/turn-tail 执行器正是在 `turn/end` 观察者内同步发布 manifest + 替换消息。真实会话里连续两次记录到 `decision:"skipped", reason:"manifest-failed: session append cannot reenter…"`，每次都丢弃一张 57,075 → 3,234 tok（95%）的卡。
+- 修法是时序而非策略：`src/runtime/append-defer.ts` 把发布推到下一个微任务（宿主清掉 `appending` 标志之后、下一步 derive 历史之前）。两处观察者侧写入都覆盖：`turn/end`（噪声折叠 + 尾卡）与 `compaction/end`（summary locator 重写）。单会话至多一个待执行任务，异常仍走原有 fail-open 通道。
+- 由 `tests/runtime/append-defer.spec.ts` 钉死：先复现宿主守卫，再断言落地时序、同 key 不叠加、异常进 sink。
+
+逐 turn 预摘要 → 装配式压缩（计划 `turntail-compaction-takeover`），可选，默认关闭。
+
+### 新增
+
+- 新引擎入口 `dsh-context-compression-improved/compaction`：**只**重写 `summarize`，replay/durable marker/锁/计价/shrink 断言全部继承 `@deepseek-ai/dsh-compaction-basic`。仅当 `digestEnabled` 为真时 overlay 行的 `name` 才切到它；关闭时该行与宿主逐字一致。
+- 后台逐 turn 预摘要：摄取 → 去噪（噪声 mask、错误逐字）→ 配对安全切块 → 有界辅助调用 → 以 `Message.id` 集合为键的持久 JSONL 缓存。在 `turn/end` 之后入队，队列深度 1，会话释放即 abort。
+- 压缩时装配：覆盖门限（`digestCoverageMin`）、已有 checkpoint 逐字直通、错误行逐字尾块、以及"宁可回落宿主摘要也不提交更大摘要"的 shrink 保护。
+- 命令 `/ctx-compact [dry|now|auto|status]` 与 `/ctx-digest [status|run [n]|pause|resume|clear]`（无 `commands` 服务的宿主上静默缺席）。
+- 六个持久化 `sediment` 键，默认全中性：`digestEnabled`、`digestProviderKind`、`digestChunkMaxTokens`、`digestConcurrency`、`digestCoverageMin`、`digestBudgetMs`。
+
+### 说明
+
+- 装配结果刻意**不带** `llmStreamCall` 标记：装配可能零次或多次调用模型。
+- `/ctx-compact dry` 零写盘；`/ctx-compact now` 忽略缓存但已有 checkpoint 仍逐字直通。

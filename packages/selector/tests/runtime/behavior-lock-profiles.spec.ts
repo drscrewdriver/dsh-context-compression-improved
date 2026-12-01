@@ -90,6 +90,13 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       floorCapTokens: 0,
       noiseProgressNotice: true,
       noiseKeepRecentNotices: 1,
+      // plan turntail-compaction-takeover: per-turn digest, every knob neutral.
+      digestEnabled: false,
+      digestProviderKind: 'aux',
+      digestChunkMaxTokens: 3_500,
+      digestConcurrency: 2,
+      digestCoverageMin: 0.6,
+      digestBudgetMs: 20_000,
     })
   })
 })

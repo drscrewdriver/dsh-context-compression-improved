@@ -155,3 +155,51 @@ dsh-tui 不加载插件的 client 半边（面板/卡片/设置页），也调�
 | `/compress policy` | 同 status（别名） |
 
 命令由插件自己在宿主侧注册（`ctx.inject(['commands'], …)`）：命令服务缺席的老宿主线上不激活、不报错。
+
+
+## Per-turn digest → assembled compaction (opt-in, off by default)
+
+The Host compacts by making ONE summarization call while holding a durable lock. This plugin can instead *prepare* per-turn summaries in the background (after `turn/end`, auxiliary model) and *assemble* them at compaction time — near-zero LLM cost and latency inside the lock.
+
+Both modes are the same code path, selected by one switch:
+
+| Mode | Moment | Summarizer | Entry |
+|---|---|---|---|
+| one-shot | compaction | main model | `/ctx-compact` (or the Host `/compact`) |
+| per-turn digest | every `turn/end` | auxiliary model | `/ctx-digest` |
+
+### The six keys (persisted `sediment` section, all neutral by default)
+
+| Key | Default | Range | Meaning |
+|---|---|---|---|
+| `digestEnabled` | `false` | boolean | Master switch. Off = the generated `compaction-basic` row is byte-identical to the Host's. |
+| `digestProviderKind` | `'aux'` | `aux` \| `main` | `aux` = the fold/side-channel endpoint; `main` = the session's routed model. |
+| `digestChunkMaxTokens` | `3500` | 1000..8000 | Input budget of one auxiliary call. |
+| `digestConcurrency` | `2` | 1..4 | Concurrent auxiliary calls per turn. |
+| `digestCoverageMin` | `0.6` | 0.3..1 | Below this, compaction falls back to the Host summarizer. |
+| `digestBudgetMs` | `20000` | 2000..60000 | Whole-turn pre-compute budget. |
+
+### Commands
+
+```
+/ctx-compact [dry|now|auto|status]     # compress-now entry (host owns the bare /compact)
+/ctx-digest  [status|run [n]|pause|resume|clear]
+```
+
+- `dry` plans only: denoise + chunk + expected saving, **zero writes**.
+- `now` ignores the digest cache but **still copies an existing checkpoint verbatim**; only the compressible remainder is summarized live.
+- `auto` (default) respects the cache: assembly when coverage ≥ threshold, Host summarizer otherwise.
+- `run [n]` returns immediately; the digesting happens off the critical path.
+
+### Guarantees
+
+- **Never blocks `turn/end`**: the queue is fired after the synchronous turn-tail pass, depth 1 per session.
+- **Never splits a tool call from its result**: chunks are cut on pair boundaries only.
+- **Errors are never masked**: a failed tool result and any `error`/`stderr` line stay verbatim, and the assembled tail re-appends them.
+- **Never submits a larger summary**: the compressible output must beat the compressible source, tail sections are dropped first, otherwise the Host summarizer runs.
+- **An existing checkpoint is copied verbatim** (recognized via `isCompactCheckpointSource`), excluded from the coverage denominator and from the saving statistics, and never re-summarized.
+- **Unmarked result**: assembly may have made zero or several calls, so the result deliberately omits `llmStreamCall`; call pricing therefore reads it as a non-single-call summarizer.
+
+### Cost / causality tradeoff (read before enabling)
+
+Per-turn summaries are written without reading the whole region, so cross-turn causal chains (one bug chased across ten turns) are weaker than a single full-region summary. Mitigations: each chunk prompt carries one message of connective context, and the assembly keeps the turn number and seq range. Digests also cost auxiliary tokens on every turn; the coverage gate means that investment is wasted whenever compaction cannot assemble. Leave `digestEnabled` off unless the auxiliary endpoint is cheap.

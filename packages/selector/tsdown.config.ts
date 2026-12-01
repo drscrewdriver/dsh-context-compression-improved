@@ -5,6 +5,9 @@ export default defineConfig({
     index: 'src/index.ts',
     pruner: 'src/pruner.ts',
     invariant: 'src/invariant.ts',
+    // Per-turn digest compaction engine: referenced by the overlay row's
+    // `name` only while `digestEnabled` is on.
+    compaction: 'src/compaction.ts',
     // This ESM face supplies client.d.ts. The sequential client build then
     // overwrites only client.js with the Harness lazy-CJS artifact.
     client: 'src/client/index.ts',

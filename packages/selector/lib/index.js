@@ -1,5 +1,6 @@
-import { At as getObservedIntentEnabled, C as closeStatsStore, D as resolveStatsDshHome, E as statsPersistenceState, Et as INTENT_GATE_GROWTH_TOKENS, Ht as getSavingsLedger, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Lt as setSummaryOverride, Ot as getAdvisorState, St as mergeCompositionByComponent, T as getStatsStore, Tt as INTENT_GATE_FLOOR_FRACTION, Vt as resolveOfficialDeepSeekPrice, Y as ContextCompressionSettingsSchema, Z as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, _ as flushPendingUsageNow, _t as applySessionOverride, a as estimateIntegralMoney, bt as estimateSavingsPricing, c as discoverBackfillSessionLogs, d as kickStatsBackfillOnRouteHit, f as pauseStatsBackfill, gt as deepSeekV4TokenizerForModel, ht as decodeSessionLogBytes, i as readCuts, jt as getSummaryOverride, kt as getLastIntentFold, l as getStatsBackfillStatus, m as cancelPendingUsageFlushes, mt as unavailableTokenCount, n as readTurnTailDecisions, p as resumeStatsBackfill, s as configureStatsBackfillTrigger, vt as buildMonitorSnapshot, w as ensureStatsStore, xt as isSessionOverrideAction, y as getStatsActiveSessionId, yt as drsTotalsFragment } from "./turntail-index.js";
-import { a as noteResolvedSettingsService, i as detectHostGeneration, r as compatLog } from "./tool-result.js";
+import { B as statsPersistenceState, C as getStatsBackfillStatus, Ct as getLastIntentFold, D as resumeStatsBackfill, E as pauseStatsBackfill, Ft as resolveOfficialDeepSeekPrice, It as getSavingsLedger, L as closeStatsStore, N as getStatsActiveSessionId, O as cancelPendingUsageFlushes, R as ensureStatsStore, S as discoverBackfillSessionLogs, St as getAdvisorState, T as kickStatsBackfillOnRouteHit, Tt as getSummaryOverride, V as resolveStatsDshHome, a as estimateIntegralMoney, b as chunkTurnMessages, bt as INTENT_GATE_GROWTH_TOKENS, c as digestQueueDepth, ct as unavailableTokenCount, d as scheduleTurnDigest, dt as applySessionOverride, f as denoiseMessages, ft as buildMonitorSnapshot, gt as mergeCompositionByComponent, ht as isSessionOverrideAction, i as readCuts, j as flushPendingUsageNow, jt as setSummaryOverride, l as digestSchedulerStats, lt as decodeSessionLogBytes, mt as estimateSavingsPricing, n as readTurnTailDecisions, pt as drsTotalsFragment, s as buildDigestAsk, ut as deepSeekV4TokenizerForModel, wt as getObservedIntentEnabled, x as configureStatsBackfillTrigger, yt as INTENT_GATE_FLOOR_FRACTION, z as getStatsStore } from "./turntail-index.js";
+import { a as noteResolvedSettingsService, i as detectHostGeneration, r as compatLog, s as sessionEvents } from "./tool-result.js";
+import { K as digestMessagesTokens, Q as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, a as isDigestPaused, d as sessionSedimentFor, f as setDigestForceLive, g as collectTurnMessages, i as isDigestForceLive, m as setGlobalDigestConfig, n as digestConfigFor, o as lastCompactionFor, p as setDigestPaused, r as digestConfigFromSettings, t as digestStoreFor } from "./store.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -580,6 +581,374 @@ function registerSummaryCommand(ctx) {
 				});
 			} catch {}
 		})();
+	});
+}
+//#endregion
+//#region src/runtime/digest/command-port.ts
+/**
+* Mount one command on the optional `commands` service.
+*
+* A host without the registry (or whose registry rejects the shape) simply runs
+* without the command: nothing here throws, so the plugin's other surfaces are
+* never affected.
+* @param ctx - host context.
+* @param definition - name, description, and handler factory.
+*/
+function registerCommand(ctx, definition) {
+	ctx.inject(["commands"], (injected) => {
+		const commands = injected.commands;
+		if (commands === void 0 || typeof commands.register !== "function") return;
+	});
+}
+/** The session id an invocation carries (`undefined` when the host exposes none). */
+function sessionIdOfAgent(agent) {
+	const id = agent?.session?.id;
+	if (id === void 0 || id === null) return void 0;
+	const text = String(id);
+	return text === "" ? void 0 : text;
+}
+/** The agent's session event snapshot (`[]` when unavailable). */
+function eventsOfAgent(agent) {
+	const session = agent?.session;
+	if (session === void 0 || session === null) return [];
+	try {
+		return sessionEvents(session);
+	} catch {
+		return [];
+	}
+}
+/** Completed turns, oldest first. */
+function completedTurnsOf(events) {
+	const turns = [];
+	for (const event of events) {
+		if (event.type !== "turn/end") continue;
+		const data = event.data;
+		if (typeof data?.turn !== "number") continue;
+		if (!turns.includes(data.turn)) turns.push(data.turn);
+	}
+	return turns.sort((a, b) => a - b);
+}
+/** The newest completed turn. */
+function lastTurnOf(events) {
+	const turns = completedTurnsOf(events);
+	return turns[turns.length - 1];
+}
+/**
+* Build both command ports for one invocation.
+* @param ctx - host context (used for the compaction face and the LLM seam).
+* @param agent - the invoking agent.
+* @returns the ports, or `undefined` when the invocation has no session.
+*/
+function buildSessionCommandPorts(ctx, agent) {
+	const sessionId = sessionIdOfAgent(agent);
+	if (sessionId === void 0) return void 0;
+	const config = digestConfigFor(sessionId);
+	const store = digestStoreFor(sessionId);
+	const sediment = sessionSedimentFor(sessionId);
+	const events = () => eventsOfAgent(agent);
+	return {
+		sessionId,
+		compact: {
+			sessionId,
+			events,
+			lastTurn: () => lastTurnOf(events()),
+			store,
+			config,
+			requestCompact: async (mode) => {
+				let engine;
+				try {
+					engine = ctx.get("compaction");
+				} catch {
+					engine = void 0;
+				}
+				if (typeof engine?.compactNow !== "function") return `ctx-compact: 已置为 ${mode === "now" ? "忽略缓存" : "尊重缓存"};本宿主未暴露压缩入口,请用宿主 /compact 触发(该设置对下一次压缩生效)`;
+				try {
+					return await engine.compactNow(agent, new AbortController().signal) === null ? "ctx-compact: 宿主没有找到可压缩区间" : "ctx-compact: 宿主压缩已完成";
+				} catch (error) {
+					return `ctx-compact: 宿主压缩失败 ${error instanceof Error ? error.message : String(error)}`;
+				}
+			}
+		},
+		digest: {
+			sessionId,
+			events,
+			completedTurns: () => completedTurnsOf(events()),
+			store,
+			config,
+			ask: () => buildDigestAsk(ctx, sediment, config)
+		}
+	};
+}
+//#endregion
+//#region src/runtime/compact-command.ts
+/** Registered command name (`name !== 'compact'`: the Host owns that one). */
+const COMPACT_COMMAND_NAME = "ctx-compact";
+/** Usage block returned for every unrecognized invocation. */
+const COMPACT_COMMAND_USAGE = [
+	"Usage: /ctx-compact [dry|now|auto|status]",
+	"  dry     plan only: denoise + chunk + expected saving (writes nothing)",
+	"  now     ignore the digest cache and summarize this region live",
+	"  auto    respect the cache (default; equals the host /compact)",
+	"  status  last compaction: route, coverage, saving, fallback reason"
+].join("\n");
+/**
+* Parse the raw argument string.
+* @param rawInput - everything after the command name.
+* @returns the subcommand (`auto` when empty), or `undefined` = usage error.
+*/
+function parseCompactCommandArgs(rawInput) {
+	const tokens = rawInput.trim().toLowerCase().split(/\s+/u).filter((token) => token !== "");
+	if (tokens.length === 0) return { op: "auto" };
+	if (tokens.length > 1) return void 0;
+	const head = tokens[0];
+	if (head === "dry" || head === "now" || head === "auto" || head === "status") return { op: head };
+}
+function totals(messages) {
+	return digestMessagesTokens(messages);
+}
+/** Plan-only projection of one turn: what denoise + chunk would do. */
+function planTurn(messages, config) {
+	const denoised = denoiseMessages(messages);
+	const chunks = chunkTurnMessages(denoised, {
+		maxTokens: config.chunkMaxTokens,
+		maxChunks: 6
+	});
+	return {
+		raw: totals(messages),
+		denoised: totals(denoised),
+		chunks: chunks.length,
+		chunkTokens: chunks.map((chunk) => chunk.tokens),
+		oversize: chunks.filter((chunk) => chunk.oversize).length
+	};
+}
+function dryReport(deps) {
+	const turn = deps.lastTurn();
+	if (turn === void 0) return "ctx-compact dry: 本会话还没有完成的 turn";
+	const messages = collectTurnMessages(deps.events(), turn);
+	if (messages.length === 0) return `ctx-compact dry: turn ${String(turn)} 没有可摘要的消息`;
+	const plan = planTurn(messages, deps.config);
+	const saved = plan.raw - plan.denoised;
+	const pct = plan.raw === 0 ? 0 : Math.round(saved / plan.raw * 100);
+	return [
+		`ctx-compact dry (turn ${String(turn)}): 只演算,未写盘`,
+		`  消息 ${String(messages.length)} 条,去噪前 ${String(plan.raw)} tok → 去噪后 ${String(plan.denoised)} tok (省 ${String(saved)} tok / ${String(pct)}%)`,
+		`  分块 ${String(plan.chunks)} 块 (上限 ${String(6)}), 每块 ${plan.chunkTokens.map((token) => String(token)).join("/")} tok, 超预算 ${String(plan.oversize)} 块`,
+		`  预算: 单块 ≤${String(deps.config.chunkMaxTokens)} tok, 并发 ${String(deps.config.concurrency)}, 覆盖阈值 ${String(Math.round(deps.config.coverageMin * 100))}%`
+	].join("\n");
+}
+function statusReport$1(deps) {
+	const record = (deps.lastRecorded ?? (() => lastCompactionFor(deps.sessionId)))();
+	const stats = deps.store.stats();
+	const lines = [
+		"ctx-compact status:",
+		`  digest: ${deps.config.enabled ? "on" : "off"} (${deps.config.providerKind}), 覆盖阈值 ${String(Math.round(deps.config.coverageMin * 100))}%`,
+		`  cache: 活跃 ${String(stats.active)} turns / 已归档 ${String(stats.archived)}, 预压 ${String(stats.activeTokens)} tok`,
+		`  force-live pending: ${isDigestForceLive(deps.sessionId) ? "yes" : "no"}`
+	];
+	if (record === void 0) {
+		lines.push("  last compaction: none recorded in this process");
+		return lines.join("\n");
+	}
+	lines.push(`  last compaction: ${record.route}${record.reason === void 0 ? "" : ` (${record.reason})`}`);
+	if (record.route === "assembled") {
+		lines.push(`  coverage ${String(Math.round((record.coverage ?? 0) * 100))}%, 可压 ${String(record.compressibleSourceTokens ?? 0)} tok → ${String(record.compressibleOutTokens ?? 0)} tok, 直通 ${String(record.passthroughTokens ?? 0)} tok`);
+		lines.push(`  预摘要 ${String(record.digestRuns ?? 0)} 段 / 现场 ${String(record.liveRuns ?? 0)} / 规则 ${String(record.ruleRuns ?? 0)}`);
+	}
+	return lines.join("\n");
+}
+/**
+* Execute one `/ctx-compact` subcommand.
+* @param args - parsed subcommand.
+* @param deps - live session access.
+* @returns command reply (never throws for a legal subcommand).
+*/
+async function executeCompactCommand(args, deps) {
+	switch (args.op) {
+		case "dry": return {
+			kind: "success",
+			text: dryReport(deps)
+		};
+		case "status": return {
+			kind: "success",
+			text: statusReport$1(deps)
+		};
+		case "now":
+		case "auto":
+			setDigestForceLive(deps.sessionId, args.op === "now");
+			if (deps.requestCompact === void 0) return {
+				kind: "success",
+				text: args.op === "now" ? "ctx-compact: 已置为忽略缓存(下一次压缩现场摘要);本宿主未暴露压缩入口,请用宿主 /compact 触发" : "ctx-compact: 已置为尊重缓存(auto);本宿主未暴露压缩入口,请用宿主 /compact 触发"
+			};
+			return {
+				kind: "success",
+				text: await deps.requestCompact(args.op)
+			};
+	}
+}
+/**
+* Mount `/ctx-compact`. Never throws: a host without the `commands` registry
+* (or one that rejects the definition) simply runs without the command.
+* @param ctx - host context.
+*/
+function registerCompactCommand(ctx) {
+	registerCommand(ctx, {
+		name: COMPACT_COMMAND_NAME,
+		description: "Compress now: dry plan / ignore cache / respect cache / status (host owns bare /compact)",
+		definitionId: "dsh-context-compression-improved/ctx-compact",
+		createHandler: (scope) => async (invocation) => {
+			const args = parseCompactCommandArgs(typeof invocation.rawInput === "string" ? invocation.rawInput : "");
+			if (args === void 0) return {
+				kind: "error",
+				text: COMPACT_COMMAND_USAGE
+			};
+			const ports = buildSessionCommandPorts(scope, invocation.agent);
+			if (ports === void 0) return {
+				kind: "error",
+				text: "ctx-compact: no session is attached to this invocation"
+			};
+			return await executeCompactCommand(args, ports.compact);
+		}
+	});
+}
+//#endregion
+//#region src/runtime/digest-command.ts
+/** Registered command name. */
+const DIGEST_COMMAND_NAME = "ctx-digest";
+/** Usage block for unrecognized invocations. */
+const DIGEST_COMMAND_USAGE = [
+	"Usage: /ctx-digest [status|run [n]|pause|resume|clear]",
+	"  status    coverage, pre-compressed tokens, failures, hit rate, queue depth",
+	"  run [n]   queue the newest n uncovered turns now (returns immediately)",
+	"  pause     stop background digesting for this session",
+	"  resume    resume background digesting for this session",
+	"  clear     drop this session's digest cache"
+].join("\n");
+/**
+* Parse the raw argument string.
+* @param rawInput - everything after the command name.
+* @returns the subcommand (`status` when empty), or `undefined` = usage error.
+*/
+function parseDigestCommandArgs(rawInput) {
+	const tokens = rawInput.trim().toLowerCase().split(/\s+/u).filter((token) => token !== "");
+	if (tokens.length === 0) return { op: "status" };
+	const [head, ...rest] = tokens;
+	if (rest.length === 0 && (head === "status" || head === "pause" || head === "resume" || head === "clear")) return { op: head };
+	if (head === "run") {
+		if (rest.length === 0) return {
+			op: "run",
+			count: 5
+		};
+		if (rest.length > 1) return void 0;
+		const count = Number.parseInt(rest[0] ?? "", 10);
+		if (!Number.isSafeInteger(count) || count < 1 || count > 50) return void 0;
+		return {
+			op: "run",
+			count
+		};
+	}
+}
+function percent(value) {
+	return `${String(Math.round(value * 100))}%`;
+}
+function statusReport(deps) {
+	const stats = deps.store.stats();
+	const scheduler = digestSchedulerStats(deps.sessionId);
+	const turns = deps.completedTurns();
+	const covered = turns.filter((turn) => stats.turns.includes(turn)).length;
+	const { ask, model } = deps.ask();
+	const record = (deps.lastRecorded ?? (() => lastCompactionFor(deps.sessionId)))();
+	const hitRate = turns.length === 0 ? 0 : covered / turns.length;
+	return [
+		"ctx-digest status:",
+		`  digest: ${deps.config.enabled ? "on" : "off"}, 执行者 ${model} (${deps.config.providerKind})${ask === void 0 ? ", 无可用辅助端点" : ""}`,
+		`  排队: ${isDigestPaused(deps.sessionId) ? "paused" : "running"}, 队列深度 ${String(digestQueueDepth(deps.sessionId))} (完成 ${String(scheduler.completed)} / 失败 ${String(scheduler.failed)} / 跳过 ${String(scheduler.skipped)})`,
+		`  活跃覆盖: ${String(covered)}/${String(turns.length)} turns (${percent(hitRate)}), 已预压 ${String(stats.activeTokens)} tok, 失败块 ${String(stats.failed)}`,
+		`  已归档(被压缩吸收): ${String(stats.archived)} turns`,
+		`  最近压缩: ${record === void 0 ? "none" : `${record.route}${record.reason === void 0 ? "" : ` (${record.reason})`}`}`
+	].join("\n");
+}
+function runReport(deps, count) {
+	const turns = deps.completedTurns();
+	const { ask, model } = deps.ask();
+	const queued = [];
+	const events = deps.events();
+	for (let index = turns.length - 1; index >= 0 && queued.length < count; index -= 1) {
+		const turn = turns[index];
+		if (turn === void 0) continue;
+		const messages = collectTurnMessages(events, turn);
+		if (messages.length === 0) continue;
+		if (scheduleTurnDigest({
+			sessionId: deps.sessionId,
+			turn,
+			messages,
+			config: deps.config,
+			...ask === void 0 ? {} : { ask },
+			model,
+			store: deps.store
+		})) queued.push(turn);
+	}
+	if (queued.length === 0) return `ctx-digest run: 没有新的可入队 turn (最近 ${String(Math.min(count, turns.length))} 个已覆盖或已在队列)`;
+	return `ctx-digest run: 已入队 ${String(queued.length)} 个 turn (${queued.join(", ")}) — 后台执行,命令即刻返回`;
+}
+/**
+* Execute one `/ctx-digest` subcommand.
+* @param args - parsed subcommand.
+* @param deps - live session access.
+* @returns command reply.
+*/
+function executeDigestCommand(args, deps) {
+	switch (args.op) {
+		case "status": return {
+			kind: "success",
+			text: statusReport(deps)
+		};
+		case "run": return {
+			kind: "success",
+			text: runReport(deps, args.count)
+		};
+		case "pause":
+			setDigestPaused(deps.sessionId, true);
+			return {
+				kind: "success",
+				text: "ctx-digest: 本会话后台预摘要已暂停(压缩时仍会装配已有缓存)"
+			};
+		case "resume":
+			setDigestPaused(deps.sessionId, false);
+			return {
+				kind: "success",
+				text: "ctx-digest: 本会话后台预摘要已恢复"
+			};
+		case "clear":
+			deps.store.clear();
+			return {
+				kind: "success",
+				text: "ctx-digest: 本会话预摘要缓存已清空(下次压缩回落宿主摘要)"
+			};
+	}
+}
+/**
+* Mount `/ctx-digest`. Never throws; the background path is unaffected by a
+* missing command registry.
+* @param ctx - host context.
+*/
+function registerDigestCommand(ctx) {
+	registerCommand(ctx, {
+		name: DIGEST_COMMAND_NAME,
+		description: "Per-turn digest: status / run [n] / pause / resume / clear",
+		definitionId: "dsh-context-compression-improved/ctx-digest",
+		createHandler: (scope) => async (invocation) => {
+			const args = parseDigestCommandArgs(typeof invocation.rawInput === "string" ? invocation.rawInput : "");
+			if (args === void 0) return {
+				kind: "error",
+				text: DIGEST_COMMAND_USAGE
+			};
+			const ports = buildSessionCommandPorts(scope, invocation.agent);
+			if (ports === void 0) return {
+				kind: "error",
+				text: "ctx-digest: no session is attached to this invocation"
+			};
+			return executeDigestCommand(args, ports.digest);
+		}
 	});
 }
 //#endregion
@@ -1177,7 +1546,7 @@ var PresetOverlayStore = class {
 		const rows = parseRows(source, preset.path);
 		const thresholdPercent = this.options.autoCompactThresholdPercent?.();
 		if (thresholdPercent !== void 0 && !Number.isFinite(thresholdPercent)) throw new Error(`context-compression selector: Auto Compact threshold percent must be finite, got ${String(thresholdPercent)}`);
-		const patched = applyEntryPatches(stripCompressionRows(rows), [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent) }], (message, ...args) => {
+		const patched = applyEntryPatches(stripCompressionRows(rows), [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent, this.options.digestEnabled?.() === true) }], (message, ...args) => {
 			throw new Error(renderPatchWarning(message, args));
 		});
 		const rendered = dump(patched, {
@@ -1324,7 +1693,9 @@ function stripCompressionRows(rows) {
 * `retainRatio`) and the runtime deployment config, so plugin History and
 * native Auto Compact share one watermark for this whole generation.
 */
-function canonicalCompressionRows(modules, thresholdPercent) {
+/** Bare specifier of this plugin's compaction engine entry. */
+const DIGEST_COMPACTION_ENTRY = "dsh-context-compression-improved/compaction";
+function canonicalCompressionRows(modules, thresholdPercent, digestEnabled = false) {
 	return [{
 		id: "compaction",
 		name: "cordis:group",
@@ -1336,7 +1707,7 @@ function canonicalCompressionRows(modules, thresholdPercent) {
 		config: [
 			{
 				id: "compaction-basic",
-				name: modules.compactionBasic,
+				name: digestEnabled ? DIGEST_COMPACTION_ENTRY : modules.compactionBasic,
 				...thresholdPercent === void 0 ? {} : { config: {
 					thresholdRatio: thresholdPercent / 100,
 					retainRatio: .16
@@ -1385,7 +1756,7 @@ function injectCompressionRows(definition, options, excluded) {
 	if (!Array.isArray(plugins)) return;
 	try {
 		const thresholdPercent = options.autoCompactThresholdPercent?.();
-		definition.plugins = applyEntryPatches(stripCompressionRows(plugins), [{ insert: compressionRowsBySpecifier(thresholdPercent) }], (message, ...args) => {
+		definition.plugins = applyEntryPatches(stripCompressionRows(plugins), [{ insert: compressionRowsBySpecifier(thresholdPercent, options.digestEnabled?.() === true) }], (message, ...args) => {
 			throw new Error(renderPatchWarning(message, args));
 		});
 	} catch {}
@@ -1398,7 +1769,7 @@ function injectCompressionRows(definition, options, excluded) {
 * {@link resolveCompressionModulePaths} are NOT accepted there (empirically:
 * every injected row reports "never started").
 */
-function compressionRowsBySpecifier(thresholdPercent) {
+function compressionRowsBySpecifier(thresholdPercent, digestEnabled = false) {
 	return [{
 		id: "compaction",
 		name: "cordis:group",
@@ -1410,7 +1781,7 @@ function compressionRowsBySpecifier(thresholdPercent) {
 		config: [
 			{
 				id: "compaction-basic",
-				name: "@deepseek-ai/dsh-compaction-basic",
+				name: digestEnabled ? DIGEST_COMPACTION_ENTRY : "@deepseek-ai/dsh-compaction-basic",
 				...thresholdPercent === void 0 ? {} : { config: {
 					thresholdRatio: thresholdPercent / 100,
 					retainRatio: .16
@@ -2434,12 +2805,16 @@ function apply(ctx, config = {}) {
 		wireSettingsBridge(ctx);
 		if (config.advisorReportRoute === true) registerAdvisorReportRoute(ctx);
 		registerSummaryCommand(ctx);
+		setGlobalDigestConfig(digestConfigFromSettings(readCompressionDoc(config)?.sediment));
+		registerCompactCommand(ctx);
+		registerDigestCommand(ctx);
 		if (config.presetOverlay !== true) return;
 		ctx.inject(["agentPresets"], (presetsCtx) => {
 			const installation = decorateAgentPresets(presetsCtx.agentPresets, {
 				modules: resolveCompressionModulePaths(),
 				excludedPresetIds: ["minimal"],
-				autoCompactThresholdPercent: () => resolveAutoCompactThresholdPercent(config, presetsCtx)
+				autoCompactThresholdPercent: () => resolveAutoCompactThresholdPercent(config, presetsCtx),
+				digestEnabled: () => digestEnabledFromDoc(config, presetsCtx)
 			});
 			presetsCtx.effect(() => () => installation.dispose(), "contextCompressionSelector.agentPresets()");
 		});
@@ -2453,6 +2828,24 @@ function apply(ctx, config = {}) {
 * values are revalidated here, and any unreadable value falls back to the 80%
 * default rather than blocking preset composition.
 */
+/**
+* Whether per-turn digests are enabled, read at composition time.
+*
+* A missing or unreadable sediment section means `false`: the generated row
+* stays byte-identical to the Host's, so turning the feature on is the ONLY way
+* to change composition.
+* @param config - the plugin's row config.
+* @param presetsCtx - optional settings service fallback.
+* @returns whether the digest engine should replace the Host compaction row.
+*/
+function digestEnabledFromDoc(config, presetsCtx) {
+	const raw = readCompressionDoc(config) ?? (presetsCtx?.get("settings"))?.get?.("context-compression");
+	try {
+		return structuredClone(raw)?.sediment?.digestEnabled === true;
+	} catch {
+		return false;
+	}
+}
 function resolveAutoCompactThresholdPercent(config, presetsCtx) {
 	const raw = readCompressionDoc(config) ?? (presetsCtx?.get("settings"))?.get?.("context-compression");
 	try {
