@@ -6,7 +6,7 @@ First stable release that carries the turn-tail statistics fix (plan `cci-turn-t
 
 - `0.18.0` on npm was cut from the rc.1 state — the denoise work WITHOUT this fix, and is `npm deprecate`d for that reason.
 - `0.18.1` was published from the repository ROOT by mistake: 412 files / 6.2 MB, and no root-level `dsh.plugin.json`, so an install of that version does not load. It is `npm deprecate`d in favour of 0.18.3.
-- `0.18.2` never reached the registry: the publish left a staged record that the registry will not let a later publish overwrite (`E409 … previously staged version`) and there is no API to discard it, so the release was re-cut as `0.18.3` with identical content.
+- The registry now finalizes a publish asynchronously (`PUT` → `202`, "being processed", several minutes). While `0.18.2` was still pending, a second publish to the same version was refused (`E409 … previously staged version`), so the release was re-cut as `0.18.3` with identical content; `0.18.2` did land minutes later and is `npm deprecate`d in favour of `0.18.3`.
 
 Turn-tail statistics fix (plan `cci-turn-tail-stats-fix`): the seq resolver, the ledger gate and the panel counter. No card text, no compression ratio and no denoise behavior changes.
 
