@@ -1,8 +1,11 @@
 # Changelog
 
-## 0.18.1 (2026-12-02)
+## 0.18.2 (2026-12-02)
 
-First stable release that carries the turn-tail statistics fix (plan `cci-turn-tail-stats-fix`). The `0.18.0` tarball on npm was cut from the rc.1 state — the denoise work WITHOUT this fix — and is left as published; install `0.18.1`.
+First stable release that carries the turn-tail statistics fix (plan `cci-turn-tail-stats-fix`). Released from `packages/selector`, the real publish surface.
+
+- `0.18.0` on npm was cut from the rc.1 state — the denoise work WITHOUT this fix.
+- `0.18.1` was published from the repository ROOT by mistake: 412 files / 6.2 MB, and no root-level `dsh.plugin.json`, so an install of that version does not load. It is `npm deprecate`d in favour of 0.18.2.
 
 Turn-tail statistics fix (plan `cci-turn-tail-stats-fix`): the seq resolver, the ledger gate and the panel counter. No card text, no compression ratio and no denoise behavior changes.
 
