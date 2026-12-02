@@ -814,22 +814,23 @@ window.__ModuleLoader__.load({
 			".dsh-star-row .dsh-star-ask{opacity:.85;font-weight:400}"
 		].join("");
 		[
-			".dsh-star-foot{display:flex;flex-direction:column;align-items:flex-start;gap:2px;",
-			"font-size:12px;line-height:1.6;color:inherit;opacity:.72;margin-top:10px}",
+			".dsh-star-foot{display:flex;flex-direction:column;align-items:flex-start;gap:6px;",
+			"font-size:12px;line-height:1.6;color:inherit;opacity:.85;margin-top:10px}",
 			".dsh-star-foot:hover{opacity:1}",
 			".dsh-star-foot-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}",
 			".dsh-star-foot .dsh-star-ver{opacity:.6;font-variant-numeric:tabular-nums}",
 			".dsh-star-foot .dsh-star-dot{opacity:.4}",
-			".dsh-star-foot a{color:inherit;text-decoration:none}",
-			".dsh-star-foot a:hover{text-decoration:underline}",
-			".dsh-star-foot .dsh-star-support{appearance:none;border:0;background:none;padding:0;",
-			"margin:0;font:inherit;line-height:inherit;color:inherit;cursor:pointer;opacity:.72;",
-			"text-decoration:underline;text-underline-offset:2px}",
-			".dsh-star-foot .dsh-star-support:hover{opacity:1}",
+			".dsh-star-foot .dsh-star-ask{opacity:.8;font-weight:400}",
+			".dsh-star-btn{display:inline-flex;align-items:center;gap:4px;flex:none;appearance:none;",
+			"font:inherit;font-size:11px;line-height:1.5;padding:2px 10px;border-radius:999px;",
+			"border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;",
+			"text-decoration:none;opacity:.75}",
+			".dsh-star-btn:hover{opacity:1;text-decoration:none}",
 			".dsh-star-foot-collapsed{display:flex;align-items:center;gap:8px;flex-wrap:wrap;",
 			"font-size:12px;line-height:1.6;color:inherit;opacity:.72;margin-top:10px}",
-			".dsh-star-foot-collapsed a{color:inherit;text-decoration:none}",
-			".dsh-star-foot-collapsed a:hover{text-decoration:underline}"
+			".dsh-star-foot-collapsed .dsh-star-row{display:inline-flex;align-items:center;gap:7px;",
+			"color:inherit;text-decoration:none}",
+			".dsh-star-foot-collapsed a{color:inherit;text-decoration:none}"
 		].join("");
 		//#endregion
 		//#region src/client/CompressionProfileControls.tsx
