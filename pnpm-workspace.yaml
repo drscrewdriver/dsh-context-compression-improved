@@ -18,6 +18,9 @@ overrides:
   # tarball — but `pnpm audit --audit-level high` gates CI on the full graph.
   source-map-js: '>=1.2.2'
   ansi-regex@5: '^5.0.1'
+  # GHSA-ghv9-86vm-4v8m: cross-spawn 7.0.x command injection on Windows when
+  # spawning .bat/.cmd — critical, reached through eslint>cross-spawn (13 paths).
+  cross-spawn: '^7.1.0'
   '@deepseek-ai/cordis': '4.0.1'
   '@deepseek-ai/cordis-plugin-group': '1.0.1'
   '@deepseek-ai/cordis-plugin-include': '1.0.6'
