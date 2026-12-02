@@ -150,8 +150,8 @@ export function splitOversizeUnit(unit: AtomicUnit, maxTokens: number): AtomicUn
   let depth = 0
   let tokens = 0
   for (const line of lines) {
-    const opens = (line.match(/[\{\[\(]/gu) ?? []).length
-    const closes = (line.match(/[\}\])]/gu) ?? []).length
+    const opens = (line.match(/[{[(]/gu) ?? []).length
+    const closes = (line.match(/[}\])]/gu) ?? []).length
     const lineTokens = estimateTextTokens(line)
     const atBoundary = depth === 0
     if (current.length > 0 && atBoundary && tokens + lineTokens > maxTokens) {

@@ -560,9 +560,9 @@ async function main() {
     }
 
     // ── --with-semantics：同一份 deps 走语义层（mock ask 固定 mockAskMs） ──
-    let semanticText = ''
-    let semanticWaitedMs = 0
-    let semanticFailed = 0
+    let semanticText
+    let semanticWaitedMs
+    let semanticFailed
     if (args.withSemantics) {
       const segments = buildSegments(
         (projectedEvents ?? []).map((event, index) => ({

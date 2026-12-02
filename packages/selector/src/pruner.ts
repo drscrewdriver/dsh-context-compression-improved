@@ -70,8 +70,6 @@ import {
   type TurnTailDeps,
   type TurnTailOutcome,
 } from './runtime/turn-tail/index.ts'
-import type { TurnTailCard } from './runtime/turn-tail/card.ts'
-import type { TurnTailDecision } from './runtime/turntail-index.ts'
 import { denoiseConfigFromSettings, type DenoiseConfig } from './runtime/denoise/config.ts'
 import { SegmentDenoiser } from './runtime/denoise/incremental.ts'
 import { buildSegments, type TurnSegment } from './runtime/denoise/segment.ts'
