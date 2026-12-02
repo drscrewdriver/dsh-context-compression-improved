@@ -26,6 +26,10 @@ Turn-tail statistics fix (plan `cci-turn-tail-stats-fix`): the seq resolver, the
 - `tests/runtime/sediment-ledger.spec.ts` — empty or absent original text still books; a resolved text still registers the recall pairing; two landings accumulate.
 - `tests/runtime/cut-index.spec.ts` — `countSedimentCuts()` counts sediment only, returns 0 on a missing file, skips malformed lines.
 
+### 版本史补记
+
+- `v0.18.1` / `v0.18.2` 当时走手工 npm 发布，未打 git tag。现补上 tag 与 GitHub release（分别指向 `8abcff8` 的 0.18.1 切版提交、`821b493` 的 0.18.2 切版提交），三条历史版本（0.18.0 / 0.18.1 / 0.18.2）在 npm 上的 deprecation 文案统一指向 **0.18.3**。仅补版本痕迹，不重发、不改包内容。
+
 ## 0.18.0-rc.2 (pre-release, 2026-12-02)
 
 Semantic denoise on top of the mechanical turn card (plan `cci-segment-denoise`), opt-in and off by default.
