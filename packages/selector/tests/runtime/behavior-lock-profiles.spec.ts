@@ -97,6 +97,15 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       digestConcurrency: 2,
       digestCoverageMin: 0.6,
       digestBudgetMs: 20_000,
+      // plan cci-segment-denoise: semantic denoise tier, every knob neutral.
+      denoiseEnabled: false,
+      denoiseTailWaitMs: 2_500,
+      denoiseConcurrency: 2,
+      denoiseMaxSegmentsPerTurn: 12,
+      denoiseProviderKind: 'aux',
+      denoiseChunkTokens: 8_000,
+      denoiseMaxChunks: 4,
+      denoiseReasoningTokens: 2_000,
     })
   })
 })

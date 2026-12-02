@@ -174,6 +174,26 @@ interface SedimentSettings {
   digestCoverageMin?: number;
   /** Whole-turn digest budget in ms (2000..60000). */
   digestBudgetMs?: number;
+  /**
+   * Turn-tail SEMANTIC denoise master switch (plan cci-segment-denoise). Off by
+   * default; also requires `foldMode` to name an endpoint, otherwise it reads
+   * as off (a denoise tier with no endpoint can only pay dispatch cost).
+   */
+  denoiseEnabled?: boolean;
+  /** Budget the tail residual segments may hold `turn/end` for (0..5000 ms). */
+  denoiseTailWaitMs?: number;
+  /** In-flight auxiliary calls ceiling (1..4). */
+  denoiseConcurrency?: number;
+  /** Segment ceiling per turn; the excess degrades to mechanical lines (1..16). */
+  denoiseMaxSegmentsPerTurn?: number;
+  /** `aux` = the fold endpoint (default), `main` = the session's routed model. */
+  denoiseProviderKind?: 'aux' | 'main';
+  /** Material budget per segment sent to the model (1000..16000). */
+  denoiseChunkTokens?: number;
+  /** Segment ceiling per turn after chunking (1..8). */
+  denoiseMaxChunks?: number;
+  /** Reasoning budget kept in the material (0..8000; 0 = drop reasoning). */
+  denoiseReasoningTokens?: number;
 }
 /**
  * Persisted sub-capability overrides for the `tokenpilot-inspired` preset.

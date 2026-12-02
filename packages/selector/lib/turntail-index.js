@@ -1,5 +1,5 @@
 import { n as viewToolResult, s as sessionEvents } from "./tool-result.js";
-import { n as RUNTIME_TOOL_NAMES } from "./tool-names.js";
+import { r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
 import { $ as PRUNE_MARKER, C as isReadToolName, G as digestKey, K as digestMessagesTokens, U as estimateTokens, b as pathFromArgs, nt as codePointLength, q as estimateTextTokens, t as digestStoreFor, tt as charsToTokens, x as readRangeFromArgs } from "./store.js";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -3567,6 +3567,14 @@ async function runStatsBackfillPass(options = {}) {
 *
 * @module runtime/digest/chunk
 */
+/**
+* Group messages into atomic units: an assistant message carrying tool calls
+* absorbs the tool results answering them. A unit is NEVER divided — that is
+* the hard pairing rule the denoise segmenter inherits (plan
+* cci-segment-denoise: segments are cut on unit boundaries, never inside one).
+* @param messages - one turn in surface order.
+* @returns the units in order.
+*/
 function atomicUnits(messages) {
 	const units = [];
 	let index = 0;
@@ -4132,6 +4140,55 @@ function denoiseMessages(messages, options = {}) {
 	});
 	return changed ? out : messages;
 }
+/**
+* Same-turn content dedupe (plan cci-segment-denoise task_8.6).
+*
+* A turn that reads the same file three times sends the SAME bytes three times;
+* only the newest copy is worth paying for. The rule is deliberately narrow:
+*
+*  - only read-family results qualify (a repeated `exec` may have a different
+*    side effect, so it is never folded here);
+*  - the key is `(toolName, path, contentHash)`, so two DIFFERENT bodies of the
+*    same path are both kept (the file changed between reads — that is a fact);
+*  - the newest occurrence wins and older ones become a locator line, so the
+*    message COUNT is unchanged: the digest key is the turn's id set and must
+*    stay stable across boundaries, and the original stays retrievable by seq.
+*
+* @param messages - one turn's messages in surface order.
+* @returns the same-length array with older duplicates masked.
+*/
+function dedupeSameTurn(messages) {
+	const newestByKey = /* @__PURE__ */ new Map();
+	const keys = messages.map((message, index) => {
+		if (message.role !== "tool") return void 0;
+		const toolName = message.toolName ?? "";
+		if (!isReadToolName(toolName)) return void 0;
+		const key = toolName + "\0" + (message.path ?? "") + "\0" + String(hashBody(message.text));
+		newestByKey.set(key, index);
+		return key;
+	});
+	let changed = false;
+	const out = messages.map((message, index) => {
+		const key = keys[index];
+		if (key === void 0 || newestByKey.get(key) === index) return message;
+		changed = true;
+		const where = message.path === void 0 ? "" : ` ${message.path}`;
+		return {
+			...message,
+			text: `[dedupe: ${message.toolName ?? "tool"}${where} 同 turn 重复，seq ${String(message.seq)} 可检索]`
+		};
+	});
+	return changed ? out : messages;
+}
+/** FNV-1a over the body: cheap, stable, no crypto import at this seam. */
+function hashBody(text) {
+	let hash = 2166136261;
+	for (let index = 0; index < text.length; index += 1) {
+		hash ^= text.charCodeAt(index);
+		hash = Math.imul(hash, 16777619) >>> 0;
+	}
+	return hash;
+}
 const DIGEST_SYSTEM = "You summarize one slice of a coding-agent session turn so a later compaction can reassemble it. Output 2-4 short Chinese bullets: what was attempted, what was concluded, what remains open. Preserve exact file paths, tool names, error codes and identifiers verbatim. Never invent facts, never restate the surrounding context lines, output only the bullets.";
 function firstLine(text, max = 120) {
 	for (const line of text.split("\n")) {
@@ -4622,4 +4679,4 @@ function enforceLimit(filePath) {
 	} catch {}
 }
 //#endregion
-export { onlyTextBlocks as $, claimOffset as A, recordScore as At, statsPersistenceState as B, getStatsBackfillStatus as C, getLastIntentFold as Ct, resumeStatsBackfill as D, observeIntentEnabled as Dt, pauseStatsBackfill as E, invalidateOnTaskChange as Et, scheduleUsageFlush as F, resolveOfficialDeepSeekPrice as Ft, dedupePlaceholder as G, projectSessionSavings as H, setStatsLivePathBusy as I, getSavingsLedger as It, officialRequestUsage as J, flattenPlainText as K, closeStatsStore as L, flushUsageOnDispose as M, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as Mt, getStatsActiveSessionId as N, decimalRateNanoUnits as Nt, cancelPendingUsageFlushes as O, recordIntentFold as Ot, reclaimFromTailTrim as P, priceOfficialDeepSeekUsage as Pt, onlyTextBlock as Q, ensureStatsStore as R, discoverBackfillSessionLogs as S, getAdvisorState as St, kickStatsBackfillOnRouteHit as T, getSummaryOverride as Tt, DedupeTable as U, resolveStatsDshHome as V, dedupeHash as W, emptyResult as X, countToolContent as Y, nativePruneContent as Z, buildFoldPrompt as _, observeContextUsage as _t, estimateIntegralMoney as a, CAPACITY_PRESSURE_RATIO as at, chunkTurnMessages as b, INTENT_GATE_GROWTH_TOKENS as bt, digestQueueDepth as c, unavailableTokenCount as ct, scheduleTurnDigest as d, applySessionOverride as dt, pressureCost as et, denoiseMessages as f, buildMonitorSnapshot as ft, FoldRouter as g, mergeCompositionByComponent as gt, supersededReadRule as h, isSessionOverrideAction as ht, readCuts as i, unavailableCount as it, flushPendingUsageNow as j, setSummaryOverride as jt, claimFromLand as k, recordRecertified as kt, digestSchedulerStats as l, decodeSessionLogBytes as lt, progressNoticeRule as m, estimateSavingsPricing as mt, readTurnTailDecisions as n, sameProviderMeasurementKey as nt, sampleIntegralBoundary as o, countOmittedLines as ot, collectNoise as p, drsTotalsFragment as pt, measureForCompaction as q, appendCut as r, summarize as rt, buildDigestAsk as s, countExactCanonicalTextFields as st, appendTurnTailDecision as t, recoveryMarker as tt, releaseSessionDigests as u, deepSeekV4TokenizerForModel as ut, foldTier as v, setSedimentObservation as vt, kickStatsBackfillOnDispose as w, getObservedIntentEnabled as wt, configureStatsBackfillTrigger as x, evaluateIntentGate as xt, SideChannel as y, INTENT_GATE_FLOOR_FRACTION as yt, getStatsStore as z };
+export { nativePruneContent as $, cancelPendingUsageFlushes as A, recordIntentFold as At, ensureStatsStore as B, configureStatsBackfillTrigger as C, evaluateIntentGate as Ct, kickStatsBackfillOnRouteHit as D, getSummaryOverride as Dt, kickStatsBackfillOnDispose as E, getObservedIntentEnabled as Et, getStatsActiveSessionId as F, decimalRateNanoUnits as Ft, DedupeTable as G, statsPersistenceState as H, reclaimFromTailTrim as I, priceOfficialDeepSeekUsage as It, flattenPlainText as J, dedupeHash as K, scheduleUsageFlush as L, resolveOfficialDeepSeekPrice as Lt, claimOffset as M, recordScore as Mt, flushPendingUsageNow as N, setSummaryOverride as Nt, pauseStatsBackfill as O, invalidateOnTaskChange as Ot, flushUsageOnDispose as P, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as Pt, emptyResult as Q, setStatsLivePathBusy as R, getSavingsLedger as Rt, chunkTurnMessages as S, INTENT_GATE_GROWTH_TOKENS as St, getStatsBackfillStatus as T, getLastIntentFold as Tt, resolveStatsDshHome as U, getStatsStore as V, projectSessionSavings as W, officialRequestUsage as X, measureForCompaction as Y, countToolContent as Z, FoldRouter as _, isSessionOverrideAction as _t, estimateIntegralMoney as a, summarize as at, SideChannel as b, setSedimentObservation as bt, digestQueueDepth as c, countOmittedLines as ct, scheduleTurnDigest as d, decodeSessionLogBytes as dt, onlyTextBlock as et, dedupeSameTurn as f, deepSeekV4TokenizerForModel as ft, supersededReadRule as g, estimateSavingsPricing as gt, progressNoticeRule as h, drsTotalsFragment as ht, readCuts as i, sameProviderMeasurementKey as it, claimFromLand as j, recordRecertified as jt, resumeStatsBackfill as k, observeIntentEnabled as kt, digestSchedulerStats as l, countExactCanonicalTextFields as lt, collectNoise as m, buildMonitorSnapshot as mt, readTurnTailDecisions as n, pressureCost as nt, sampleIntegralBoundary as o, unavailableCount as ot, denoiseMessages as p, applySessionOverride as pt, dedupePlaceholder as q, appendCut as r, recoveryMarker as rt, buildDigestAsk as s, CAPACITY_PRESSURE_RATIO as st, appendTurnTailDecision as t, onlyTextBlocks as tt, releaseSessionDigests as u, unavailableTokenCount as ut, buildFoldPrompt as v, mergeCompositionByComponent as vt, discoverBackfillSessionLogs as w, getAdvisorState as wt, atomicUnits as x, INTENT_GATE_FLOOR_FRACTION as xt, foldTier as y, observeContextUsage as yt, closeStatsStore as z };

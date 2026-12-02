@@ -73,6 +73,17 @@ export interface TurnTailDeps {
   readonly rewriteGuardRatio?: number
   /** Narrative channel (only when intentSummary is on); fail-open to undefined. */
   readonly foldNarrative?: (delta: TurnDelta) => string | undefined
+  /**
+   * LLM denoise bullets for this turn (plan cci-segment-denoise). Absent/empty
+   * keeps the card byte-identical to the mechanical one.
+   */
+  readonly semantics?: string
+  /** Extra decision-record counters (denoise tier), optional. */
+  readonly denoiseStats?: {
+    readonly semanticMs?: number
+    readonly waitedMs?: number
+    readonly failedSegments?: number
+  }
   readonly record?: (decision: TurnTailDecision) => void
   readonly onLanded?: (savedTokens: number, card: TurnTailCard, replacementSeq: number) => void
   readonly warn?: (reason: string, error: unknown) => void
@@ -98,16 +109,48 @@ function noiseRules(settings: TurnTailNoiseSettings): NoiseRule[] {
 /** Max noise runs folded per seam: bounds the append burst, never the pass. */
 const MAX_NOISE_RUNS = 16
 
+/** Everything one plan carries beyond the outcome (landing needs the span). */
+export interface TurnTailPlan {
+  readonly outcome: TurnTailOutcome
+  /** Non-null only when the plan reached the landing branch. */
+  readonly landing?: TurnTailLanding
+}
+
+/** The publishable part of one plan. */
+export interface TurnTailLanding {
+  readonly turn: number
+  readonly mode: TurnTailMode['mode']
+  readonly text: string
+  readonly card: TurnTailCard
+  readonly sourceTokens: number
+  readonly retainedTokens: number
+  readonly saving: number
+  readonly spanSeqs: readonly number[]
+  readonly firstSeq: number
+  readonly lastSeq: number
+  readonly errorLinesCount: number
+  readonly redundantCount: number
+  readonly noise: { readonly hits: number; readonly tokens: number; readonly rules: readonly string[] }
+}
+
 /**
- * Plan and publish one turn tail. Synchronous by design: it runs inside the
- * `turn/end` seam, and every branch is bounded work (no model call unless the
- * caller supplied one already-resolved narrative).
+ * Plan one turn tail. Synchronous by design: it runs inside the `turn/end`
+ * seam, and every branch is bounded work (no model call unless the caller
+ * supplied one already-resolved narrative).
+ *
+ * Plan/land is split (plan cci-segment-denoise task_5.3) so the semantic tier
+ * can land the SAME card later, once its residual segments finished: the plan
+ * is pure, the landing is the only part that appends.
+ * @param session - the owning session (used for the decision record id only).
+ * @param turn - the turn being closed.
+ * @param deps - projection, settings and callbacks for this turn.
+ * @returns the outcome plus, when it reached the landing branch, the landing.
  */
-export function planAndPublishTurnTail(
+export function planTurnTail(
   session: TurnTailSession,
   turn: number,
   deps: TurnTailDeps,
-): TurnTailOutcome {
+): TurnTailPlan {
   const mode = resolveTurnTailMode(deps.settings)
   const noisePlan: NoisePlan = collectNoise(
     deps.scan,
@@ -127,12 +170,20 @@ export function planAndPublishTurnTail(
   const brake = deps.settings.sediment
   const gated = (brake?.floorCapTokens ?? 0) > 0 || (brake?.floorFraction ?? 0) > 0
   const floor = gated ? resolveTurnTailFloor(deps.contextWindow, brake) : 0
+  const denoiseFields = deps.denoiseStats === undefined
+    ? {}
+    : {
+        ...(deps.denoiseStats.semanticMs === undefined ? {} : { semanticMs: deps.denoiseStats.semanticMs }),
+        ...(deps.denoiseStats.waitedMs === undefined ? {} : { waitedMs: deps.denoiseStats.waitedMs }),
+        ...(deps.denoiseStats.failedSegments === undefined ? {} : { failedSegments: deps.denoiseStats.failedSegments }),
+      }
   const record = (entry: Omit<TurnTailDecision, 'ts' | 'sessionId' | 'floor' | 'liveTokens' | 'contextWindow'>): void => {
     try {
       deps.record?.({
         ts: new Date().toISOString(),
         sessionId: String(session.id),
         ...entry,
+        ...denoiseFields,
         floor: Number.isFinite(floor) ? floor : null,
         liveTokens: deps.liveTokens,
         contextWindow: deps.contextWindow ?? null,
@@ -141,22 +192,29 @@ export function planAndPublishTurnTail(
       deps.warn?.('record-failed', error)
     }
   }
-
-  // A1b: the host already forced a full compaction on this turn — yield
-  // completely (no card AND no noise write: MP-11 asserts zero surface writes).
-  if (isMidTurnForcedCompaction(deps.compactionProbes, turn)) {
+  const skip = (
+    reason: string,
+    counters: { readonly errorLinesCount?: number, readonly redundantCount?: number } = {},
+    noise: { readonly hits: number, readonly tokens: number, readonly rules: readonly string[] } = noiseSummary,
+  ): TurnTailPlan => {
     record({
       turn,
       mode: mode.mode,
       decision: 'skipped',
-      reason: 'yield-mid-turn-compaction',
+      reason,
       tokensBefore: 0,
       tokensAfter: 0,
-      errorLinesCount: 0,
-      redundantCount: 0,
-      noise: noiseSummary,
+      errorLinesCount: counters.errorLinesCount ?? 0,
+      redundantCount: counters.redundantCount ?? 0,
+      noise,
     })
-    return { decision: 'skipped', reason: 'yield-mid-turn-compaction', mode: mode.mode, noise: noiseSummary }
+    return { outcome: { decision: 'skipped', reason, mode: mode.mode, noise } }
+  }
+
+  // A1b: the host already forced a full compaction on this turn — yield
+  // completely (no card AND no noise write: MP-11 asserts zero surface writes).
+  if (isMidTurnForcedCompaction(deps.compactionProbes, turn)) {
+    return skip('yield-mid-turn-compaction')
   }
 
   // ── B: noise folding, decoupled from every gate and switch (spec B6) ──
@@ -203,48 +261,15 @@ export function planAndPublishTurnTail(
       deps.warn?.(`noise-${hit.rule}-threw`, error)
     }
   }
+  const noiseLanded = { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens }
 
-  if (mode.mode === 'off') {
-    record({
-      turn,
-      mode: mode.mode,
-      decision: 'skipped',
-      reason: 'mode-off',
-      tokensBefore: 0,
-      tokensAfter: 0,
-      errorLinesCount: 0,
-      redundantCount: 0,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    })
-    return {
-      decision: 'skipped',
-      reason: 'mode-off',
-      mode: mode.mode,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    }
-  }
+  if (mode.mode === 'off') return skip('mode-off', {}, noiseLanded)
 
   if (mode.mode === 'tail-trim') {
     // The single-round fallback is the existing TailTrim landing path; this
     // executor only records that the seam ran (spec A3: tailTrim keeps its
     // own executor, the card pipeline stays out of its way).
-    record({
-      turn,
-      mode: mode.mode,
-      decision: 'skipped',
-      reason: 'delegated-tail-trim',
-      tokensBefore: 0,
-      tokensAfter: 0,
-      errorLinesCount: 0,
-      redundantCount: 0,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    })
-    return {
-      decision: 'skipped',
-      reason: 'delegated-tail-trim',
-      mode: mode.mode,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    }
+    return skip('delegated-tail-trim', {}, noiseLanded)
   }
 
   // Opt-in brake only. Ungated (the default) → no floor, no growth check.
@@ -258,50 +283,20 @@ export function planAndPublishTurnTail(
         ...(brake?.floorCapTokens === undefined ? {} : { floorCapTokens: brake.floorCapTokens }),
       })
     : null
-  if (gate !== null && !gate.decision) {
-    record({
-      turn,
-      mode: mode.mode,
-      decision: 'skipped',
-      reason: gate.reason,
-      tokensBefore: 0,
-      tokensAfter: 0,
-      errorLinesCount: 0,
-      redundantCount: 0,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    })
-    return {
-      decision: 'skipped',
-      reason: gate.reason,
-      mode: mode.mode,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    }
-  }
+  if (gate !== null && !gate.decision) return skip(gate.reason, {}, noiseLanded)
 
   // ── A: the turn card ──
   const excluded = noisePlan.excludedSeqs
   const cardable = deps.projectedEvents.filter(event => !excluded.has(event.seq))
   const delta = computeTurnDelta(cardable, turn)
   const narrative = mode.useFold ? deps.foldNarrative?.(delta) : undefined
-  const card = buildTurnTailCard(delta, narrative)
+  const card = buildTurnTailCard(delta, narrative, deps.semantics, String(session.id))
   if (card === null) {
-    record({
-      turn,
-      mode: mode.mode,
-      decision: 'skipped',
-      reason: delta.hasRichBlocks ? 'rich-blocks' : 'empty-delta',
-      tokensBefore: 0,
-      tokensAfter: 0,
-      errorLinesCount: delta.errorLines.length,
-      redundantCount: delta.redundantSeqs.length,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    })
-    return {
-      decision: 'skipped',
-      reason: delta.hasRichBlocks ? 'rich-blocks' : 'empty-delta',
-      mode: mode.mode,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    }
+    return skip(
+      delta.hasRichBlocks ? 'rich-blocks' : 'empty-delta',
+      { errorLinesCount: delta.errorLines.length, redundantCount: delta.redundantSeqs.length },
+      noiseLanded,
+    )
   }
 
   const saving = card.sourceTokens - card.retainedTokens
@@ -317,13 +312,10 @@ export function planAndPublishTurnTail(
       tokensAfter: card.retainedTokens,
       errorLinesCount: delta.errorLines.length,
       redundantCount: delta.redundantSeqs.length,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
+      noise: noiseLanded,
     })
     return {
-      decision: 'skipped',
-      reason: 'no-gain',
-      mode: mode.mode,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
+      outcome: { decision: 'skipped', reason: 'no-gain', mode: mode.mode, noise: noiseLanded },
     }
   }
   const guardRatio = deps.rewriteGuardRatio ?? 3
@@ -338,13 +330,10 @@ export function planAndPublishTurnTail(
       tokensAfter: card.retainedTokens,
       errorLinesCount: delta.errorLines.length,
       redundantCount: delta.redundantSeqs.length,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
+      noise: noiseLanded,
     })
     return {
-      decision: 'skipped',
-      reason: 'rewrite-guard',
-      mode: mode.mode,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
+      outcome: { decision: 'skipped', reason: 'rewrite-guard', mode: mode.mode, noise: noiseLanded },
     }
   }
 
@@ -367,46 +356,96 @@ export function planAndPublishTurnTail(
   const firstSeq = spanSeqs[0]
   const lastSeq = spanSeqs[spanSeqs.length - 1]
   if (firstSeq === undefined || lastSeq === undefined) {
-    record({
-      turn,
-      mode: mode.mode,
-      decision: 'skipped',
-      reason: 'empty-span',
-      tokensBefore: card.sourceTokens,
-      tokensAfter: card.retainedTokens,
-      errorLinesCount: delta.errorLines.length,
-      redundantCount: delta.redundantSeqs.length,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    })
-    return {
-      decision: 'skipped',
-      reason: 'empty-span',
-      mode: mode.mode,
-      noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    }
+    return skip(
+      'empty-span',
+      { errorLinesCount: delta.errorLines.length, redundantCount: delta.redundantSeqs.length },
+      noiseLanded,
+    )
   }
 
-  const published = publishTextOverSpan(session, card.text, card.sourceTokens, {
-    startSeq: firstSeq,
-    endSeq: lastSeq,
-    shadowedSeqs: spanSeqs,
-  })
-  const decisionEntry = {
-    turn,
-    mode: mode.mode,
-    decision: published.ok ? 'landed' as const : 'skipped' as const,
-    reason: published.reason,
-    spanSeqs: [firstSeq, lastSeq] as [number, number],
-    tokensBefore: card.sourceTokens,
-    tokensAfter: card.retainedTokens,
-    errorLinesCount: delta.errorLines.length,
-    redundantCount: delta.redundantSeqs.length,
-    noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
+  return {
+    outcome: {
+      decision: 'skipped',
+      reason: 'planned',
+      mode: mode.mode,
+      noise: noiseLanded,
+      card,
+      seqsBefore: spanSeqs.length,
+    },
+    landing: {
+      turn,
+      mode: mode.mode,
+      text: card.text,
+      card,
+      sourceTokens: card.sourceTokens,
+      retainedTokens: card.retainedTokens,
+      saving,
+      spanSeqs,
+      firstSeq,
+      lastSeq,
+      errorLinesCount: delta.errorLines.length,
+      redundantCount: delta.redundantSeqs.length,
+      noise: noiseLanded,
+    },
   }
-  record(decisionEntry)
+}
+
+/**
+ * Publish one planned landing (the ONLY append in the card path).
+ *
+ * Kept separate from planning so the semantic tier can land the same plan after
+ * its residual segments resolved, and so `turn/end` stays a bounded,
+ * synchronous decision when the tier is off.
+ * @param session - the owning session.
+ * @param plan - the plan produced by {@link planTurnTail}.
+ * @param deps - the same deps the plan was built from (record/warn/onLanded).
+ * @returns the published outcome (never throws).
+ */
+export function landTurnTail(
+  session: TurnTailSession,
+  plan: TurnTailPlan,
+  deps: TurnTailDeps,
+): TurnTailOutcome {
+  const landing = plan.landing
+  if (landing === undefined) return plan.outcome
+  const published = publishTextOverSpan(session, landing.text, landing.sourceTokens, {
+    startSeq: landing.firstSeq,
+    endSeq: landing.lastSeq,
+    shadowedSeqs: landing.spanSeqs,
+  })
+  const floor = 0
+  const denoiseFields = deps.denoiseStats === undefined
+    ? {}
+    : {
+        ...(deps.denoiseStats.semanticMs === undefined ? {} : { semanticMs: deps.denoiseStats.semanticMs }),
+        ...(deps.denoiseStats.waitedMs === undefined ? {} : { waitedMs: deps.denoiseStats.waitedMs }),
+        ...(deps.denoiseStats.failedSegments === undefined ? {} : { failedSegments: deps.denoiseStats.failedSegments }),
+      }
+  try {
+    deps.record?.({
+      ts: new Date().toISOString(),
+      sessionId: String(session.id),
+      turn: landing.turn,
+      mode: landing.mode,
+      decision: published.ok ? 'landed' : 'skipped',
+      reason: published.reason,
+      spanSeqs: [landing.firstSeq, landing.lastSeq],
+      tokensBefore: landing.sourceTokens,
+      tokensAfter: landing.retainedTokens,
+      errorLinesCount: landing.errorLinesCount,
+      redundantCount: landing.redundantCount,
+      noise: landing.noise,
+      ...denoiseFields,
+      floor,
+      liveTokens: deps.liveTokens,
+      contextWindow: deps.contextWindow ?? null,
+    })
+  } catch (error) {
+    deps.warn?.('record-failed', error)
+  }
   if (published.ok) {
     try {
-      deps.onLanded?.(saving, card, published.replacementSeq ?? 0)
+      deps.onLanded?.(landing.saving, landing.card, published.replacementSeq ?? 0)
     } catch (error) {
       deps.warn?.('on-landed-failed', error)
     }
@@ -416,10 +455,29 @@ export function planAndPublishTurnTail(
   return {
     decision: published.ok ? 'landed' : 'skipped',
     reason: published.reason,
-    mode: mode.mode,
-    noise: { ...noiseSummary, hits: foldedNoise, tokens: noiseTokens },
-    card,
+    mode: landing.mode,
+    noise: landing.noise,
+    card: landing.card,
     ...(published.replacementSeq === undefined ? {} : { replacementSeq: published.replacementSeq }),
-    seqsBefore: spanSeqs.length,
+    seqsBefore: landing.spanSeqs.length,
   }
+}
+
+/**
+ * Plan and publish one turn tail in one synchronous call.
+ *
+ * Kept as the compatibility entry point (every existing test and the off-switch
+ * path call it): with the semantic tier off this is byte-for-byte the old
+ * behaviour.
+ * @param session - the owning session.
+ * @param turn - the turn being closed.
+ * @param deps - projection, settings and callbacks for this turn.
+ * @returns the published outcome.
+ */
+export function planAndPublishTurnTail(
+  session: TurnTailSession,
+  turn: number,
+  deps: TurnTailDeps,
+): TurnTailOutcome {
+  return landTurnTail(session, planTurnTail(session, turn, deps), deps)
 }

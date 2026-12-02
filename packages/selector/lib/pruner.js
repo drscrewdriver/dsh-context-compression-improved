@@ -1,7 +1,7 @@
-import { $ as onlyTextBlocks, A as claimOffset, At as recordScore, Dt as observeIntentEnabled, Et as invalidateOnTaskChange, F as scheduleUsageFlush, Ft as resolveOfficialDeepSeekPrice, G as dedupePlaceholder, H as projectSessionSavings, I as setStatsLivePathBusy, It as getSavingsLedger, J as officialRequestUsage, K as flattenPlainText, M as flushUsageOnDispose, Mt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, Nt as decimalRateNanoUnits, Ot as recordIntentFold, P as reclaimFromTailTrim, Pt as priceOfficialDeepSeekUsage, Q as onlyTextBlock, St as getAdvisorState, Tt as getSummaryOverride, U as DedupeTable, W as dedupeHash, X as emptyResult, Y as countToolContent, Z as nativePruneContent, _ as buildFoldPrompt, _t as observeContextUsage, at as CAPACITY_PRESSURE_RATIO, d as scheduleTurnDigest, et as pressureCost, g as FoldRouter, h as supersededReadRule, it as unavailableCount, k as claimFromLand, kt as recordRecertified, m as progressNoticeRule, nt as sameProviderMeasurementKey, o as sampleIntegralBoundary, ot as countOmittedLines, p as collectNoise, q as measureForCompaction, r as appendCut, rt as summarize, s as buildDigestAsk, st as countExactCanonicalTextFields, t as appendTurnTailDecision, tt as recoveryMarker, u as releaseSessionDigests, ut as deepSeekV4TokenizerForModel, v as foldTier, vt as setSedimentObservation, w as kickStatsBackfillOnDispose, xt as evaluateIntentGate, y as SideChannel } from "./turntail-index.js";
+import { $ as nativePruneContent, At as recordIntentFold, Ct as evaluateIntentGate, Dt as getSummaryOverride, E as kickStatsBackfillOnDispose, Ft as decimalRateNanoUnits, G as DedupeTable, I as reclaimFromTailTrim, It as priceOfficialDeepSeekUsage, J as flattenPlainText, K as dedupeHash, L as scheduleUsageFlush, Lt as resolveOfficialDeepSeekPrice, M as claimOffset, Mt as recordScore, Ot as invalidateOnTaskChange, P as flushUsageOnDispose, Pt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, Q as emptyResult, R as setStatsLivePathBusy, Rt as getSavingsLedger, W as projectSessionSavings, X as officialRequestUsage, Y as measureForCompaction, Z as countToolContent, _ as FoldRouter, at as summarize, b as SideChannel, bt as setSedimentObservation, ct as countOmittedLines, d as scheduleTurnDigest, et as onlyTextBlock, f as dedupeSameTurn, ft as deepSeekV4TokenizerForModel, g as supersededReadRule, h as progressNoticeRule, it as sameProviderMeasurementKey, j as claimFromLand, jt as recordRecertified, kt as observeIntentEnabled, lt as countExactCanonicalTextFields, m as collectNoise, nt as pressureCost, o as sampleIntegralBoundary, ot as unavailableCount, q as dedupePlaceholder, r as appendCut, rt as recoveryMarker, s as buildDigestAsk, st as CAPACITY_PRESSURE_RATIO, t as appendTurnTailDecision, tt as onlyTextBlocks, u as releaseSessionDigests, v as buildFoldPrompt, wt as getAdvisorState, x as atomicUnits, y as foldTier, yt as observeContextUsage } from "./turntail-index.js";
 import { n as viewToolResult, o as eventBySeq, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
-import { n as RUNTIME_TOOL_NAMES, t as PTC_BINDING_NOTE } from "./tool-names.js";
-import { $ as PRUNE_MARKER, A as normalizeToolPath, B as linePool, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as buildTurnCard, I as reduceFreshToolResult, J as AUTO_COMPACT_THRESHOLD_LIMITS, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, R as classifyToolSource, S as visibleTextOf, T as manifestFromCall, U as estimateTokens, V as mergeExtraPatterns, W as renderTurnCard, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Z as DEFAULTS, a as isDigestPaused, at as parseContextCompressionSettings, c as noteSessionSediment, ct as CustomCompressionPolicySchema, dt as assertNever, et as charsForTokens, ft as deepFreeze, g as collectTurnMessages, it as isValidAutoCompactThresholdPercent, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as DEFAULT_CUSTOM_COMPRESSION_POLICY, nt as codePointLength, ot as resolveConfig, pt as COMPRESSION_PROFILES, r as digestConfigFromSettings, rt as isCompressionProfile, s as noteSessionDigestConfig, st as resolvePolicy, tt as charsToTokens, u as releaseSessionDigestConfig, ut as resolveCustomPolicy, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as blockFailureVerdict } from "./store.js";
+import { n as PTC_BINDING_NOTE, r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
+import { $ as PRUNE_MARKER, A as normalizeToolPath, B as linePool, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as buildTurnCard, I as reduceFreshToolResult, J as AUTO_COMPACT_THRESHOLD_LIMITS, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, R as classifyToolSource, S as visibleTextOf, T as manifestFromCall, U as estimateTokens, V as mergeExtraPatterns, W as renderTurnCard, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Z as DEFAULTS, a as isDigestPaused, at as parseContextCompressionSettings, c as noteSessionSediment, ct as CustomCompressionPolicySchema, dt as assertNever, et as charsForTokens, ft as deepFreeze, g as collectTurnMessages, it as isValidAutoCompactThresholdPercent, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as DEFAULT_CUSTOM_COMPRESSION_POLICY, nt as codePointLength, ot as resolveConfig, pt as COMPRESSION_PROFILES, q as estimateTextTokens, r as digestConfigFromSettings, rt as isCompressionProfile, s as noteSessionDigestConfig, st as resolvePolicy, tt as charsToTokens, u as releaseSessionDigestConfig, ut as resolveCustomPolicy, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as blockFailureVerdict } from "./store.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
 import z from "@deepseek-ai/schemastery";
 import path from "node:path";
@@ -1175,12 +1175,32 @@ function writeLine(segment) {
 	const paths = segment.facts.filter((fact) => fact !== "");
 	return `- 写 ${paths.length === 0 ? "(未知)" : paths.join(", ")} (${seqSpan(segment.seqs)})`;
 }
+/**
+* Boilerplate a `code` argument starts with (plan cci-segment-denoise task_5b.1).
+* Mirrors `delta.ts`'s classifier: the card must never echo a script header,
+* so a fact that only carries one is dropped instead of printed.
+*/
+const CODE_BOILERPLATE = /^(?:const|let|var|async|await|import|export|function|class|return|\/\/|\/\*|#!)/;
+/** The exec label worth showing, or '' when the fact is only boilerplate. */
+function execLabel(segment) {
+	const first = segment.facts.find((fact) => fact.trim() !== "");
+	if (first === void 0) return "";
+	const line = first.trim();
+	if (CODE_BOILERPLATE.test(line)) return "";
+	return line;
+}
+/** A stdout section banner (`=== name ===`): pure decoration, never a fact. */
+const SECTION_BANNER = /^=+[^=]*=+$/;
+/** Facts worth showing, boilerplate and section banners removed. */
+function usableFacts(segment) {
+	return segment.facts.map((fact) => fact.trim()).filter((fact) => fact !== "").filter((fact) => !SECTION_BANNER.test(fact)).filter((fact) => !CODE_BOILERPLATE.test(fact));
+}
 function execLine(segment) {
-	const facts = segment.facts.filter((fact) => fact !== "");
-	const command = facts[0];
-	const result = facts.slice(1).join(" ");
-	if (command === void 0) return `- 工具 ${segment.toolName ?? "tool"} → ${result}`;
-	return result === "" ? `- 命令 ${command}` : `- 命令 ${command} → ${result}`;
+	const facts = usableFacts(segment);
+	const label = execLabel(segment);
+	const result = (label === "" ? facts : facts.slice(1)).join(" ");
+	if (label === "") return result === "" ? `- 工具 ${segment.toolName ?? "tool"}` : `- 工具 ${segment.toolName ?? "tool"} → ${result}`;
+	return result === "" ? `- 命令 ${label}` : `- 命令 ${label} → ${result}`;
 }
 /** Compress one delta into card lines, or `null` when the turn is not cardable. */
 function compressSegments(delta) {
@@ -1239,8 +1259,21 @@ function compressSegments(delta) {
 */
 const HEAD = "CCI turn 尾卡";
 const ERROR_HEADING = "错误特征（逐字）:";
+/** Semantic (LLM) bullets. Absent section = byte-identical mechanical card. */
+const SEMANTIC_HEADING = "语义要点（LLM）:";
 const SEGMENT_HEADING = "分段:";
 const NARRATIVE_HEADING = "收尾正文（LLM）:";
+/** Flatten a semantic block into card lines (bullet marker normalised). */
+function semanticBullets(text) {
+	const out = [];
+	for (const raw of text.split("\n")) {
+		const line = raw.trim();
+		if (line === "") continue;
+		if (line.startsWith("【") && line.endsWith("】")) continue;
+		out.push(line.startsWith("-") ? `- ${line.replace(/^[-*]\s*/u, "")}` : `- ${line}`);
+	}
+	return out;
+}
 /** Redundancy footnote; empty when nothing folded. */
 function redundancyLine(delta) {
 	const redundant = delta.redundantSeqs;
@@ -1258,14 +1291,26 @@ function cardSpan(delta) {
 		end: last ?? 0
 	};
 }
-/** Assemble the card. `null` = nothing worth (or nothing safe) to publish. */
-function buildTurnTailCard(delta, narrativeText) {
+/**
+* Assemble the card. `null` = nothing worth (or nothing safe) to publish.
+*
+* Section order is fixed (errors first so they survive any skim), and the
+* semantic section is purely ADDITIVE: with `semantics` undefined the output is
+* byte-identical to the mechanical card (plan cci-segment-denoise checklist).
+* @param delta - this turn's mechanical delta.
+* @param narrativeText - legacy closing narrative (intentSummary tier).
+* @param semantics - LLM denoise bullets; undefined/empty keeps the section out.
+* @returns the card, or null when the turn must not be carded.
+*/
+function buildTurnTailCard(delta, narrativeText, semantics, sessionId) {
 	if (delta.hasRichBlocks) return null;
 	const segments = compressSegments(delta);
 	if (segments === null) return null;
-	if (segments.length === 0 && delta.errorLines.length === 0) return null;
+	const semanticLines = semantics === void 0 ? [] : semanticBullets(semantics);
+	if (segments.length === 0 && delta.errorLines.length === 0 && semanticLines.length === 0) return null;
 	const span = cardSpan(delta);
-	const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。`;
+	const pointer = sessionId === void 0 || span.start <= 0 ? "" : ` 原文: session://${sessionId}/event/${String(span.start)}`;
+	const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。${pointer}`;
 	const errorLines = delta.errorLines.map((entry) => `- ${entry.line}`);
 	const segmentLines = segments.map((segment) => segment.line);
 	const redundancy = redundancyLine(delta);
@@ -1273,6 +1318,7 @@ function buildTurnTailCard(delta, narrativeText) {
 	const body = [
 		head,
 		...errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines],
+		...semanticLines.length === 0 ? [] : [SEMANTIC_HEADING, ...semanticLines],
 		...segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines],
 		...narrative === "" ? [] : [NARRATIVE_HEADING, narrative],
 		...redundancy === "" ? [] : [redundancy]
@@ -1287,6 +1333,7 @@ function buildTurnTailCard(delta, narrativeText) {
 		endSeq: span.end,
 		head,
 		errorLines,
+		semanticLines,
 		segmentLines,
 		redundancyLine: redundancy,
 		narrative,
@@ -1312,6 +1359,21 @@ function resolveTurnTailMode(settings) {
 		mode: "off",
 		reason: "no-switch-enabled"
 	};
+}
+/**
+* Whether a turn-tail EXECUTOR is running for this session (plan
+* cci-segment-denoise task_P1).
+*
+* This is the ONE gate the PTC blindness probe and the pressure pass both use.
+* It must not be keyed on `sediment.enabled` alone: `sedimentTurnEnd` no longer
+* first-returns on that switch, so `sediment.enabled=false` +
+* `tailTrim.enabled=true` still runs an executor — and a probe that stayed off
+* in that configuration let aging decisions cut a PTC session in the blind.
+* @param settings - the folded settings document (plus the policy tailTrim).
+* @returns true when mode selection names any executor.
+*/
+function turnTailExecutorActive(settings) {
+	return resolveTurnTailMode(settings).mode !== "off";
 }
 function usable(value) {
 	return Number.isFinite(value) && value >= 0;
@@ -1420,11 +1482,19 @@ function noiseRules(settings) {
 /** Max noise runs folded per seam: bounds the append burst, never the pass. */
 const MAX_NOISE_RUNS = 16;
 /**
-* Plan and publish one turn tail. Synchronous by design: it runs inside the
-* `turn/end` seam, and every branch is bounded work (no model call unless the
-* caller supplied one already-resolved narrative).
+* Plan one turn tail. Synchronous by design: it runs inside the `turn/end`
+* seam, and every branch is bounded work (no model call unless the caller
+* supplied one already-resolved narrative).
+*
+* Plan/land is split (plan cci-segment-denoise task_5.3) so the semantic tier
+* can land the SAME card later, once its residual segments finished: the plan
+* is pure, the landing is the only part that appends.
+* @param session - the owning session (used for the decision record id only).
+* @param turn - the turn being closed.
+* @param deps - projection, settings and callbacks for this turn.
+* @returns the outcome plus, when it reached the landing branch, the landing.
 */
-function planAndPublishTurnTail(session, turn, deps) {
+function planTurnTail(session, turn, deps) {
 	const mode = resolveTurnTailMode(deps.settings);
 	const noisePlan = collectNoise(deps.scan, turn, noiseRules(deps.noise));
 	const noiseSummary = {
@@ -1435,12 +1505,18 @@ function planAndPublishTurnTail(session, turn, deps) {
 	const brake = deps.settings.sediment;
 	const gated = (brake?.floorCapTokens ?? 0) > 0 || (brake?.floorFraction ?? 0) > 0;
 	const floor = gated ? resolveTurnTailFloor(deps.contextWindow, brake) : 0;
+	const denoiseFields = deps.denoiseStats === void 0 ? {} : {
+		...deps.denoiseStats.semanticMs === void 0 ? {} : { semanticMs: deps.denoiseStats.semanticMs },
+		...deps.denoiseStats.waitedMs === void 0 ? {} : { waitedMs: deps.denoiseStats.waitedMs },
+		...deps.denoiseStats.failedSegments === void 0 ? {} : { failedSegments: deps.denoiseStats.failedSegments }
+	};
 	const record = (entry) => {
 		try {
 			deps.record?.({
 				ts: (/* @__PURE__ */ new Date()).toISOString(),
 				sessionId: String(session.id),
 				...entry,
+				...denoiseFields,
 				floor: Number.isFinite(floor) ? floor : null,
 				liveTokens: deps.liveTokens,
 				contextWindow: deps.contextWindow ?? null
@@ -1449,25 +1525,26 @@ function planAndPublishTurnTail(session, turn, deps) {
 			deps.warn?.("record-failed", error);
 		}
 	};
-	if (isMidTurnForcedCompaction(deps.compactionProbes, turn)) {
+	const skip = (reason, counters = {}, noise = noiseSummary) => {
 		record({
 			turn,
 			mode: mode.mode,
 			decision: "skipped",
-			reason: "yield-mid-turn-compaction",
+			reason,
 			tokensBefore: 0,
 			tokensAfter: 0,
-			errorLinesCount: 0,
-			redundantCount: 0,
-			noise: noiseSummary
+			errorLinesCount: counters.errorLinesCount ?? 0,
+			redundantCount: counters.redundantCount ?? 0,
+			noise
 		});
-		return {
+		return { outcome: {
 			decision: "skipped",
-			reason: "yield-mid-turn-compaction",
+			reason,
 			mode: mode.mode,
-			noise: noiseSummary
-		};
-	}
+			noise
+		} };
+	};
+	if (isMidTurnForcedCompaction(deps.compactionProbes, turn)) return skip("yield-mid-turn-compaction");
 	let surface = [...deps.scan.surfaceSeqs];
 	let foldedNoise = 0;
 	let noiseTokens = 0;
@@ -1499,60 +1576,13 @@ function planAndPublishTurnTail(session, turn, deps) {
 	} catch (error) {
 		deps.warn?.(`noise-${hit.rule}-threw`, error);
 	}
-	if (mode.mode === "off") {
-		record({
-			turn,
-			mode: mode.mode,
-			decision: "skipped",
-			reason: "mode-off",
-			tokensBefore: 0,
-			tokensAfter: 0,
-			errorLinesCount: 0,
-			redundantCount: 0,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		});
-		return {
-			decision: "skipped",
-			reason: "mode-off",
-			mode: mode.mode,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		};
-	}
-	if (mode.mode === "tail-trim") {
-		record({
-			turn,
-			mode: mode.mode,
-			decision: "skipped",
-			reason: "delegated-tail-trim",
-			tokensBefore: 0,
-			tokensAfter: 0,
-			errorLinesCount: 0,
-			redundantCount: 0,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		});
-		return {
-			decision: "skipped",
-			reason: "delegated-tail-trim",
-			mode: mode.mode,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		};
-	}
+	const noiseLanded = {
+		...noiseSummary,
+		hits: foldedNoise,
+		tokens: noiseTokens
+	};
+	if (mode.mode === "off") return skip("mode-off", {}, noiseLanded);
+	if (mode.mode === "tail-trim") return skip("delegated-tail-trim", {}, noiseLanded);
 	const gate = gated ? evaluateTurnTailGate({
 		enabled: true,
 		liveTokens: deps.liveTokens,
@@ -1561,64 +1591,15 @@ function planAndPublishTurnTail(session, turn, deps) {
 		...brake?.floorFraction === void 0 ? {} : { floorFraction: brake.floorFraction },
 		...brake?.floorCapTokens === void 0 ? {} : { floorCapTokens: brake.floorCapTokens }
 	}) : null;
-	if (gate !== null && !gate.decision) {
-		record({
-			turn,
-			mode: mode.mode,
-			decision: "skipped",
-			reason: gate.reason,
-			tokensBefore: 0,
-			tokensAfter: 0,
-			errorLinesCount: 0,
-			redundantCount: 0,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		});
-		return {
-			decision: "skipped",
-			reason: gate.reason,
-			mode: mode.mode,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		};
-	}
+	if (gate !== null && !gate.decision) return skip(gate.reason, {}, noiseLanded);
 	const excluded = noisePlan.excludedSeqs;
 	const cardable = deps.projectedEvents.filter((event) => !excluded.has(event.seq));
 	const delta = computeTurnDelta(cardable, turn);
-	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0);
-	if (card === null) {
-		record({
-			turn,
-			mode: mode.mode,
-			decision: "skipped",
-			reason: delta.hasRichBlocks ? "rich-blocks" : "empty-delta",
-			tokensBefore: 0,
-			tokensAfter: 0,
-			errorLinesCount: delta.errorLines.length,
-			redundantCount: delta.redundantSeqs.length,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		});
-		return {
-			decision: "skipped",
-			reason: delta.hasRichBlocks ? "rich-blocks" : "empty-delta",
-			mode: mode.mode,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		};
-	}
+	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id));
+	if (card === null) return skip(delta.hasRichBlocks ? "rich-blocks" : "empty-delta", {
+		errorLinesCount: delta.errorLines.length,
+		redundantCount: delta.redundantSeqs.length
+	}, noiseLanded);
 	const saving = card.sourceTokens - card.retainedTokens;
 	if (saving <= 0) {
 		record({
@@ -1630,22 +1611,14 @@ function planAndPublishTurnTail(session, turn, deps) {
 			tokensAfter: card.retainedTokens,
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
+			noise: noiseLanded
 		});
-		return {
+		return { outcome: {
 			decision: "skipped",
 			reason: "no-gain",
 			mode: mode.mode,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		};
+			noise: noiseLanded
+		} };
 	}
 	const guardRatio = deps.rewriteGuardRatio ?? 3;
 	const tailTokens = deps.tailTokens ?? 0;
@@ -1659,22 +1632,14 @@ function planAndPublishTurnTail(session, turn, deps) {
 			tokensAfter: card.retainedTokens,
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
+			noise: noiseLanded
 		});
-		return {
+		return { outcome: {
 			decision: "skipped",
 			reason: "rewrite-guard",
 			mode: mode.mode,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		};
+			noise: noiseLanded
+		} };
 	}
 	const shadowed = delta.omittedSeqs.filter((seq) => !excluded.has(seq)).sort((a, b) => a - b);
 	const owned = new Set(shadowed);
@@ -1687,56 +1652,85 @@ function planAndPublishTurnTail(session, turn, deps) {
 	const spanSeqs = firstPosition === void 0 || lastPosition === void 0 ? [] : surface.slice(firstPosition, lastPosition + 1);
 	const firstSeq = spanSeqs[0];
 	const lastSeq = spanSeqs[spanSeqs.length - 1];
-	if (firstSeq === void 0 || lastSeq === void 0) {
-		record({
+	if (firstSeq === void 0 || lastSeq === void 0) return skip("empty-span", {
+		errorLinesCount: delta.errorLines.length,
+		redundantCount: delta.redundantSeqs.length
+	}, noiseLanded);
+	return {
+		outcome: {
+			decision: "skipped",
+			reason: "planned",
+			mode: mode.mode,
+			noise: noiseLanded,
+			card,
+			seqsBefore: spanSeqs.length
+		},
+		landing: {
 			turn,
 			mode: mode.mode,
-			decision: "skipped",
-			reason: "empty-span",
-			tokensBefore: card.sourceTokens,
-			tokensAfter: card.retainedTokens,
+			text: card.text,
+			card,
+			sourceTokens: card.sourceTokens,
+			retainedTokens: card.retainedTokens,
+			saving,
+			spanSeqs,
+			firstSeq,
+			lastSeq,
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		});
-		return {
-			decision: "skipped",
-			reason: "empty-span",
-			mode: mode.mode,
-			noise: {
-				...noiseSummary,
-				hits: foldedNoise,
-				tokens: noiseTokens
-			}
-		};
-	}
-	const published = publishTextOverSpan(session, card.text, card.sourceTokens, {
-		startSeq: firstSeq,
-		endSeq: lastSeq,
-		shadowedSeqs: spanSeqs
-	});
-	record({
-		turn,
-		mode: mode.mode,
-		decision: published.ok ? "landed" : "skipped",
-		reason: published.reason,
-		spanSeqs: [firstSeq, lastSeq],
-		tokensBefore: card.sourceTokens,
-		tokensAfter: card.retainedTokens,
-		errorLinesCount: delta.errorLines.length,
-		redundantCount: delta.redundantSeqs.length,
-		noise: {
-			...noiseSummary,
-			hits: foldedNoise,
-			tokens: noiseTokens
+			noise: noiseLanded
 		}
+	};
+}
+/**
+* Publish one planned landing (the ONLY append in the card path).
+*
+* Kept separate from planning so the semantic tier can land the same plan after
+* its residual segments resolved, and so `turn/end` stays a bounded,
+* synchronous decision when the tier is off.
+* @param session - the owning session.
+* @param plan - the plan produced by {@link planTurnTail}.
+* @param deps - the same deps the plan was built from (record/warn/onLanded).
+* @returns the published outcome (never throws).
+*/
+function landTurnTail(session, plan, deps) {
+	const landing = plan.landing;
+	if (landing === void 0) return plan.outcome;
+	const published = publishTextOverSpan(session, landing.text, landing.sourceTokens, {
+		startSeq: landing.firstSeq,
+		endSeq: landing.lastSeq,
+		shadowedSeqs: landing.spanSeqs
 	});
+	const floor = 0;
+	const denoiseFields = deps.denoiseStats === void 0 ? {} : {
+		...deps.denoiseStats.semanticMs === void 0 ? {} : { semanticMs: deps.denoiseStats.semanticMs },
+		...deps.denoiseStats.waitedMs === void 0 ? {} : { waitedMs: deps.denoiseStats.waitedMs },
+		...deps.denoiseStats.failedSegments === void 0 ? {} : { failedSegments: deps.denoiseStats.failedSegments }
+	};
+	try {
+		deps.record?.({
+			ts: (/* @__PURE__ */ new Date()).toISOString(),
+			sessionId: String(session.id),
+			turn: landing.turn,
+			mode: landing.mode,
+			decision: published.ok ? "landed" : "skipped",
+			reason: published.reason,
+			spanSeqs: [landing.firstSeq, landing.lastSeq],
+			tokensBefore: landing.sourceTokens,
+			tokensAfter: landing.retainedTokens,
+			errorLinesCount: landing.errorLinesCount,
+			redundantCount: landing.redundantCount,
+			noise: landing.noise,
+			...denoiseFields,
+			floor,
+			liveTokens: deps.liveTokens,
+			contextWindow: deps.contextWindow ?? null
+		});
+	} catch (error) {
+		deps.warn?.("record-failed", error);
+	}
 	if (published.ok) try {
-		deps.onLanded?.(saving, card, published.replacementSeq ?? 0);
+		deps.onLanded?.(landing.saving, landing.card, published.replacementSeq ?? 0);
 	} catch (error) {
 		deps.warn?.("on-landed-failed", error);
 	}
@@ -1744,17 +1738,583 @@ function planAndPublishTurnTail(session, turn, deps) {
 	return {
 		decision: published.ok ? "landed" : "skipped",
 		reason: published.reason,
-		mode: mode.mode,
-		noise: {
-			...noiseSummary,
-			hits: foldedNoise,
-			tokens: noiseTokens
-		},
-		card,
+		mode: landing.mode,
+		noise: landing.noise,
+		card: landing.card,
 		...published.replacementSeq === void 0 ? {} : { replacementSeq: published.replacementSeq },
-		seqsBefore: spanSeqs.length
+		seqsBefore: landing.spanSeqs.length
 	};
 }
+/**
+* Plan and publish one turn tail in one synchronous call.
+*
+* Kept as the compatibility entry point (every existing test and the off-switch
+* path call it): with the semantic tier off this is byte-for-byte the old
+* behaviour.
+* @param session - the owning session.
+* @param turn - the turn being closed.
+* @param deps - projection, settings and callbacks for this turn.
+* @returns the published outcome.
+*/
+function planAndPublishTurnTail(session, turn, deps) {
+	return landTurnTail(session, planTurnTail(session, turn, deps), deps);
+}
+//#endregion
+//#region src/runtime/denoise/config.ts
+/** Neutral defaults: everything off, nothing changes for an unconfigured host. */
+const DEFAULT_DENOISE_CONFIG = Object.freeze({
+	enabled: false,
+	tailWaitMs: 2500,
+	concurrency: 2,
+	maxSegmentsPerTurn: 12,
+	providerKind: "aux",
+	chunkTokens: 8e3,
+	maxChunks: 4,
+	reasoningTokens: 2e3
+});
+function clamp(value, min, max, fallback) {
+	if (value === void 0 || !Number.isFinite(value)) return fallback;
+	return Math.min(max, Math.max(min, Math.round(value)));
+}
+/**
+* Project the persisted sediment section onto the denoise knobs.
+*
+* `enabled` additionally requires a configured fold endpoint (`foldMode`):
+* switching denoise on without an endpoint would only ever produce mechanical
+* lines while paying the dispatch cost, so it reads as off.
+* @param settings - the sediment section (may be undefined).
+* @returns the resolved knobs.
+*/
+function denoiseConfigFromSettings(settings) {
+	if (settings === void 0) return DEFAULT_DENOISE_CONFIG;
+	const foldConfigured = settings.foldMode === "host" || settings.foldMode === "direct";
+	return {
+		enabled: settings.denoiseEnabled === true && foldConfigured,
+		tailWaitMs: clamp(settings.denoiseTailWaitMs, 0, 5e3, DEFAULT_DENOISE_CONFIG.tailWaitMs),
+		concurrency: clamp(settings.denoiseConcurrency, 1, 4, DEFAULT_DENOISE_CONFIG.concurrency),
+		maxSegmentsPerTurn: clamp(settings.denoiseMaxSegmentsPerTurn, 1, 16, DEFAULT_DENOISE_CONFIG.maxSegmentsPerTurn),
+		providerKind: settings.denoiseProviderKind === "main" ? "main" : "aux",
+		chunkTokens: clamp(settings.denoiseChunkTokens, 1e3, 16e3, DEFAULT_DENOISE_CONFIG.chunkTokens),
+		maxChunks: clamp(settings.denoiseMaxChunks, 1, 8, DEFAULT_DENOISE_CONFIG.maxChunks),
+		reasoningTokens: clamp(settings.denoiseReasoningTokens, 0, 8e3, DEFAULT_DENOISE_CONFIG.reasoningTokens)
+	};
+}
+//#endregion
+//#region src/runtime/denoise/prompt.ts
+/** Section headings the product MUST carry (deterministic check in validate). */
+const FACTS_HEADING = "【事实】";
+const CONCLUSIONS_HEADING = "【结论】";
+/** The v2 system prompt. Changing it requires bumping DENOISE_PROMPT_VERSION. */
+const DENOISE_SYSTEM = [
+	"你是编码代理会话的压缩器。材料是本轮新增内容。输出两段，不要别的内容：",
+	`${FACTS_HEADING}每行一条，最多 8 行，以 - 开头。必须逐字保留材料里出现的文件路径（含盘符）、`,
+	"命令、错误码/错误串、关键标识符；只写材料里确实出现的，不推测。",
+	`${CONCLUSIONS_HEADING}最多 3 行，以 - 开头。写本轮确定下来的决定/事实/下一步。没有就写 - （无）。`,
+	"禁止复述材料原文段落，禁止客套，禁止编造路径或数字。",
+	"材料里出现否定性事实（0 命中、未找到、不存在、命令无输出）时必须写进【事实】，不得省略。"
+].join("\n");
+/**
+* Build one segment's prompt.
+* @param segment - the segment being denoised.
+* @param upcoming - optional progress-board expectations ('' keeps the section out).
+* @returns the system/user pair; the user body never contains a literal line.
+*/
+function buildDenoisePrompt(segment, upcoming) {
+	const sections = [];
+	const literals = segment.literal.filter((token) => token.trim() !== "");
+	if (literals.length > 0) sections.push(`Must keep verbatim:\n${literals.map((token) => `- ${token}`).join("\n")}`);
+	const expectation = upcoming?.trim() ?? "";
+	if (expectation !== "") sections.push(`Expected next (progress board, do not summarize):\n${expectation}`);
+	sections.push(`Material:\n${segment.body}`);
+	return {
+		system: DENOISE_SYSTEM,
+		user: sections.join("\n\n")
+	};
+}
+const ERROR_LINE$1 = /(?:\[exit code:\s*(?!0\b)-?\d+\s*\]|\[Command finished with exit code\s+(?!0\b)-?\d+\]|\bexit_code=\s*(?!0\b)-?\d+|\b(?:error|stderr|Traceback|Exception|fatal|panic|failed|failure|throw(?:s|n)?)\b|\bE[A-Z]{2,}\d+|\bat\s+\d+(?::\d+)?\b)/iu;
+const PATH_LINE = /(?:[A-Za-z]:[\\/][^\s'"]{3,}|(?:^|[\s'"`(])(?:[\w.@-]+[\\/]){1,}[\w.@-]+\.\w{1,8}\b)/gu;
+const COMMAND_LINE = /^\s*[$>]\s+\S+/;
+/**
+* Longest line from which a path is still treated as a must-keep literal. A
+* path inside a 400-char log line is incidental; a path in a short line is a
+* reference the product is expected to carry.
+*/
+const PATH_LINE_MAX_CHARS = 240;
+/**
+* Ceiling on literal tokens per segment. It must not exceed the prompt's fact
+* budget (8 lines): asking for 17 verbatim tokens in an 8-line answer is a
+* contract the model cannot satisfy, and it degraded EVERY big read on the real
+* endpoint (measured: 9 of 17 paths missing). Errors and commands sort first,
+* so the cap never drops one of them.
+*/
+const MAX_LITERAL_PER_SEGMENT = 8;
+const SEQ_POINTER = /session:\/\/[^\s]+\/event\/\d+/gu;
+/** Deterministic, order-independent key for one unit's identity. */
+function segmentKey(messageIds, literal, version = 2) {
+	const literalSet = [...new Set(literal)].sort().join("\0");
+	return `dv${String(version)}:${messageIds.join(",")}:${estimateTextTokens(literalSet).toString(36)}:${String(literalSet.length)}`;
+}
+/** Extract the verbatim tokens of one text blob (paths, commands, errors, seqs). */
+function splitLiteral(text) {
+	if (text === "") return {
+		literal: [],
+		body: ""
+	};
+	const literal = [];
+	const bodyLines = [];
+	for (const raw of text.split("\n")) {
+		const line = raw.trim();
+		if (line === "") continue;
+		const isError = ERROR_LINE$1.test(line);
+		const isCommand = COMMAND_LINE.test(line);
+		const pointers = line.match(SEQ_POINTER) ?? [];
+		if (isError || isCommand || pointers.length > 0) {
+			literal.push(line);
+			for (const pointer of pointers) literal.push(pointer);
+			continue;
+		}
+		if (line.length <= PATH_LINE_MAX_CHARS) for (const match of line.match(PATH_LINE) ?? []) {
+			const path = match.trim().replace(/^[\s'"`(]+/u, "").replace(/[\s'"`)]+$/u, "");
+			if (path !== "") literal.push(path);
+		}
+		bodyLines.push(line);
+	}
+	const unique = [...new Set(literal)];
+	const errors = unique.filter((token) => ERROR_LINE$1.test(token) || COMMAND_LINE.test(token));
+	const rest = unique.filter((token) => !errors.includes(token));
+	return {
+		literal: [...errors, ...rest].slice(0, MAX_LITERAL_PER_SEGMENT),
+		body: bodyLines.join("\n")
+	};
+}
+/**
+* Render one unit's narrative material (roles kept, so the model sees turn
+* shape). A reasoning-role message is trimmed to its budget: the scratchpad is
+* the first thing worth cutting, and it never disappears silently — the marker
+* says it was trimmed.
+*/
+function unitBody(unit, reasoningTokens) {
+	return unit.messages.map((message) => {
+		const parts = [`${`[${message.role}${message.toolName === void 0 ? "" : `:${message.toolName}`}]`} ${message.text}`];
+		if (message.reasoning !== void 0 && message.reasoning.trim() !== "") parts.push(`[reasoning] ${trimReasoning(message.reasoning, reasoningTokens)}`);
+		return parts.join("\n");
+	}).join("\n");
+}
+/** Split one oversize body by LINE at a depth boundary; never overlapping. */
+function splitOversizeUnit(unit, maxTokens) {
+	if (maxTokens <= 0) return null;
+	if (unit.tokens <= maxTokens) return [unit];
+	const messages = unit.messages;
+	if (messages.length !== 1) return null;
+	const only = messages[0];
+	if (only === void 0) return null;
+	const lines = only.text.split("\n");
+	const pieces = [];
+	let current = [];
+	let depth = 0;
+	let tokens = 0;
+	for (const line of lines) {
+		const opens = (line.match(/[\{\[\(]/gu) ?? []).length;
+		const closes = (line.match(/[\}\])]/gu) ?? []).length;
+		const lineTokens = estimateTextTokens(line);
+		const atBoundary = depth === 0;
+		if (current.length > 0 && atBoundary && tokens + lineTokens > maxTokens) {
+			pieces.push(current);
+			current = [];
+			tokens = 0;
+		}
+		current.push(line);
+		tokens += lineTokens;
+		depth += opens - closes;
+		if (depth < 0) depth = 0;
+	}
+	if (current.length > 0) pieces.push(current);
+	if (pieces.length <= 1) return null;
+	return pieces.map((piece) => ({
+		messages: [{
+			...only,
+			text: piece.join("\n")
+		}],
+		tokens: estimateTextTokens(piece.join("\n"))
+	}));
+}
+/**
+* Build this turn's segments.
+* @param messages - one turn in surface order (already ingested/denoised).
+* @param turn - the turn number the segments belong to.
+* @param options - split budget and segment ceiling.
+* @returns segments in (turn, unitIndex) order; empty when there is nothing to do.
+*/
+function buildSegments(messages, turn, options = {}) {
+	if (messages.length === 0) return [];
+	const deduped = dedupeSameTurn(messages);
+	const maxTokens = Math.max(1, options.maxTokens ?? 8e3);
+	const maxSegments = Math.max(1, options.maxSegments ?? 12);
+	const out = [];
+	let unitIndex = 0;
+	for (const unit of atomicUnits(deduped)) {
+		const pieces = splitOversizeUnit(unit, maxTokens) ?? [unit];
+		for (const piece of pieces) {
+			const messageIds = piece.messages.map((message) => message.id);
+			const { literal, body } = splitLiteral(unitBody(piece, options.reasoningTokens ?? 2e3));
+			const startSeq = piece.messages[0]?.seq ?? 0;
+			const endSeq = piece.messages[piece.messages.length - 1]?.seq ?? startSeq;
+			out.push({
+				key: segmentKey(messageIds, literal),
+				turn,
+				unitIndex,
+				messageIds,
+				startSeq,
+				endSeq,
+				literal,
+				body,
+				tokens: estimateTextTokens(body),
+				degraded: body.trim() === ""
+			});
+			unitIndex += 1;
+			if (out.length >= maxSegments) return out;
+		}
+	}
+	return out;
+}
+/** Mechanical fallback line for one segment (model unavailable / validation failed). */
+function ruleLineForSegment(segment) {
+	const parts = [];
+	for (const token of segment.literal.slice(0, 6)) parts.push(`- ${token}`);
+	if (parts.length === 0) {
+		const head = segment.body.split("\n").find((line) => line.trim() !== "") ?? "";
+		parts.push(`- ${head.trim().slice(0, 120) || "(空切片)"}`);
+	}
+	return parts.join("\n");
+}
+/**
+* Marker appended when reasoning was trimmed to the budget (task_8.10). The
+* name is part of the contract: a downstream reader must be able to tell a
+* budgeted scratchpad from a model that simply had nothing to say.
+*/
+const REASONING_TRIMMED = "[reasoning-trimmed]";
+/**
+* Trim reasoning material to a token budget (plan cci-segment-denoise
+* task_8.10). Reasoning is the model's scratchpad: it carries real decisions but
+* is the first thing to cut. Over budget, the first sentence and the LAST line
+* (the conclusion) survive and the rest is marked `...[trimmed]`.
+* @param text - the reasoning body.
+* @param maxTokens - budget (0 = drop it entirely).
+* @returns the (possibly trimmed) text.
+*/
+function trimReasoning(text, maxTokens) {
+	if (text.trim() === "") return "";
+	if (maxTokens <= 0) return REASONING_TRIMMED;
+	if (estimateTextTokens(text) <= maxTokens) return text;
+	const lines = text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+	if (lines.length === 0) return REASONING_TRIMMED;
+	const head = lines[0] ?? "";
+	const tail = lines.length > 1 ? lines[lines.length - 1] ?? "" : "";
+	return `${tail === "" || tail === head ? head : `${head}\n${tail}`}\n${REASONING_TRIMMED}`;
+}
+//#endregion
+//#region src/runtime/denoise/validate.ts
+/**
+* Deterministic validation of a denoised segment (plan cci-segment-denoise
+* Phase 1/2). The model's answer is only accepted when:
+*
+*  1. both `【事实】` and `【结论】` sections are present, and
+*  2. every literal token of THAT segment appears verbatim in the facts block.
+*
+* A miss is never repaired by a retry loop: the segment falls back to its
+* mechanical rule line, so the card can never lose a path or an error string.
+*
+* @module runtime/denoise/validate
+*/
+/** Split the model's answer into the two contract sections. */
+function parseSections(text) {
+	const factsIndex = text.indexOf(FACTS_HEADING);
+	const conclusionsIndex = text.indexOf(CONCLUSIONS_HEADING);
+	if (factsIndex < 0 || conclusionsIndex < 0) return {
+		ok: false,
+		facts: "",
+		conclusions: "",
+		missing: [...factsIndex < 0 ? [FACTS_HEADING] : [], ...conclusionsIndex < 0 ? [CONCLUSIONS_HEADING] : []]
+	};
+	const factsEnd = conclusionsIndex > factsIndex ? conclusionsIndex : text.length;
+	const facts = text.slice(factsIndex + 4, factsEnd).trim();
+	const conclusions = conclusionsIndex > factsIndex ? text.slice(conclusionsIndex + 4).trim() : "";
+	if (facts === "") return {
+		ok: false,
+		facts,
+		conclusions,
+		missing: [FACTS_HEADING]
+	};
+	return {
+		ok: true,
+		facts,
+		conclusions,
+		missing: []
+	};
+}
+/** Normalise one token for the containment check (trim only, case sensitive). */
+function normalise(token) {
+	return token.trim();
+}
+/**
+* Check that every literal token survives verbatim.
+* @param text - the model's facts block (or the whole answer).
+* @param literal - the segment's must-keep tokens.
+* @returns ok plus the missing tokens (deduped, in input order).
+*/
+function validateLiteral(text, literal) {
+	const haystack = text;
+	const missing = [];
+	const seen = /* @__PURE__ */ new Set();
+	for (const raw of literal) {
+		const token = normalise(raw);
+		if (token === "" || seen.has(token)) continue;
+		seen.add(token);
+		if (!haystack.includes(token)) missing.push(token);
+	}
+	return {
+		ok: missing.length === 0,
+		missing
+	};
+}
+/**
+* Negative facts in the material (plan cci-segment-denoise task_5b.3):
+* "0 matches", "not found", "no output". A summary that drops one turns a
+* settled question back into an open one.
+*/
+const NEGATIVE_FACT = /(?:\b0\s+(?:matches|results|files|hits|rows)\b|\bno\s+(?:matches|results|output|files)\b|\bnot\s+found\b|\bnothing\s+(?:found|matched)\b|未找到|不存在|无匹配|无输出|没有匹配)/iu;
+/**
+* Whether the material carries a negative fact the product failed to mention.
+* @param material - the segment body sent to the model.
+* @param answer - the accepted product text.
+* @returns the matched negative fact, or undefined when nothing is at risk.
+*/
+function missingNegativeFact(material, answer) {
+	const match = material.match(NEGATIVE_FACT);
+	if (match === null) return void 0;
+	const fact = match[0];
+	return answer.includes(fact) ? void 0 : fact;
+}
+/**
+* Validate one answer end to end.
+* @param answer - the raw model output.
+* @param literal - the segment's must-keep tokens.
+* @returns the accepted text (both sections) or the failure reason.
+*/
+function validateDenoiseAnswer(answer, literal) {
+	const sections = parseSections(answer);
+	if (!sections.ok) return {
+		ok: false,
+		text: "",
+		missing: sections.missing,
+		reason: "missing-sections"
+	};
+	const verdict = validateLiteral(sections.facts, literal);
+	const text = sections.conclusions === "" ? `${FACTS_HEADING}\n${sections.facts}` : `${FACTS_HEADING}\n${sections.facts}\n${CONCLUSIONS_HEADING}\n${sections.conclusions}`;
+	if (!verdict.ok) return {
+		ok: false,
+		text: "",
+		missing: verdict.missing,
+		reason: "missing-literal"
+	};
+	return {
+		ok: true,
+		text,
+		missing: []
+	};
+}
+function withTimeout(signal, timeoutMs) {
+	const timeout = AbortSignal.timeout(timeoutMs);
+	if (signal === void 0) return timeout;
+	return typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : timeout;
+}
+/** Bounded, deduplicating, abortable segment denoiser for one session. */
+var SegmentDenoiser = class {
+	inFlight = /* @__PURE__ */ new Map();
+	queue = [];
+	done = /* @__PURE__ */ new Map();
+	controller = new AbortController();
+	now;
+	closed = false;
+	options;
+	constructor(options) {
+		this.options = options;
+		this.now = options.now ?? Date.now;
+	}
+	/** Abort signal shared by every call of this denoiser. */
+	get signal() {
+		return this.controller.signal;
+	}
+	/** How many calls are in flight right now (tests + status surfaces). */
+	get inFlightCount() {
+		return this.inFlight.size;
+	}
+	/** How many segments are queued behind the concurrency ceiling. */
+	get queuedCount() {
+		return this.queue.length;
+	}
+	/**
+	* Offer one segment. Returns immediately; never throws.
+	* @param segment - the segment to denoise.
+	* @returns whether a call was started (false = duplicate, cached, or queued).
+	*/
+	offer(segment) {
+		if (this.closed) return false;
+		if (this.inFlight.has(segment.key) || this.done.has(segment.key)) return false;
+		const cached = this.options.store?.entryForMessageId(segment.messageIds[0] ?? "");
+		if (cached !== void 0 && cached.key === segment.key) {
+			this.done.set(segment.key, {
+				key: segment.key,
+				turn: segment.turn,
+				unitIndex: segment.unitIndex,
+				text: cached.text,
+				failed: false,
+				startSeq: segment.startSeq,
+				endSeq: segment.endSeq,
+				ms: 0
+			});
+			return false;
+		}
+		if (segment.degraded) {
+			this.done.set(segment.key, this.mechanical(segment, 0));
+			return false;
+		}
+		if (this.inFlight.size >= Math.max(1, this.options.concurrency)) {
+			this.queue.push(segment);
+			return false;
+		}
+		this.start(segment);
+		return true;
+	}
+	start(segment) {
+		const startedAt = this.now();
+		const promise = this.run(segment, startedAt).catch(() => this.mechanical(segment, this.now() - startedAt)).then((result) => {
+			this.inFlight.delete(segment.key);
+			this.done.set(segment.key, result);
+			this.drain();
+			return result;
+		});
+		this.inFlight.set(segment.key, {
+			segment,
+			promise
+		});
+	}
+	drain() {
+		if (this.closed) return;
+		const ceiling = Math.max(1, this.options.concurrency);
+		while (this.inFlight.size < ceiling && this.queue.length > 0) {
+			const next = this.queue.shift();
+			if (next === void 0) return;
+			if (this.done.has(next.key) || this.inFlight.has(next.key)) continue;
+			this.start(next);
+		}
+	}
+	mechanical(segment, ms) {
+		return {
+			key: segment.key,
+			turn: segment.turn,
+			unitIndex: segment.unitIndex,
+			text: ruleLineForSegment(segment),
+			failed: true,
+			startSeq: segment.startSeq,
+			endSeq: segment.endSeq,
+			ms
+		};
+	}
+	async run(segment, startedAt) {
+		const ask = this.options.ask;
+		if (ask === void 0) return this.mechanical(segment, this.now() - startedAt);
+		const prompt = buildDenoisePrompt(segment, this.options.upcoming?.(segment.turn));
+		const signal = withTimeout(this.controller.signal, this.options.timeoutMs ?? 12e3);
+		let answer;
+		try {
+			answer = await ask(prompt, signal);
+		} catch {
+			answer = void 0;
+		}
+		const ms = this.now() - startedAt;
+		if (typeof answer !== "string" || answer.trim() === "") return this.mechanical(segment, ms);
+		let verdict = validateDenoiseAnswer(answer, segment.literal);
+		if (verdict.ok && missingNegativeFact(segment.body, verdict.text) !== void 0) {
+			let retried;
+			try {
+				retried = await ask(prompt, withTimeout(this.controller.signal, this.options.timeoutMs ?? 12e3));
+			} catch {
+				retried = void 0;
+			}
+			const retryVerdict = typeof retried === "string" && retried.trim() !== "" ? validateDenoiseAnswer(retried, segment.literal) : verdict;
+			const stillMissing = retryVerdict.ok ? missingNegativeFact(segment.body, retryVerdict.text) : void 0;
+			if (!retryVerdict.ok || stillMissing !== void 0) return this.mechanical(segment, ms);
+			verdict = retryVerdict;
+		}
+		if (!verdict.ok) return this.mechanical(segment, ms);
+		this.options.store?.putImmutable({
+			key: segment.key,
+			turn: segment.turn,
+			messageIds: [...segment.messageIds],
+			text: verdict.text,
+			tokens: estimateTextTokens(verdict.text),
+			model: this.options.model,
+			version: 1,
+			createdAt: this.now(),
+			startSeq: segment.startSeq,
+			endSeq: segment.endSeq
+		});
+		return {
+			key: segment.key,
+			turn: segment.turn,
+			unitIndex: segment.unitIndex,
+			text: verdict.text,
+			failed: false,
+			startSeq: segment.startSeq,
+			endSeq: segment.endSeq,
+			ms
+		};
+	}
+	/** Finished results of one turn, ordered by unit index. */
+	results(turn) {
+		return [...this.done.values()].filter((result) => result.turn === turn).sort((left, right) => left.unitIndex - right.unitIndex);
+	}
+	/**
+	* Wait for one turn's residual segments under a budget.
+	* @param turn - the turn whose results are wanted.
+	* @param budgetMs - maximum wait (0 = take whatever is already done).
+	* @param expected - every segment the turn dispatched (so `missing` is exact).
+	* @returns the accepted lines plus the wait/failure counters.
+	*/
+	async awaitTurn(turn, budgetMs, expected = []) {
+		const startedAt = this.now();
+		const deadline = startedAt + Math.max(0, budgetMs);
+		for (;;) {
+			const pending = expected.map((segment) => this.inFlight.get(segment.key)?.promise).filter((promise) => promise !== void 0);
+			if (expected.every((segment) => this.done.has(segment.key)) || pending.length === 0) break;
+			const remaining = deadline - this.now();
+			if (remaining <= 0) break;
+			await Promise.race([Promise.allSettled(pending), new Promise((resolve) => {
+				setTimeout(resolve, remaining);
+			})]);
+			if (this.now() >= deadline) break;
+		}
+		const waitedMs = this.now() - startedAt;
+		const finished = this.results(turn);
+		const missing = expected.filter((segment) => !this.done.has(segment.key)).map((segment) => segment.key);
+		return {
+			lines: finished.map((result) => result.text),
+			waitedMs,
+			failed: finished.filter((result) => result.failed).length + missing.length,
+			missing,
+			semanticMs: finished.reduce((sum, result) => sum + result.ms, 0)
+		};
+	}
+	/** Abort every in-flight call and forget all state (session dispose). */
+	release() {
+		this.closed = true;
+		this.queue.length = 0;
+		this.controller.abort();
+		this.inFlight.clear();
+		this.done.clear();
+	}
+};
 //#endregion
 //#region src/runtime/sediment-guard.ts
 /** Omnibus tool names that mark a PTC/code-mode session (both host lines). */
@@ -3171,6 +3731,7 @@ var ToolResultPruner = class extends Service {
 					try {
 						releaseSessionDigests(String(session.id));
 						releaseSessionDigestConfig(String(session.id));
+						this.releaseDenoise(session);
 					} catch {}
 					kickStatsBackfillOnDispose();
 					const line = getSavingsLedger().sessionSummaryLine(String(session.id));
@@ -3180,6 +3741,11 @@ var ToolResultPruner = class extends Service {
 		} catch {}
 		ctx.on("session/event", (session, event) => {
 			this.scanForSeededNativeSummary(session);
+			if (event.type === "tool/result") try {
+				this.offerDenoiseSegments(session, event);
+			} catch (error) {
+				this.auditFailure(session, "pressure", "sediment", error);
+			}
 			if (event.type === "compaction/summary") {
 				this.emitNativeSummaryAudit(session, event.seq, event.data);
 				return;
@@ -3351,7 +3917,7 @@ var ToolResultPruner = class extends Service {
 			}
 		}
 		if (!landed.some((entry) => entry.stage === "pressure")) this.auditHistoryEvaluation(session, policy, view, historyAllowed, historyOutcome);
-		if (resolveTurnTailMode({
+		if (this.turnTailExecutorActive(session) && resolveTurnTailMode({
 			...this.activeSettings(session),
 			tailTrim: { enabled: policy.tailTrim?.enabled === true }
 		}).mode === "tail-trim") {
@@ -3402,23 +3968,118 @@ var ToolResultPruner = class extends Service {
 		});
 		return snapshot;
 	}
+	denoisers = /* @__PURE__ */ new Map();
+	denoiseSegments = /* @__PURE__ */ new Map();
+	/** Resolved denoise knobs for a session (cheap; off is the default). */
+	denoiseConfig(session) {
+		return denoiseConfigFromSettings(this.activeSettings(session).sediment);
+	}
+	/** The (lazily created) denoiser of one session; undefined when off. */
+	denoiserFor(session, config) {
+		if (!config.enabled) return void 0;
+		const id = String(session.id);
+		const existing = this.denoisers.get(id);
+		if (existing !== void 0) return existing;
+		const settings = this.activeSettings(session).sediment;
+		const digestConfig = {
+			...digestConfigFromSettings(settings),
+			providerKind: config.providerKind
+		};
+		const { ask, model } = buildDigestAsk(this.ctx, settings, digestConfig, this.digestRoute(session));
+		const denoiser = new SegmentDenoiser({
+			...ask === void 0 ? {} : { ask },
+			model,
+			concurrency: config.concurrency,
+			timeoutMs: 12e3
+		});
+		this.denoisers.set(id, denoiser);
+		return denoiser;
+	}
+	/**
+	* Dispatch this turn's segments for one durable tool/result.
+	*
+	* The turn is read from the event's own `data.turn`; a segment already
+	* offered in this turn is not re-offered (the denoiser dedupes by key, and
+	* the per-turn list keeps `awaitTurn` able to name what is still missing).
+	*/
+	offerDenoiseSegments(session, event) {
+		const config = this.denoiseConfig(session);
+		if (!config.enabled) return;
+		const turn = looseData(event)?.turn;
+		if (typeof turn !== "number") return;
+		const denoiser = this.denoiserFor(session, config);
+		if (denoiser === void 0) return;
+		const messages = collectTurnMessages(looseEvents(session), turn);
+		if (messages.length === 0) return;
+		const segments = buildSegments(messages, turn, {
+			maxTokens: config.chunkTokens,
+			maxSegments: config.maxSegmentsPerTurn,
+			reasoningTokens: config.reasoningTokens
+		});
+		const id = String(session.id);
+		const known = this.denoiseSegments.get(id) ?? [];
+		const knownKeys = new Set(known.map((segment) => segment.key));
+		const added = segments.filter((segment) => !knownKeys.has(segment.key));
+		if (added.length === 0) return;
+		this.denoiseSegments.set(id, [...known, ...added]);
+		for (const segment of added) denoiser.offer(segment);
+	}
+	/** One-line landing log for both the mechanical and the deferred path. */
+	reportTurnTailLanded(session, turn, outcome) {
+		if (outcome.decision !== "landed") return;
+		this.ctx.logger.info("context-compression turn-tail landed (%s): turn %d mode=%s saved=%d tok noise=%d", String(session.id), turn, outcome.mode, (outcome.card?.sourceTokens ?? 0) - (outcome.card?.retainedTokens ?? 0), outcome.noise.tokens);
+	}
+	/** Release a session's denoise state (dispose: no dangling promises). */
+	releaseDenoise(session) {
+		const id = String(session.id);
+		this.denoisers.get(id)?.release();
+		this.denoisers.delete(id);
+		this.denoiseSegments.delete(id);
+	}
 	sedimentOrchestrators = /* @__PURE__ */ new WeakMap();
 	sedimentWatchers = /* @__PURE__ */ new WeakMap();
 	sedimentCuts = /* @__PURE__ */ new Map();
 	ptcAgingMemo = /* @__PURE__ */ new WeakMap();
 	/**
+	* Whether a turn-tail executor is actually running for this session.
+	*
+	* Plan cci-segment-denoise task_P1: the PTC exclusion gate used to be keyed
+	* on `sediment.enabled` alone, but `sedimentTurnEnd` no longer first-returns
+	* on that switch — mode selection moved into `resolveTurnTailMode`, so
+	* `sediment.enabled=false` + `tailTrim.enabled=true` still runs an executor.
+	* The gate must therefore be the SAME expression the executor seam uses,
+	* never a second, divergent condition.
+	*/
+	turnTailExecutorActive(session) {
+		const policy = this.activePolicy(session);
+		return turnTailExecutorActive({
+			...this.activeSettings(session),
+			tailTrim: { enabled: policy?.tailTrim?.enabled === true }
+		});
+	}
+	/**
 	* PTC aging short-circuit (T3.10): when an omnibus runner is registered and
 	* no direct write-family tool call is observed in the session, the regex
 	* superseded predicate is blind (writes fold into run_code bodies) — the
-	* rule-based aging branch is disabled for that session. Active only while
-	* the sediment gate is on: with default-off settings the existing readState
-	* behavior is byte-identical.
+	* rule-based aging branch is disabled for that session. Active only while a
+	* turn-tail executor runs: with no executor the existing readState behavior
+	* is byte-identical.
+	*
+	* task_P2: the memo key carries the resolved mode and the readState switch as
+	* well as the event count, so flipping a switch or swapping the profile
+	* inside a live session invalidates the cached verdict immediately.
 	*/
 	ptcAgingBlocked(session) {
-		if (this.activeSettings(session).sediment?.enabled !== true) return false;
+		if (!this.turnTailExecutorActive(session)) return false;
+		const policy = this.activePolicy(session);
+		const readState = policy?.presetOptions?.readState === true;
+		const mode = resolveTurnTailMode({
+			...this.activeSettings(session),
+			tailTrim: { enabled: policy?.tailTrim?.enabled === true }
+		}).mode;
 		const events = looseEvents(session);
 		const memo = this.ptcAgingMemo.get(session);
-		if (memo !== void 0 && memo.events === events.length) return memo.blocked;
+		if (memo !== void 0 && memo.events === events.length && memo.mode === mode && memo.readState === readState) return memo.blocked;
 		let blocked = false;
 		const hasTool = (name) => {
 			try {
@@ -3444,6 +4105,8 @@ var ToolResultPruner = class extends Service {
 		}
 		this.ptcAgingMemo.set(session, {
 			events: events.length,
+			mode,
+			readState,
 			blocked
 		});
 		return blocked;
@@ -3475,7 +4138,7 @@ var ToolResultPruner = class extends Service {
 		const view = measureForCompaction(this.ctx, session);
 		const callInfo = this.turnTailCallInfo(events);
 		const sediment = settings.sediment;
-		const outcome = planAndPublishTurnTail(session, turn, {
+		const deps = {
 			settings: {
 				...settings,
 				tailTrim: { enabled: policy?.tailTrim?.enabled === true }
@@ -3530,8 +4193,47 @@ var ToolResultPruner = class extends Service {
 				this.ctx.logger.debug?.("context-compression turn-tail %s (%s)", reason, String(session.id));
 				if (error !== void 0) this.auditFailure(session, "pressure", "sediment", error);
 			}
-		});
-		if (outcome.decision === "landed") this.ctx.logger.info("context-compression turn-tail landed (%s): turn %d mode=%s saved=%d tok noise=%d", String(session.id), turn, outcome.mode, (outcome.card?.sourceTokens ?? 0) - (outcome.card?.retainedTokens ?? 0), outcome.noise.tokens);
+		};
+		const denoiseConfig = this.denoiseConfig(session);
+		const denoiser = denoiseConfig.enabled ? this.denoiserFor(session, denoiseConfig) : void 0;
+		const expected = denoiseConfig.enabled ? this.denoiseSegments.get(String(session.id)) ?? [] : [];
+		let outcome;
+		if (denoiser === void 0 || expected.length === 0) outcome = planAndPublishTurnTail(session, turn, deps);
+		else {
+			const plan = planTurnTail(session, turn, deps);
+			outcome = {
+				decision: "skipped",
+				reason: "deferred-denoise",
+				mode: plan.outcome.mode,
+				noise: plan.outcome.noise
+			};
+			deferOutsideAppend(session, () => {
+				(async () => {
+					try {
+						const awaited = await denoiser.awaitTurn(turn, denoiseConfig.tailWaitMs, expected);
+						const semantics = awaited.lines.join("\n");
+						const semanticDeps = {
+							...deps,
+							...semantics.trim() === "" ? {} : { semantics },
+							denoiseStats: {
+								semanticMs: awaited.semanticMs,
+								waitedMs: awaited.waitedMs,
+								failedSegments: awaited.failed
+							}
+						};
+						const landed = landTurnTail(session, semantics.trim() === "" ? plan : planTurnTail(session, turn, semanticDeps), semanticDeps);
+						this.reportTurnTailLanded(session, turn, landed);
+					} catch (error) {
+						this.auditFailure(session, "pressure", "sediment", error);
+					} finally {
+						this.denoiseSegments.delete(String(session.id));
+					}
+				})();
+			}, (error) => {
+				this.auditFailure(session, "pressure", "sediment", error);
+			});
+		}
+		this.reportTurnTailLanded(session, turn, outcome);
 		this.scheduleTurnDigest(session, turn, settings, events);
 	}
 	/**

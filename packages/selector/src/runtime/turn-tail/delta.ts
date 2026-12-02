@@ -27,6 +27,7 @@ import type { SurfaceEvent } from '../sediment-span.ts'
 import { estimateTokens } from '../sediment-card.ts'
 import { linePool, type LineRule } from '../triage/signals.ts'
 import { isReadToolName, isWriteToolName } from '../triage/masks.ts'
+import { CODE_MODE_OMNIBUS_TOOL_NAMES } from '../tool-names.ts'
 
 /** Segment families the card groups by (spec). */
 export type SegmentKind = 'read' | 'write' | 'exec' | 'assistant' | 'error'
@@ -68,7 +69,38 @@ export interface TurnDelta {
 /** Projected event plus the rich-block flag the projection layer supplies. */
 export type TurnDeltaEvent = SurfaceEvent & { readonly hasRichBlocks?: boolean }
 
-const EXEC_TOOLS = /^(exec|shell|run|run_code|bash|sh|pwsh|powershell|terminal|cmd)$/i
+/**
+ * Omnibus / code-mode runners (plan cci-segment-denoise task_P5). The literal
+ * list lives in `tool-names.ts` so the exec-line classifier, the PTC detector
+ * and the retrieval guidance can never drift apart across host renames.
+ */
+const OMNIBUS_TOOLS: ReadonlySet<string> = new Set(CODE_MODE_OMNIBUS_TOOL_NAMES)
+
+const EXEC_TOOLS = /^(exec|shell|run|bash|sh|pwsh|powershell|terminal|cmd)$/i
+
+/** Whether a tool name is an omnibus runner (run_code / code_run). */
+export function isOmnibusToolName(name: string): boolean {
+  return OMNIBUS_TOOLS.has(name)
+}
+
+/**
+ * Boilerplate headers a `code` argument starts with. Printing them was the
+ * measured defect: 5 sampled cards carried `const fs = await import(...)`
+ * 67/67, 61/61, 68/68, 54/54, 69/69 times, while the omnibus call's own
+ * `description` was present in 867/867 calls and unique within every card.
+ */
+const CODE_BOILERPLATE = /^(?:const|let|var|async|await|import|export|function|class|return|\/\/|\/\*|#!)/
+
+/** First line of a `code` argument that is not boilerplate; '' when none. */
+export function meaningfulCodeLine(code: string): string {
+  for (const raw of code.split('\n')) {
+    const line = raw.trim()
+    if (line === '') continue
+    if (CODE_BOILERPLATE.test(line)) continue
+    return line.length > 80 ? `${line.slice(0, 80)} …` : line
+  }
+  return ''
+}
 
 /**
  * Block types that are NOT rich content: they carry no attachment and the card
@@ -191,6 +223,34 @@ function verbatimFailureLines(
   return [...pool, ...exits]
 }
 
+/**
+ * The label one exec-family call shows in the card (plan cci-segment-denoise
+ * task_P4). Priority: `description` (the omnibus runner's own semantic label)
+ * → `command`/`cmd` → `script` → a non-boilerplate line of `code`.
+ *
+ * Why `description` first: `run_code`/`code_run` carry ONLY `code` +
+ * `description`; printing `code` emitted the same import preamble on every
+ * card (67/67 … 69/69 sampled), i.e. zero information. `description` was
+ * present in 867/867 calls and never repeated inside a card.
+ * @param name - tool name.
+ * @param argsJson - raw call arguments.
+ * @returns the label, or '' when nothing meaningful can be shown (the caller
+ * then omits the line entirely rather than echoing a script header).
+ */
+export function execCommandLabel(name: string, argsJson: string | undefined): string {
+  const description = argumentField(argsJson, ['description', 'summary', 'title'])
+  if (typeof description === 'string' && description.trim() !== '') {
+    return description.trim().replace(/\s+/gu, ' ').slice(0, 80)
+  }
+  const command = argumentField(argsJson, ['command', 'cmd'])
+  if (typeof command === 'string' && command.trim() !== '') return command.trim().slice(0, 80)
+  const script = argumentField(argsJson, ['script'])
+  if (typeof script === 'string' && script.trim() !== '') return script.trim().slice(0, 80)
+  if (!isOmnibusToolName(name)) return ''
+  const code = argumentField(argsJson, ['code'])
+  return typeof code === 'string' ? meaningfulCodeLine(code) : ''
+}
+
 /** Tool-result segment for the three grouped families. */
 function toolSegment(event: TurnDeltaEvent): DeltaSegment | null {
   const name = event.toolName ?? ''
@@ -223,8 +283,7 @@ function toolSegment(event: TurnDeltaEvent): DeltaSegment | null {
       textTokens: estimateTokens(text),
     }
   }
-  const exec = EXEC_TOOLS.test(name)
-  const command = argumentField(event.argsJson, ['command', 'cmd', 'script', 'code'])
+  const exec = EXEC_TOOLS.test(name) || isOmnibusToolName(name)
   return {
     kind: 'exec',
     seqs: [event.seq],
@@ -232,9 +291,9 @@ function toolSegment(event: TurnDeltaEvent): DeltaSegment | null {
     ...(event.argsJson === undefined ? {} : { argsJson: event.argsJson }),
     ...(event.argsJson === undefined ? {} : { argsKey: `${name}\u0000${event.argsJson}` }),
     facts: [
-      ...(typeof command === 'string' && command.trim() !== ''
-        ? [command.trim().slice(0, 80)]
-        : exec ? [] : [name === '' ? 'tool' : name]),
+      ...(execCommandLabel(name, event.argsJson) === ''
+        ? (exec ? [] : [name === '' ? 'tool' : name])
+        : [execCommandLabel(name, event.argsJson)]),
       firstLine(text, 120),
     ],
     textTokens: estimateTokens(text),

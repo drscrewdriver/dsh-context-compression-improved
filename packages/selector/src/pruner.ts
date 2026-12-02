@@ -63,8 +63,19 @@ import { installContextCompressionRetrieve } from './runtime/retrieve.ts'
 import { installShallowTools, liveShallowFor } from './runtime/shallow-tools.ts'
 import { buildShallowFooter } from './runtime/triage/shallow.ts'
 import { SedimentOrchestrator } from './runtime/sediment.ts'
-import { planAndPublishTurnTail } from './runtime/turn-tail/index.ts'
-import { resolveTurnTailMode } from './runtime/turn-tail/decide.ts'
+import {
+  landTurnTail,
+  planAndPublishTurnTail,
+  planTurnTail,
+  type TurnTailDeps,
+  type TurnTailOutcome,
+} from './runtime/turn-tail/index.ts'
+import type { TurnTailCard } from './runtime/turn-tail/card.ts'
+import type { TurnTailDecision } from './runtime/turntail-index.ts'
+import { denoiseConfigFromSettings, type DenoiseConfig } from './runtime/denoise/config.ts'
+import { SegmentDenoiser } from './runtime/denoise/incremental.ts'
+import { buildSegments, type TurnSegment } from './runtime/denoise/segment.ts'
+import { resolveTurnTailMode, turnTailExecutorActive } from './runtime/turn-tail/decide.ts'
 import type { NoiseScan, NoiseEvent } from './runtime/turn-tail/noise.ts'
 import type { CompactionProbeEvent } from './runtime/turn-tail/decide.ts'
 import { hasRichContentBlocks, visibleTextOf, type TurnDeltaEvent } from './runtime/turn-tail/delta.ts'
@@ -410,6 +421,8 @@ export class ToolResultPruner extends Service {
             try {
               releaseSessionDigests(String(session.id))
               releaseSessionDigestConfig(String(session.id))
+              // Semantic denoise tier: abort in-flight calls, no dangling queue.
+              this.releaseDenoise(session)
             } catch {
               /* release is best-effort and never affects dispose */
             }
@@ -430,6 +443,17 @@ export class ToolResultPruner extends Service {
 
     ctx.on('session/event', (session, event) => {
       this.scanForSeededNativeSummary(session)
+      // Semantic denoise tier (plan cci-segment-denoise Phase 4): a durable
+      // tool/result means the atomic unit that produced it is complete, so the
+      // segment can be denoised while the turn is still running. Zero-cost when
+      // the switch is off (one frozen-settings read, no projection).
+      if (event.type === 'tool/result') {
+        try {
+          this.offerDenoiseSegments(session, event)
+        } catch (error: unknown) {
+          this.auditFailure(session, 'pressure', 'sediment', error)
+        }
+      }
       if (event.type === 'compaction/summary') {
         this.emitNativeSummaryAudit(session, event.seq, event.data)
         return
@@ -697,10 +721,11 @@ export class ToolResultPruner extends Service {
     // Plan turntail-fix (task_3.6): the single-round fallback is the tail-trim
     // executor only when it is the SELECTED mode — an enabled tailTrim next to
     // an enabled sediment would otherwise land two knives on one seam.
-    if (resolveTurnTailMode({
-      ...this.activeSettings(session),
-      tailTrim: { enabled: policy.tailTrim?.enabled === true },
-    }).mode === 'tail-trim') {
+    if (this.turnTailExecutorActive(session)
+      && resolveTurnTailMode({
+        ...this.activeSettings(session),
+        tailTrim: { enabled: policy.tailTrim?.enabled === true },
+      }).mode === 'tail-trim') {
       const tailView = measureForCompaction(this.ctx, session)
       this.landOldestTailTrimGroup(session, policy, tailView)
     } else {
@@ -782,24 +807,134 @@ export class ToolResultPruner extends Service {
     return snapshot
   }
 
+  // ── Semantic denoise tier (plan cci-segment-denoise) ──────────────────────
+  private readonly denoisers = new Map<string, SegmentDenoiser>()
+  private readonly denoiseSegments = new Map<string, TurnSegment[]>()
+
+  /** Resolved denoise knobs for a session (cheap; off is the default). */
+  private denoiseConfig(session: Session): DenoiseConfig {
+    return denoiseConfigFromSettings(this.activeSettings(session).sediment)
+  }
+
+  /** The (lazily created) denoiser of one session; undefined when off. */
+  private denoiserFor(session: Session, config: DenoiseConfig): SegmentDenoiser | undefined {
+    if (!config.enabled) return undefined
+    const id = String(session.id)
+    const existing = this.denoisers.get(id)
+    if (existing !== undefined) return existing
+    const settings = this.activeSettings(session).sediment
+    const digestConfig = { ...digestConfigFromSettings(settings), providerKind: config.providerKind }
+    const { ask, model } = buildDigestAsk(this.ctx, settings, digestConfig, this.digestRoute(session))
+    const denoiser = new SegmentDenoiser({
+      ...(ask === undefined ? {} : { ask }),
+      model,
+      concurrency: config.concurrency,
+      timeoutMs: 12_000,
+    })
+    this.denoisers.set(id, denoiser)
+    return denoiser
+  }
+
+  /**
+   * Dispatch this turn's segments for one durable tool/result.
+   *
+   * The turn is read from the event's own `data.turn`; a segment already
+   * offered in this turn is not re-offered (the denoiser dedupes by key, and
+   * the per-turn list keeps `awaitTurn` able to name what is still missing).
+   */
+  private offerDenoiseSegments(session: Session, event: LooseEvent): void {
+    const config = this.denoiseConfig(session)
+    if (!config.enabled) return
+    const turn = looseData(event)?.turn
+    if (typeof turn !== 'number') return
+    const denoiser = this.denoiserFor(session, config)
+    if (denoiser === undefined) return
+    const messages = collectTurnMessages(looseEvents(session) as unknown as readonly DigestEvent[], turn)
+    if (messages.length === 0) return
+    const segments = buildSegments(messages, turn, {
+      maxTokens: config.chunkTokens,
+      maxSegments: config.maxSegmentsPerTurn,
+      reasoningTokens: config.reasoningTokens,
+    })
+    const id = String(session.id)
+    const known = this.denoiseSegments.get(id) ?? []
+    const knownKeys = new Set(known.map(segment => segment.key))
+    const added = segments.filter(segment => !knownKeys.has(segment.key))
+    if (added.length === 0) return
+    this.denoiseSegments.set(id, [...known, ...added])
+    for (const segment of added) denoiser.offer(segment)
+  }
+
+  /** One-line landing log for both the mechanical and the deferred path. */
+  private reportTurnTailLanded(session: Session, turn: number, outcome: TurnTailOutcome): void {
+    if (outcome.decision !== 'landed') return
+    this.ctx.logger.info(
+      'context-compression turn-tail landed (%s): turn %d mode=%s saved=%d tok noise=%d',
+      String(session.id), turn, outcome.mode,
+      (outcome.card?.sourceTokens ?? 0) - (outcome.card?.retainedTokens ?? 0),
+      outcome.noise.tokens,
+    )
+  }
+
+  /** Release a session's denoise state (dispose: no dangling promises). */
+  private releaseDenoise(session: Session): void {
+    const id = String(session.id)
+    this.denoisers.get(id)?.release()
+    this.denoisers.delete(id)
+    this.denoiseSegments.delete(id)
+  }
+
   private readonly sedimentOrchestrators = new WeakMap<Session, SedimentOrchestrator>()
   private readonly sedimentWatchers = new WeakMap<Session, SedimentFeedbackWatcher>()
   private readonly sedimentCuts = new Map<string, number>()
-  private readonly ptcAgingMemo = new WeakMap<Session, { events: number, blocked: boolean }>()
+  private readonly ptcAgingMemo = new WeakMap<
+    Session,
+    { events: number, mode: string, readState: boolean, blocked: boolean }
+  >()
+
+  /**
+   * Whether a turn-tail executor is actually running for this session.
+   *
+   * Plan cci-segment-denoise task_P1: the PTC exclusion gate used to be keyed
+   * on `sediment.enabled` alone, but `sedimentTurnEnd` no longer first-returns
+   * on that switch — mode selection moved into `resolveTurnTailMode`, so
+   * `sediment.enabled=false` + `tailTrim.enabled=true` still runs an executor.
+   * The gate must therefore be the SAME expression the executor seam uses,
+   * never a second, divergent condition.
+   */
+  private turnTailExecutorActive(session: Session): boolean {
+    const policy = this.activePolicy(session)
+    return turnTailExecutorActive({
+      ...this.activeSettings(session),
+      tailTrim: { enabled: policy?.tailTrim?.enabled === true },
+    })
+  }
 
   /**
    * PTC aging short-circuit (T3.10): when an omnibus runner is registered and
    * no direct write-family tool call is observed in the session, the regex
    * superseded predicate is blind (writes fold into run_code bodies) — the
-   * rule-based aging branch is disabled for that session. Active only while
-   * the sediment gate is on: with default-off settings the existing readState
-   * behavior is byte-identical.
+   * rule-based aging branch is disabled for that session. Active only while a
+   * turn-tail executor runs: with no executor the existing readState behavior
+   * is byte-identical.
+   *
+   * task_P2: the memo key carries the resolved mode and the readState switch as
+   * well as the event count, so flipping a switch or swapping the profile
+   * inside a live session invalidates the cached verdict immediately.
    */
   private ptcAgingBlocked(session: Session): boolean {
-    if (this.activeSettings(session).sediment?.enabled !== true) return false
+    if (!this.turnTailExecutorActive(session)) return false
+    const policy = this.activePolicy(session)
+    const readState = policy?.presetOptions?.readState === true
+    const mode = resolveTurnTailMode({
+      ...this.activeSettings(session),
+      tailTrim: { enabled: policy?.tailTrim?.enabled === true },
+    }).mode
     const events = looseEvents(session)
     const memo = this.ptcAgingMemo.get(session)
-    if (memo !== undefined && memo.events === events.length) return memo.blocked
+    if (memo !== undefined && memo.events === events.length && memo.mode === mode && memo.readState === readState) {
+      return memo.blocked
+    }
     let blocked = false
     const hasTool = (name: string): boolean => {
       try {
@@ -823,7 +958,7 @@ export class ToolResultPruner extends Service {
       }
       blocked = readStateBlind(true, writeHits, observedCalls)
     }
-    this.ptcAgingMemo.set(session, { events: events.length, blocked })
+    this.ptcAgingMemo.set(session, { events: events.length, mode, readState, blocked })
     return blocked
   }
 
@@ -858,7 +993,10 @@ export class ToolResultPruner extends Service {
     const view = measureForCompaction(this.ctx, session)
     const callInfo = this.turnTailCallInfo(events)
     const sediment = settings.sediment
-    const outcome = planAndPublishTurnTail(session as never, turn, {
+    // The deps object is built ONCE and shared by the synchronous plan/land and
+    // by the deferred semantic landing, so a card can never be published from a
+    // different projection than the one it was planned from.
+    const deps: TurnTailDeps = {
       // tailTrim rides the resolved POLICY (per-profile), not the settings
       // document: mirror it into the settings view so mode selection sees it.
       settings: { ...settings, tailTrim: { enabled: policy?.tailTrim?.enabled === true } },
@@ -917,19 +1055,55 @@ export class ToolResultPruner extends Service {
           /* flush failure leaves the card durable in the event log; next flush picks it up */
         }
       },
-      warn: (reason, error) => {
+      warn: (reason: string, error: unknown) => {
         this.ctx.logger.debug?.('context-compression turn-tail %s (%s)', reason, String(session.id))
         if (error !== undefined) this.auditFailure(session, 'pressure', 'sediment', error)
       },
-    })
-    if (outcome.decision === 'landed') {
-      this.ctx.logger.info(
-        'context-compression turn-tail landed (%s): turn %d mode=%s saved=%d tok noise=%d',
-        String(session.id), turn, outcome.mode,
-        (outcome.card?.sourceTokens ?? 0) - (outcome.card?.retainedTokens ?? 0),
-        outcome.noise.tokens,
-      )
     }
+    const denoiseConfig = this.denoiseConfig(session)
+    const denoiser = denoiseConfig.enabled ? this.denoiserFor(session, denoiseConfig) : undefined
+    const expected = denoiseConfig.enabled ? (this.denoiseSegments.get(String(session.id)) ?? []) : []
+    let outcome: TurnTailOutcome
+    if (denoiser === undefined || expected.length === 0) {
+      // Mechanical path (and the switch-off path): synchronous, byte-identical.
+      outcome = planAndPublishTurnTail(session as never, turn, deps as never)
+    } else {
+      // Semantic path: plan synchronously (bounded, no model wait), then land
+      // the SAME plan from the deferred task once the residual segments
+      // resolved or the tail budget expired (spec §需求 2). `turn/end` itself
+      // never waits on a model.
+      const plan = planTurnTail(session as never, turn, deps as never)
+      outcome = { decision: 'skipped', reason: 'deferred-denoise', mode: plan.outcome.mode, noise: plan.outcome.noise }
+      deferOutsideAppend(session, () => {
+        void (async () => {
+          try {
+            const awaited = await denoiser.awaitTurn(turn, denoiseConfig.tailWaitMs, expected)
+            const semantics = awaited.lines.join('\n')
+            const semanticDeps = {
+              ...deps,
+              ...(semantics.trim() === '' ? {} : { semantics }),
+              denoiseStats: {
+                semanticMs: awaited.semanticMs,
+                waitedMs: awaited.waitedMs,
+                failedSegments: awaited.failed,
+              },
+            }
+            const semanticPlan = semantics.trim() === ''
+              ? plan
+              : planTurnTail(session as never, turn, semanticDeps as never)
+            const landed = landTurnTail(session as never, semanticPlan, semanticDeps as never)
+            this.reportTurnTailLanded(session, turn, landed)
+          } catch (error: unknown) {
+            this.auditFailure(session, 'pressure', 'sediment', error)
+          } finally {
+            this.denoiseSegments.delete(String(session.id))
+          }
+        })()
+      }, (error: unknown) => {
+        this.auditFailure(session, 'pressure', 'sediment', error)
+      })
+    }
+    this.reportTurnTailLanded(session, turn, outcome)
     // Per-turn digest (plan turntail-compaction-takeover Phase 5): queued AFTER
     // the synchronous turn-tail work, fire-and-forget, so `turn/end` never waits
     // on an auxiliary model. With the master switch off this is two memory reads.

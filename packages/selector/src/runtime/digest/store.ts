@@ -72,6 +72,7 @@ export class DigestStore {
   private readonly byKey = new Map<string, DigestEntry>()
   private readonly byMessageId = new Map<string, string>()
   private lines: DigestEntry[] = []
+  private skipped = 0
 
   constructor(readonly path: string) {}
 
@@ -149,6 +150,27 @@ export class DigestStore {
     this.index(entry)
     if (this.lines.length > DIGEST_STORE_MAX_LINES) this.rewrite()
   }
+
+  /**
+   * Append-only put (plan cci-segment-denoise task_8.1): a summary, once
+   * produced, is a FACT. Re-putting the same key is skipped and counted, never
+   * overwritten — that is what keeps merge cost linear in the history length
+   * (no summary-of-summary, no per-generation decay).
+   * @param entry - the row to store.
+   * @returns whether the row was written (false = the key already existed).
+   */
+  putImmutable(entry: DigestEntry): boolean {
+    this.load()
+    if (this.byKey.has(entry.key)) {
+      this.skipped += 1
+      return false
+    }
+    this.put(entry)
+    return true
+  }
+
+  /** Rows skipped by {@link putImmutable} (append-only proof for status/tests). */
+  get skippedPuts(): number { return this.skipped }
 
   /** Mark every digest covering one of `messageIds` as archived (consumed). */
   markConsumed(messageIds: readonly string[]): number {

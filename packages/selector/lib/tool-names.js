@@ -18,6 +18,13 @@ const RUNTIME_TOOL_NAMES = Object.freeze({
 	PROBE: "context_compression_probe"
 });
 /**
+* Code-mode "omnibus" tools a host may fold every tool use into. DOCUMENTATION
+* ONLY: reachability is decided from the tool registry (`tools.get(name)`), which
+* is the truth — these names exist solely so the retrieval guidance can mention
+* the common omnibus tools without re-hard-coding them at the prompt site.
+*/
+const CODE_MODE_OMNIBUS_TOOL_NAMES = Object.freeze(["run_code", "code_run"]);
+/**
 * Calling-convention note appended to the retrieval tool description. In a
 * standard (direct tool-call) preset the model calls the tool directly; when the
 * harness folds tool use into an omnibus program (run_code / code_run) the same
@@ -25,6 +32,6 @@ const RUNTIME_TOOL_NAMES = Object.freeze({
 * description correct on every preset, since CCI registers a single tool and
 * cannot branch its description per preset.
 */
-const PTC_BINDING_NOTE = `Call it directly as a tool when the environment allows direct tool calls; if this environment routes all tool use through a program (${Object.freeze(["run_code", "code_run"]).join(" / ")}), call it from inside that program via the tool SDK instead of emitting a standalone call.`;
+const PTC_BINDING_NOTE = `Call it directly as a tool when the environment allows direct tool calls; if this environment routes all tool use through a program (${CODE_MODE_OMNIBUS_TOOL_NAMES.join(" / ")}), call it from inside that program via the tool SDK instead of emitting a standalone call.`;
 //#endregion
-export { RUNTIME_TOOL_NAMES as n, PTC_BINDING_NOTE as t };
+export { PTC_BINDING_NOTE as n, RUNTIME_TOOL_NAMES as r, CODE_MODE_OMNIBUS_TOOL_NAMES as t };

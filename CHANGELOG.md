@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.18.0-rc.2 (pre-release, 2026-12-02)
+
+Semantic denoise on top of the mechanical turn card (plan `cci-segment-denoise`), opt-in and off by default.
+
+### Fixed
+
+- **The PTC exclusion gate was keyed on the wrong switch.** `ptcAgingBlocked()` first-returned unless `sediment.enabled === true`, but `sedimentTurnEnd` no longer gates on that switch — mode selection moved into `resolveTurnTailMode`. With `sediment.enabled=false` + `tailTrim.enabled=true` an executor was running while the blindness probe stayed inert, so aging decisions cut PTC sessions in the blind. The gate is now `turnTailExecutorActive()` (one pure function in `turn-tail/decide.ts`), the SAME expression the pressure pass uses.
+- **The PTC verdict memo was keyed on the event count alone.** Flipping a switch or swapping the profile inside a live session kept reading the old verdict. The key now carries `{events, mode, readState}`.
+- **`run_code` / `code_run` cards printed a script preamble instead of a label.** `argumentField(argsJson, ['command','cmd','script','code'])` only ever found `code` for an omnibus runner, so every card showed `const fs = await import('node:fs');` (measured 67/67, 61/61, 68/68, 54/54, 69/69 across 5 sampled cards) while the call's own `description` — present in 867/867 calls and unique within every card — was never read. The label now resolves `description` → `command`/`cmd` → `script` → a non-boilerplate line of `code`, and a preamble-only body omits the line entirely.
+- **`EXEC_TOOLS` had drifted from the omnibus list** (`run_code` present, `code_run` missing). Both now read `CODE_MODE_OMNIBUS_TOOL_NAMES` from `tool-names.ts`, so the exec classifier, the PTC detector and the retrieval guidance cannot split across a host rename.
+
+### Added
+
+- **Semantic section on the turn card** (`语义要点（LLM）:`), purely additive: errors stay first and verbatim, and with the tier off the card text is byte-identical to the mechanical one.
+- `runtime/denoise/segment.ts` — cuts one turn on atomic-unit boundaries (a tool call is never separated from its results), splits oversize units BY LINE at bracket/indent depth (no overlap window, never inside a JSON object or a stack), and separates must-keep-verbatim `literal` tokens (paths, commands, error lines, exit codes, seq pointers) from the `body` sent to the model.
+- `runtime/denoise/prompt.ts` — the v2 two-section contract (`【事实】` ≤8 verbatim lines, `【结论】` ≤3 lines, `- （无）` allowed). The literal list is PER SEGMENT, never the whole turn's.
+- `runtime/denoise/validate.ts` — deterministic check: both sections present AND every literal token verbatim. A miss degrades that ONE segment to its mechanical rule line; the card never loses a path or an error string.
+- `runtime/denoise/incremental.ts` — `SegmentDenoiser`: dispatch on every durable `tool/result`, bounded concurrency, dedupe by segment key, immutable per-segment cache, `awaitTurn(turn, budgetMs)` that only waits for the RESIDUAL segments, and abort on session dispose.
+- `runtime/denoise/hook.ts`, `runtime/denoise/config.ts` — the `session/event` seam and the knob folding (clamp + "enabled also requires a configured fold endpoint").
+- `DigestStore.putImmutable()` — append-only storage: the same key is skipped and counted, never rewritten (no summary-of-summary, merge cost stays linear in history length).
+- `planTurnTail()` / `landTurnTail()` — the plan/land split; `planAndPublishTurnTail()` remains as the synchronous wrapper so the off-switch path and every existing test are unchanged.
+- Decision records gain optional `semanticMs` / `waitedMs` / `failedSegments` (older lines stay parseable).
+- `scripts/denoise-latency.mjs` — separate prefill (TTFT, `max_tokens=1`) and decode probes, p50/p95 to JSON, and the derived `denoiseTailWaitMs = max(1500, 2×p95)`.
+- `scripts/turntail-replay.mjs` gains `--with-semantics` (mock ask, asserts the card still shrinks, errors stay verbatim and `waitedMs ≤ tailWaitMs + 150`) and `--assert-immutable` (a turn's model input never contains an earlier turn's text).
+
+### Config (`sediment` namespace, all off/neutral by default)
+
+| key | default | meaning |
+| --- | --- | --- |
+| `denoiseEnabled` | `false` | master switch; also requires `foldMode` to name an endpoint |
+| `denoiseTailWaitMs` | `2500` | budget `turn/end` waits for RESIDUAL segments (0–5000) |
+| `denoiseConcurrency` | `2` | in-flight call ceiling (1–4) |
+| `denoiseMaxSegmentsPerTurn` | `12` | dispatch ceiling per turn (1–16) |
+| `denoiseProviderKind` | `'aux'` | `aux` = the fold endpoint, `main` = the session model |
+| `denoiseChunkTokens` | `8000` | material budget per segment (1000–16000) |
+| `denoiseMaxChunks` | `4` | chunk ceiling per turn (1–8) |
+| `denoiseReasoningTokens` | `2000` | reasoning budget kept in the material (0–8000) |
+
 ## 0.18.0-rc.1 (pre-release, 2026-12-01)
 
 ### Fixed in this pre-release

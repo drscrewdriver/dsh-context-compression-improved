@@ -55,6 +55,22 @@ export function resolveTurnTailMode(settings: TurnTailSettingsView | undefined):
   return { mode: 'off', reason: 'no-switch-enabled' }
 }
 
+/**
+ * Whether a turn-tail EXECUTOR is running for this session (plan
+ * cci-segment-denoise task_P1).
+ *
+ * This is the ONE gate the PTC blindness probe and the pressure pass both use.
+ * It must not be keyed on `sediment.enabled` alone: `sedimentTurnEnd` no longer
+ * first-returns on that switch, so `sediment.enabled=false` +
+ * `tailTrim.enabled=true` still runs an executor — and a probe that stayed off
+ * in that configuration let aging decisions cut a PTC session in the blind.
+ * @param settings - the folded settings document (plus the policy tailTrim).
+ * @returns true when mode selection names any executor.
+ */
+export function turnTailExecutorActive(settings: TurnTailSettingsView | undefined): boolean {
+  return resolveTurnTailMode(settings).mode !== 'off'
+}
+
 export interface TurnTailGateInput {
   readonly enabled: boolean
   readonly liveTokens: number

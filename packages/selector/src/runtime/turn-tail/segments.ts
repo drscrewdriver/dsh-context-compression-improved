@@ -44,14 +44,48 @@ function writeLine(segment: DeltaSegment): string {
   return `- 写 ${path} (${seqSpan(segment.seqs)})`
 }
 
+/**
+ * Boilerplate a `code` argument starts with (plan cci-segment-denoise task_5b.1).
+ * Mirrors `delta.ts`'s classifier: the card must never echo a script header,
+ * so a fact that only carries one is dropped instead of printed.
+ */
+const CODE_BOILERPLATE = /^(?:const|let|var|async|await|import|export|function|class|return|\/\/|\/\*|#!)/
+
+/** The exec label worth showing, or '' when the fact is only boilerplate. */
+function execLabel(segment: DeltaSegment): string {
+  const first = segment.facts.find(fact => fact.trim() !== '')
+  if (first === undefined) return ''
+  const line = first.trim()
+  if (CODE_BOILERPLATE.test(line)) return ''
+  return line
+}
+
+/** A stdout section banner (`=== name ===`): pure decoration, never a fact. */
+const SECTION_BANNER = /^=+[^=]*=+$/
+
+/** Facts worth showing, boilerplate and section banners removed. */
+function usableFacts(segment: DeltaSegment): string[] {
+  return segment.facts
+    .map(fact => fact.trim())
+    .filter(fact => fact !== '')
+    .filter(fact => !SECTION_BANNER.test(fact))
+    .filter(fact => !CODE_BOILERPLATE.test(fact))
+}
+
 function execLine(segment: DeltaSegment): string {
-  const facts = segment.facts.filter(fact => fact !== '')
-  const command = facts[0]
-  const result = facts.slice(1).join(' ')
-  if (command === undefined) return `- 工具 ${segment.toolName ?? 'tool'} → ${result}`
+  const facts = usableFacts(segment)
+  const label = execLabel(segment)
+  // The result line is everything after the label (or everything, without one).
+  const result = (label === '' ? facts : facts.slice(1)).join(' ')
+  if (label === '') {
+    // No usable label: name the tool, never the script header.
+    return result === ''
+      ? `- 工具 ${segment.toolName ?? 'tool'}`
+      : `- 工具 ${segment.toolName ?? 'tool'} → ${result}`
+  }
   return result === ''
-    ? `- 命令 ${command}`
-    : `- 命令 ${command} → ${result}`
+    ? `- 命令 ${label}`
+    : `- 命令 ${label} → ${result}`
 }
 
 /** Compress one delta into card lines, or `null` when the turn is not cardable. */

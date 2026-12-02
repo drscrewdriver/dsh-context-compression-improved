@@ -188,6 +188,15 @@ export interface SedimentSettings {
   digestConcurrency?: number
   digestCoverageMin?: number
   digestBudgetMs?: number
+  /** Semantic denoise mirror (plan cci-segment-denoise). */
+  denoiseEnabled?: boolean
+  denoiseTailWaitMs?: number
+  denoiseConcurrency?: number
+  denoiseMaxSegmentsPerTurn?: number
+  denoiseProviderKind?: 'aux' | 'main'
+  denoiseChunkTokens?: number
+  denoiseMaxChunks?: number
+  denoiseReasoningTokens?: number
 }
 
 /** Concrete (non-optional) digest defaults for the browser mirror. */
@@ -198,6 +207,18 @@ const DIGEST_FALLBACKS = Object.freeze({
   digestConcurrency: 2,
   digestCoverageMin: 0.6,
   digestBudgetMs: 20_000,
+})
+
+/** Concrete (non-optional) denoise defaults for the browser mirror. */
+const DENOISE_FALLBACKS = Object.freeze({
+  denoiseEnabled: false,
+  denoiseTailWaitMs: 2_500,
+  denoiseConcurrency: 2,
+  denoiseMaxSegmentsPerTurn: 12,
+  denoiseProviderKind: 'aux' as const,
+  denoiseChunkTokens: 8_000,
+  denoiseMaxChunks: 4,
+  denoiseReasoningTokens: 2_000,
 })
 
 /** Off-defaults mirrored browser-safe from the runtime sediment section. */
@@ -218,6 +239,14 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   digestConcurrency: 2,
   digestCoverageMin: 0.6,
   digestBudgetMs: 20_000,
+  denoiseEnabled: false,
+  denoiseTailWaitMs: 2_500,
+  denoiseConcurrency: 2,
+  denoiseMaxSegmentsPerTurn: 12,
+  denoiseProviderKind: 'aux',
+  denoiseChunkTokens: 8_000,
+  denoiseMaxChunks: 4,
+  denoiseReasoningTokens: 2_000,
 }
 
 /**
@@ -228,7 +257,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 export function decodeSedimentSettings(value: unknown): SedimentSettings | undefined {
   if (value === undefined) return { ...DEFAULT_SEDIMENT_SETTINGS }
   if (!isPlainRecord(value)) return undefined
-  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs'])
+  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens'])
   if (Object.keys(value).some(key => !allowed.has(key))) return undefined
   if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return undefined
   if (value.granularity !== undefined && value.granularity !== 'turn' && value.granularity !== 'span') return undefined
@@ -275,6 +304,20 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
   if (value.digestCoverageMin !== undefined
     && (typeof value.digestCoverageMin !== 'number' || !Number.isFinite(value.digestCoverageMin)
       || value.digestCoverageMin < 0.3 || value.digestCoverageMin > 1)) return undefined
+  if (value.denoiseEnabled !== undefined && typeof value.denoiseEnabled !== 'boolean') return undefined
+  if (value.denoiseProviderKind !== undefined
+    && value.denoiseProviderKind !== 'aux' && value.denoiseProviderKind !== 'main') return undefined
+  for (const [entry, min, max] of [
+    [value.denoiseTailWaitMs, 0, 5_000],
+    [value.denoiseConcurrency, 1, 4],
+    [value.denoiseMaxSegmentsPerTurn, 1, 16],
+    [value.denoiseChunkTokens, 1_000, 16_000],
+    [value.denoiseMaxChunks, 1, 8],
+    [value.denoiseReasoningTokens, 0, 8_000],
+  ] as Array<[unknown, number, number]>) {
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) return undefined
+  }
   return {
     enabled: (value.enabled as boolean | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
     granularity: (value.granularity as 'turn' | 'span' | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -304,6 +347,18 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     digestConcurrency: (value.digestConcurrency as number | undefined) ?? DIGEST_FALLBACKS.digestConcurrency,
     digestCoverageMin: (value.digestCoverageMin as number | undefined) ?? DIGEST_FALLBACKS.digestCoverageMin,
     digestBudgetMs: (value.digestBudgetMs as number | undefined) ?? DIGEST_FALLBACKS.digestBudgetMs,
+    // Denoise knobs mirror the runtime section exactly (same defaults).
+    denoiseEnabled: (value.denoiseEnabled as boolean | undefined) ?? DENOISE_FALLBACKS.denoiseEnabled,
+    denoiseTailWaitMs: (value.denoiseTailWaitMs as number | undefined) ?? DENOISE_FALLBACKS.denoiseTailWaitMs,
+    denoiseConcurrency: (value.denoiseConcurrency as number | undefined) ?? DENOISE_FALLBACKS.denoiseConcurrency,
+    denoiseMaxSegmentsPerTurn: (value.denoiseMaxSegmentsPerTurn as number | undefined)
+      ?? DENOISE_FALLBACKS.denoiseMaxSegmentsPerTurn,
+    denoiseProviderKind: (value.denoiseProviderKind as 'aux' | 'main' | undefined)
+      ?? DENOISE_FALLBACKS.denoiseProviderKind,
+    denoiseChunkTokens: (value.denoiseChunkTokens as number | undefined) ?? DENOISE_FALLBACKS.denoiseChunkTokens,
+    denoiseMaxChunks: (value.denoiseMaxChunks as number | undefined) ?? DENOISE_FALLBACKS.denoiseMaxChunks,
+    denoiseReasoningTokens: (value.denoiseReasoningTokens as number | undefined)
+      ?? DENOISE_FALLBACKS.denoiseReasoningTokens,
   }
 }
 

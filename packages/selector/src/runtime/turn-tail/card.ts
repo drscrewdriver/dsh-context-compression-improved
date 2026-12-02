@@ -28,6 +28,8 @@ export interface TurnTailCard {
   readonly endSeq: number
   readonly head: string
   readonly errorLines: readonly string[]
+  /** LLM-denoised bullets; empty when the denoise tier is off or all failed. */
+  readonly semanticLines: readonly string[]
   readonly segmentLines: readonly string[]
   readonly redundancyLine: string
   readonly narrative: string
@@ -39,8 +41,22 @@ export interface TurnTailCard {
 
 const HEAD = 'CCI turn 尾卡'
 const ERROR_HEADING = '错误特征（逐字）:'
+/** Semantic (LLM) bullets. Absent section = byte-identical mechanical card. */
+export const SEMANTIC_HEADING = '语义要点（LLM）:'
 const SEGMENT_HEADING = '分段:'
 const NARRATIVE_HEADING = '收尾正文（LLM）:'
+
+/** Flatten a semantic block into card lines (bullet marker normalised). */
+function semanticBullets(text: string): string[] {
+  const out: string[] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (line === '') continue
+    if (line.startsWith('【') && line.endsWith('】')) continue
+    out.push(line.startsWith('-') ? `- ${line.replace(/^[-*]\s*/u, '')}` : `- ${line}`)
+  }
+  return out
+}
 
 /** Redundancy footnote; empty when nothing folded. */
 function redundancyLine(delta: TurnDelta): string {
@@ -58,19 +74,42 @@ function cardSpan(delta: TurnDelta): { start: number; end: number } {
   return { start: first ?? 0, end: last ?? 0 }
 }
 
-/** Assemble the card. `null` = nothing worth (or nothing safe) to publish. */
-export function buildTurnTailCard(delta: TurnDelta, narrativeText?: string): TurnTailCard | null {
+/**
+ * Assemble the card. `null` = nothing worth (or nothing safe) to publish.
+ *
+ * Section order is fixed (errors first so they survive any skim), and the
+ * semantic section is purely ADDITIVE: with `semantics` undefined the output is
+ * byte-identical to the mechanical card (plan cci-segment-denoise checklist).
+ * @param delta - this turn's mechanical delta.
+ * @param narrativeText - legacy closing narrative (intentSummary tier).
+ * @param semantics - LLM denoise bullets; undefined/empty keeps the section out.
+ * @returns the card, or null when the turn must not be carded.
+ */
+export function buildTurnTailCard(
+  delta: TurnDelta,
+  narrativeText?: string,
+  semantics?: string,
+  sessionId?: string,
+): TurnTailCard | null {
   if (delta.hasRichBlocks) return null
   const segments: SegmentOut[] | null = compressSegments(delta)
   if (segments === null) return null
-  if (segments.length === 0 && delta.errorLines.length === 0) return null
+  const semanticLines = semantics === undefined ? [] : semanticBullets(semantics)
+  if (segments.length === 0 && delta.errorLines.length === 0 && semanticLines.length === 0) return null
   const span = cardSpan(delta)
-  const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。`
+  // A RECALL POINTER, not decoration: the card's whole promise is "the原文 is
+  // still in the log", and a bare seq range cannot be opened by a reader or an
+  // agent. The session:// form is the host's retrievable reference.
+  const pointer = sessionId === undefined || span.start <= 0
+    ? ''
+    : ` 原文: session://${sessionId}/event/${String(span.start)}`
+  const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。${pointer}`
   const errorLines = delta.errorLines.map(entry => `- ${entry.line}`)
   const segmentLines = segments.map(segment => segment.line)
   const redundancy = redundancyLine(delta)
   const narrative = narrativeText?.trim() ?? ''
   const body = [head, ...(errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines]),
+    ...(semanticLines.length === 0 ? [] : [SEMANTIC_HEADING, ...semanticLines]),
     ...(segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines]),
     ...(narrative === '' ? [] : [NARRATIVE_HEADING, narrative]),
     ...(redundancy === '' ? [] : [redundancy])].join('\n')
@@ -85,6 +124,7 @@ export function buildTurnTailCard(delta: TurnDelta, narrativeText?: string): Tur
     endSeq: span.end,
     head,
     errorLines,
+    semanticLines,
     segmentLines,
     redundancyLine: redundancy,
     narrative,

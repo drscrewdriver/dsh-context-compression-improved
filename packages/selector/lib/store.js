@@ -1,4 +1,4 @@
-import { n as RUNTIME_TOOL_NAMES } from "./tool-names.js";
+import { r as RUNTIME_TOOL_NAMES, t as CODE_MODE_OMNIBUS_TOOL_NAMES } from "./tool-names.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -451,6 +451,17 @@ const DIGEST_DEFAULTS = Object.freeze({
 	digestCoverageMin: .6,
 	digestBudgetMs: 2e4
 });
+/** Denoise defaults (plan cci-segment-denoise): every knob neutral until switched on. */
+const DENOISE_DEFAULTS = Object.freeze({
+	denoiseEnabled: false,
+	denoiseTailWaitMs: 2500,
+	denoiseConcurrency: 2,
+	denoiseMaxSegmentsPerTurn: 12,
+	denoiseProviderKind: "aux",
+	denoiseChunkTokens: 8e3,
+	denoiseMaxChunks: 4,
+	denoiseReasoningTokens: 2e3
+});
 /** Off defaults for the sediment gate; mirrored browser-side in profiles.ts DEFAULT_SEDIMENT_SETTINGS. */
 const DEFAULT_SEDIMENT_SETTINGS = {
 	enabled: false,
@@ -468,7 +479,15 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	digestChunkMaxTokens: 3500,
 	digestConcurrency: 2,
 	digestCoverageMin: .6,
-	digestBudgetMs: 2e4
+	digestBudgetMs: 2e4,
+	denoiseEnabled: false,
+	denoiseTailWaitMs: 2500,
+	denoiseConcurrency: 2,
+	denoiseMaxSegmentsPerTurn: 12,
+	denoiseProviderKind: "aux",
+	denoiseChunkTokens: 8e3,
+	denoiseMaxChunks: 4,
+	denoiseReasoningTokens: 2e3
 };
 const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"enabled",
@@ -494,7 +513,15 @@ const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"digestChunkMaxTokens",
 	"digestConcurrency",
 	"digestCoverageMin",
-	"digestBudgetMs"
+	"digestBudgetMs",
+	"denoiseEnabled",
+	"denoiseTailWaitMs",
+	"denoiseConcurrency",
+	"denoiseMaxSegmentsPerTurn",
+	"denoiseProviderKind",
+	"denoiseChunkTokens",
+	"denoiseMaxChunks",
+	"denoiseReasoningTokens"
 ]);
 function isSafeSignalPatternSource(entry) {
 	return typeof entry === "string" && entry.length > 0 && entry.length <= 200 && (() => {
@@ -580,6 +607,47 @@ function parseSedimentSettings(value) {
 	];
 	for (const [name, entry, min, max] of digestBounded) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`);
 	if (value.digestCoverageMin !== void 0 && (typeof value.digestCoverageMin !== "number" || !Number.isFinite(value.digestCoverageMin) || value.digestCoverageMin < .3 || value.digestCoverageMin > 1)) throw new TypeError("Context-compression sediment.digestCoverageMin must be a number in [0.3, 1]");
+	if (value.denoiseEnabled !== void 0 && typeof value.denoiseEnabled !== "boolean") throw new TypeError("Context-compression sediment.denoiseEnabled must be a boolean");
+	if (value.denoiseProviderKind !== void 0 && value.denoiseProviderKind !== "aux" && value.denoiseProviderKind !== "main") throw new TypeError("Context-compression sediment.denoiseProviderKind must be \"aux\" or \"main\"");
+	const denoiseBounded = [
+		[
+			"denoiseTailWaitMs",
+			value.denoiseTailWaitMs,
+			0,
+			5e3
+		],
+		[
+			"denoiseConcurrency",
+			value.denoiseConcurrency,
+			1,
+			4
+		],
+		[
+			"denoiseMaxSegmentsPerTurn",
+			value.denoiseMaxSegmentsPerTurn,
+			1,
+			16
+		],
+		[
+			"denoiseChunkTokens",
+			value.denoiseChunkTokens,
+			1e3,
+			16e3
+		],
+		[
+			"denoiseMaxChunks",
+			value.denoiseMaxChunks,
+			1,
+			8
+		],
+		[
+			"denoiseReasoningTokens",
+			value.denoiseReasoningTokens,
+			0,
+			8e3
+		]
+	];
+	for (const [name, entry, min, max] of denoiseBounded) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`);
 	return {
 		enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
 		granularity: value.granularity ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -604,7 +672,15 @@ function parseSedimentSettings(value) {
 		digestChunkMaxTokens: value.digestChunkMaxTokens ?? DIGEST_DEFAULTS.digestChunkMaxTokens,
 		digestConcurrency: value.digestConcurrency ?? DIGEST_DEFAULTS.digestConcurrency,
 		digestCoverageMin: value.digestCoverageMin ?? DIGEST_DEFAULTS.digestCoverageMin,
-		digestBudgetMs: value.digestBudgetMs ?? DIGEST_DEFAULTS.digestBudgetMs
+		digestBudgetMs: value.digestBudgetMs ?? DIGEST_DEFAULTS.digestBudgetMs,
+		denoiseEnabled: value.denoiseEnabled ?? DENOISE_DEFAULTS.denoiseEnabled,
+		denoiseTailWaitMs: value.denoiseTailWaitMs ?? DENOISE_DEFAULTS.denoiseTailWaitMs,
+		denoiseConcurrency: value.denoiseConcurrency ?? DENOISE_DEFAULTS.denoiseConcurrency,
+		denoiseMaxSegmentsPerTurn: value.denoiseMaxSegmentsPerTurn ?? DENOISE_DEFAULTS.denoiseMaxSegmentsPerTurn,
+		denoiseProviderKind: value.denoiseProviderKind ?? DENOISE_DEFAULTS.denoiseProviderKind,
+		denoiseChunkTokens: value.denoiseChunkTokens ?? DENOISE_DEFAULTS.denoiseChunkTokens,
+		denoiseMaxChunks: value.denoiseMaxChunks ?? DENOISE_DEFAULTS.denoiseMaxChunks,
+		denoiseReasoningTokens: value.denoiseReasoningTokens ?? DENOISE_DEFAULTS.denoiseReasoningTokens
 	};
 }
 /**
@@ -3227,7 +3303,34 @@ function isWriteToolName(name) {
 }
 //#endregion
 //#region src/runtime/turn-tail/delta.ts
-const EXEC_TOOLS = /^(exec|shell|run|run_code|bash|sh|pwsh|powershell|terminal|cmd)$/i;
+/**
+* Omnibus / code-mode runners (plan cci-segment-denoise task_P5). The literal
+* list lives in `tool-names.ts` so the exec-line classifier, the PTC detector
+* and the retrieval guidance can never drift apart across host renames.
+*/
+const OMNIBUS_TOOLS = new Set(CODE_MODE_OMNIBUS_TOOL_NAMES);
+const EXEC_TOOLS = /^(exec|shell|run|bash|sh|pwsh|powershell|terminal|cmd)$/i;
+/** Whether a tool name is an omnibus runner (run_code / code_run). */
+function isOmnibusToolName(name) {
+	return OMNIBUS_TOOLS.has(name);
+}
+/**
+* Boilerplate headers a `code` argument starts with. Printing them was the
+* measured defect: 5 sampled cards carried `const fs = await import(...)`
+* 67/67, 61/61, 68/68, 54/54, 69/69 times, while the omnibus call's own
+* `description` was present in 867/867 calls and unique within every card.
+*/
+const CODE_BOILERPLATE = /^(?:const|let|var|async|await|import|export|function|class|return|\/\/|\/\*|#!)/;
+/** First line of a `code` argument that is not boilerplate; '' when none. */
+function meaningfulCodeLine(code) {
+	for (const raw of code.split("\n")) {
+		const line = raw.trim();
+		if (line === "") continue;
+		if (CODE_BOILERPLATE.test(line)) continue;
+		return line.length > 80 ? `${line.slice(0, 80)} …` : line;
+	}
+	return "";
+}
 /**
 * Block types that are NOT rich content: they carry no attachment and the card
 * may be built over them.
@@ -3331,6 +3434,35 @@ function verbatimFailureLines(text, seq, role, rules) {
 	}
 	return [...pool, ...exits];
 }
+/**
+* The label one exec-family call shows in the card (plan cci-segment-denoise
+* task_P4). Priority: `description` (the omnibus runner's own semantic label)
+* → `command`/`cmd` → `script` → a non-boilerplate line of `code`.
+*
+* Why `description` first: `run_code`/`code_run` carry ONLY `code` +
+* `description`; printing `code` emitted the same import preamble on every
+* card (67/67 … 69/69 sampled), i.e. zero information. `description` was
+* present in 867/867 calls and never repeated inside a card.
+* @param name - tool name.
+* @param argsJson - raw call arguments.
+* @returns the label, or '' when nothing meaningful can be shown (the caller
+* then omits the line entirely rather than echoing a script header).
+*/
+function execCommandLabel(name, argsJson) {
+	const description = argumentField(argsJson, [
+		"description",
+		"summary",
+		"title"
+	]);
+	if (typeof description === "string" && description.trim() !== "") return description.trim().replace(/\s+/gu, " ").slice(0, 80);
+	const command = argumentField(argsJson, ["command", "cmd"]);
+	if (typeof command === "string" && command.trim() !== "") return command.trim().slice(0, 80);
+	const script = argumentField(argsJson, ["script"]);
+	if (typeof script === "string" && script.trim() !== "") return script.trim().slice(0, 80);
+	if (!isOmnibusToolName(name)) return "";
+	const code = argumentField(argsJson, ["code"]);
+	return typeof code === "string" ? meaningfulCodeLine(code) : "";
+}
 /** Tool-result segment for the three grouped families. */
 function toolSegment(event) {
 	const name = event.toolName ?? "";
@@ -3363,20 +3495,14 @@ function toolSegment(event) {
 			textTokens: estimateTokens(text)
 		};
 	}
-	const exec = EXEC_TOOLS.test(name);
-	const command = argumentField(event.argsJson, [
-		"command",
-		"cmd",
-		"script",
-		"code"
-	]);
+	const exec = EXEC_TOOLS.test(name) || isOmnibusToolName(name);
 	return {
 		kind: "exec",
 		seqs: [event.seq],
 		toolName: name,
 		...event.argsJson === void 0 ? {} : { argsJson: event.argsJson },
 		...event.argsJson === void 0 ? {} : { argsKey: `${name}\u0000${event.argsJson}` },
-		facts: [...typeof command === "string" && command.trim() !== "" ? [command.trim().slice(0, 80)] : exec ? [] : [name === "" ? "tool" : name], firstLine(text, 120)],
+		facts: [...execCommandLabel(name, event.argsJson) === "" ? exec ? [] : [name === "" ? "tool" : name] : [execCommandLabel(name, event.argsJson)], firstLine(text, 120)],
 		textTokens: estimateTokens(text)
 	};
 }
@@ -3555,6 +3681,18 @@ function projectContentText(content) {
 	}
 	return parts.join("\n");
 }
+/** Concatenated reasoning/thinking blocks (the scratchpad, not the message). */
+function projectReasoningText(content) {
+	const parts = [];
+	for (const block of content) {
+		if (typeof block !== "object" || block === null) continue;
+		const record = block;
+		if (record.type !== "reasoning" && record.type !== "thinking") continue;
+		const text = record.text;
+		if (typeof text === "string" && text !== "") parts.push(text);
+	}
+	return parts.join("\n");
+}
 function truncate(text, max) {
 	return text.length <= max ? text : `${text.slice(0, max)}…`;
 }
@@ -3651,6 +3789,7 @@ function collectTurnMessages(events, turn) {
 		const role = event.type === "tool/result" ? "tool" : event.type === "assistant/message" ? "assistant" : event.type === "user/message" ? "user" : event.type === "system/message" ? "system" : "developer";
 		const content = blocksOf(message);
 		const text = projectContentText(content);
+		const reasoning = projectReasoningText(content);
 		const toolCallIds = toolCallIdsOf(content);
 		const callId = typeof message.toolCallId === "string" ? message.toolCallId : void 0;
 		const call = callId === void 0 ? void 0 : calls.get(callId);
@@ -3664,7 +3803,8 @@ function collectTurnMessages(events, turn) {
 			...callId === void 0 ? {} : { toolCallId: callId },
 			...call === void 0 ? {} : { toolName: call.name },
 			...message.isError === true ? { isError: true } : {},
-			...path === void 0 ? {} : { path }
+			...path === void 0 ? {} : { path },
+			...reasoning === "" ? {} : { reasoning }
 		});
 	}
 	return out;
@@ -3819,6 +3959,7 @@ var DigestStore = class {
 	byKey = /* @__PURE__ */ new Map();
 	byMessageId = /* @__PURE__ */ new Map();
 	lines = [];
+	skipped = 0;
 	constructor(path) {
 		this.path = path;
 	}
@@ -3884,6 +4025,27 @@ var DigestStore = class {
 		appendFileSync(this.path, `${JSON.stringify(entry)}\n`, "utf8");
 		this.index(entry);
 		if (this.lines.length > 2e3) this.rewrite();
+	}
+	/**
+	* Append-only put (plan cci-segment-denoise task_8.1): a summary, once
+	* produced, is a FACT. Re-putting the same key is skipped and counted, never
+	* overwritten — that is what keeps merge cost linear in the history length
+	* (no summary-of-summary, no per-generation decay).
+	* @param entry - the row to store.
+	* @returns whether the row was written (false = the key already existed).
+	*/
+	putImmutable(entry) {
+		this.load();
+		if (this.byKey.has(entry.key)) {
+			this.skipped += 1;
+			return false;
+		}
+		this.put(entry);
+		return true;
+	}
+	/** Rows skipped by {@link putImmutable} (append-only proof for status/tests). */
+	get skippedPuts() {
+		return this.skipped;
 	}
 	/** Mark every digest covering one of `messageIds` as archived (consumed). */
 	markConsumed(messageIds) {

@@ -127,6 +127,15 @@ interface SedimentSettings {
   digestConcurrency?: number;
   digestCoverageMin?: number;
   digestBudgetMs?: number;
+  /** Semantic denoise mirror (plan cci-segment-denoise). */
+  denoiseEnabled?: boolean;
+  denoiseTailWaitMs?: number;
+  denoiseConcurrency?: number;
+  denoiseMaxSegmentsPerTurn?: number;
+  denoiseProviderKind?: 'aux' | 'main';
+  denoiseChunkTokens?: number;
+  denoiseMaxChunks?: number;
+  denoiseReasoningTokens?: number;
 }
 /** Browser-safe mirror of the runtime presetOptions section. */
 interface PresetOptionsSettings {

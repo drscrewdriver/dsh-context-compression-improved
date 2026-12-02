@@ -21,6 +21,15 @@ import type { DigestStore } from './store.ts'
 import type { DigestAsk } from './summarize.ts'
 import { estimateTextTokens, type DigestEntry } from './types.ts'
 
+/**
+ * INVARIANT (plan cci-segment-denoise task_8.3): assembly NEVER re-digests a
+ * stored digest. Budget pressure may only drop a whole section or truncate one
+ * by enumeration — a summary-of-summary would make cost quadratic in the
+ * history length and decay detail every generation. Every path below that
+ * shortens output therefore works on WHOLE sections; none of them re-enters
+ * `digestTurn`/`buildChunkPrompt` for an already-digested turn.
+ */
+
 /** Fraction of the compressible source the assembly must stay under. */
 export const ASSEMBLE_TARGET_RATIO = 0.8
 /** Above this ratio the Host's own shrink assertion is at risk. */

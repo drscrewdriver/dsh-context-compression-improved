@@ -47,6 +47,19 @@ export function projectContentText(content: readonly unknown[]): string {
   return parts.join('\n')
 }
 
+/** Concatenated reasoning/thinking blocks (the scratchpad, not the message). */
+export function projectReasoningText(content: readonly unknown[]): string {
+  const parts: string[] = []
+  for (const block of content) {
+    if (typeof block !== 'object' || block === null) continue
+    const record = block as Record<string, unknown>
+    if (record.type !== 'reasoning' && record.type !== 'thinking') continue
+    const text = record.text
+    if (typeof text === 'string' && text !== '') parts.push(text)
+  }
+  return parts.join('\n')
+}
+
 function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}…`
 }
@@ -147,6 +160,7 @@ export function collectTurnMessages(events: readonly DigestEvent[], turn: number
       : event.type === 'system/message' ? 'system' : 'developer'
     const content = blocksOf(message)
     const text = projectContentText(content)
+    const reasoning = projectReasoningText(content)
     const toolCallIds = toolCallIdsOf(content)
     const callId = typeof message.toolCallId === 'string' ? message.toolCallId : undefined
     const call = callId === undefined ? undefined : calls.get(callId)
@@ -161,6 +175,7 @@ export function collectTurnMessages(events: readonly DigestEvent[], turn: number
       ...(call === undefined ? {} : { toolName: call.name }),
       ...(message.isError === true ? { isError: true } : {}),
       ...(path === undefined ? {} : { path }),
+      ...(reasoning === '' ? {} : { reasoning }),
     })
   }
   return out

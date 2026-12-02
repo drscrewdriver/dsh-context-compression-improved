@@ -86,6 +86,14 @@ function splitPassThrough(messages) {
 *
 * @module runtime/digest/assemble
 */
+/**
+* INVARIANT (plan cci-segment-denoise task_8.3): assembly NEVER re-digests a
+* stored digest. Budget pressure may only drop a whole section or truncate one
+* by enumeration — a summary-of-summary would make cost quadratic in the
+* history length and decay detail every generation. Every path below that
+* shortens output therefore works on WHOLE sections; none of them re-enters
+* `digestTurn`/`buildChunkPrompt` for an already-digested turn.
+*/
 /** Fraction of the compressible source the assembly must stay under. */
 const ASSEMBLE_TARGET_RATIO = .8;
 const ERROR_LINE = /(?:\berror\b|\bstderr\b|\bTraceback\b|\bE[A-Z]{2,}\d+)/u;

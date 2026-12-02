@@ -21,13 +21,21 @@ export interface DigestChunk {
 }
 
 /** One atomic call/result group. */
-interface Unit {
+export interface AtomicUnit {
   readonly messages: DigestMessage[]
   readonly tokens: number
 }
 
-function atomicUnits(messages: readonly DigestMessage[]): Unit[] {
-  const units: Unit[] = []
+/**
+ * Group messages into atomic units: an assistant message carrying tool calls
+ * absorbs the tool results answering them. A unit is NEVER divided — that is
+ * the hard pairing rule the denoise segmenter inherits (plan
+ * cci-segment-denoise: segments are cut on unit boundaries, never inside one).
+ * @param messages - one turn in surface order.
+ * @returns the units in order.
+ */
+export function atomicUnits(messages: readonly DigestMessage[]): AtomicUnit[] {
+  const units: AtomicUnit[] = []
   let index = 0
   while (index < messages.length) {
     const head = messages[index]

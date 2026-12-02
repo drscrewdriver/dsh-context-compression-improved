@@ -17,6 +17,7 @@
  *        [--corpus <frozen.jsonl>] [--freeze <out.jsonl>]
  *        [--window <n>|none] [--live <n>] [--mode sediment|tail-trim|off]
  *        [--keep-recent <n>] [--repeat <n>] [--limit-turns <n>]
+ *        [--with-semantics] [--assert-immutable] [--mock-ask-ms <n>] [--audit-exec]
  *        [--out <report.md>] [--json]
  *
  * 关键口径:
@@ -38,11 +39,18 @@ import { foldSurface } from '@deepseek-ai/dsh-session'
 
 const HERE = new URL('.', import.meta.url)
 const load = specifier => import(new URL(specifier, HERE).href)
-const { planAndPublishTurnTail } = await load('../packages/selector/src/runtime/turn-tail/index.ts')
+const { planAndPublishTurnTail, planTurnTail, landTurnTail } = await load('../packages/selector/src/runtime/turn-tail/index.ts')
+const { SegmentDenoiser } = await load('../packages/selector/src/runtime/denoise/incremental.ts')
+const { buildSegments } = await load('../packages/selector/src/runtime/denoise/segment.ts')
+const { FACTS_HEADING, CONCLUSIONS_HEADING } = await load('../packages/selector/src/runtime/denoise/prompt.ts')
 const { collectNoise, progressNoticeRule, supersededReadRule } = await load('../packages/selector/src/runtime/turn-tail/noise.ts')
 const { computeTurnDelta, hasRichContentBlocks, visibleTextOf } = await load('../packages/selector/src/runtime/turn-tail/delta.ts')
+const { compressSegments } = await load('../packages/selector/src/runtime/turn-tail/segments.ts')
 const { projectSurfaceEvent } = await load('../packages/selector/src/runtime/sediment-publish.ts')
 const { estimateTokens } = await load('../packages/selector/src/runtime/sediment-card.ts')
+
+/** A script preamble the card must never echo (task_P7 acceptance). */
+const EXEC_BOILERPLATE = /^(?:const|let|var|async|await|import|export|function|class|return|\/\/|\/\*|#!)/
 
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
 /**
@@ -112,6 +120,10 @@ function parseArgs(argv) {
     limitTurns: 0,
     out: '',
     json: false,
+    withSemantics: false,
+    assertImmutable: false,
+    auditExec: false,
+    mockAskMs: 1200,
   }
   for (let index = 2; index < argv.length; index++) {
     const key = argv[index]
@@ -129,6 +141,10 @@ function parseArgs(argv) {
     else if (key === '--repeat') { args.repeat = Number(value); index++ }
     else if (key === '--limit-turns') { args.limitTurns = Number(value); index++ }
     else if (key === '--out') { args.out = value; index++ }
+    else if (key === '--with-semantics') args.withSemantics = true
+    else if (key === '--audit-exec') args.auditExec = true
+    else if (key === '--assert-immutable') args.assertImmutable = true
+    else if (key === '--mock-ask-ms') { args.mockAskMs = Number(value); index++ }
     else if (key === '--json') args.json = true
     else { console.error('unknown arg ' + key); process.exit(2) }
   }
@@ -386,7 +402,7 @@ function percentile(sorted, fraction) {
 
 const fmtTokens = value => (value >= 1000 ? (value / 1000).toFixed(1) + 'k' : String(value))
 
-function main() {
+async function main() {
   const args = parseArgs(process.argv)
   let source = args.corpus
   let frames = 0
@@ -466,7 +482,13 @@ function main() {
   let origIndex = 0
   const rows = []
   const seamSamples = []
+  const semanticSamples = []
   const violations = []
+  /** Texts of turns already replayed: the model input must never contain them. */
+  const earlierTurnTexts = []
+  let execLinesAudited = 0
+  let execLabelled = 0
+  let execBoilerplate = 0
   let cardsLanded = 0
   let noiseHits = 0
   let noiseTokens = 0
@@ -537,6 +559,80 @@ function main() {
       seamSamples.push(performance.now() - started)
     }
 
+    // ── --with-semantics：同一份 deps 走语义层（mock ask 固定 mockAskMs） ──
+    let semanticText = ''
+    let semanticWaitedMs = 0
+    let semanticFailed = 0
+    if (args.withSemantics) {
+      const segments = buildSegments(
+        (projectedEvents ?? []).map((event, index) => ({
+          id: 'r' + String(event.seq ?? index),
+          role: event.type === 'assistant/message' ? 'assistant' : 'tool',
+          text: event.text ?? '',
+          seq: event.seq ?? index,
+        })),
+        turn,
+        { maxTokens: 8_000, maxSegments: 12 },
+      )
+      const denoiser = new SegmentDenoiser({
+        model: 'replay-mock',
+        concurrency: 2,
+        ask: async (prompt) => {
+          if (args.assertImmutable) {
+            for (const earlier of earlierTurnTexts) {
+              if (earlier.length > 40 && prompt.user.includes(earlier)) {
+                violations.push('turn ' + turn + ': 模型输入里出现旧 turn 原文（--assert-immutable）')
+                break
+              }
+            }
+          }
+          await new Promise(resolve => { setTimeout(resolve, args.mockAskMs) })
+          const literal = prompt.user
+            .split('Must keep verbatim:')[1]
+            ?.split('Material:')[0]
+            ?.split('\n')
+            .map(line => line.trim())
+            .filter(line => line.startsWith('- '))
+            .map(line => line.slice(2))
+            ?? []
+          const facts = literal.length === 0 ? '- （无逐字项）' : literal.map(token => '- ' + token).join('\n')
+          return FACTS_HEADING + '\n' + facts + '\n' + CONCLUSIONS_HEADING + '\n- （无）'
+        },
+      })
+      for (const segment of segments) denoiser.offer(segment)
+      const awaited = await denoiser.awaitTurn(turn, 2_500, segments)
+      semanticWaitedMs = awaited.waitedMs
+      semanticFailed = awaited.failed
+      semanticText = awaited.lines.join('\n')
+      denoiser.release()
+      // 尾部等待预算：waitedMs 不得超过 tailWaitMs + 150 ms（spec §验证 2）。
+      if (semanticWaitedMs > 2_500 + 150) {
+        violations.push('turn ' + turn + ': 语义层 waitedMs=' + semanticWaitedMs + ' 超过预算 2650 ms')
+      }
+      const semanticPlan = planTurnTail(fakeSession('semantic', [], workSeq), turn, {
+        ...deps,
+        ...(semanticText === '' ? {} : { semantics: semanticText }),
+      })
+      const semanticOutcome = landTurnTail(fakeSession('semantic', [], workSeq), semanticPlan, {
+        ...deps,
+        ...(semanticText === '' ? {} : { semantics: semanticText }),
+      })
+      // 语义段确实进了卡（非空时），且卡仍收缩。
+      const semanticCardText = semanticOutcome.card?.text ?? ''
+      if (semanticText !== '' && !semanticCardText.includes('语义要点（LLM）:')) {
+        violations.push('turn ' + turn + ': 语义段没有进卡')
+      }
+      if (semanticOutcome.decision === 'landed' && semanticOutcome.card !== undefined
+        && semanticOutcome.card.sourceTokens <= semanticOutcome.card.retainedTokens) {
+        violations.push('turn ' + turn + ': 语义卡没有收缩')
+      }
+      for (const entry of semanticOutcome.card?.errorLines ?? []) {
+        if (!semanticCardText.includes(entry)) {
+          violations.push('turn ' + turn + ': 语义卡丢失错误行 ' + entry)
+        }
+      }
+      semanticSamples.push({ waitedMs: semanticWaitedMs, failed: semanticFailed, segments: segments.length })
+    }
     noiseHits += outcome.noise.hits
     noiseTokens += outcome.noise.tokens
     const card = outcome.card
@@ -585,6 +681,17 @@ function main() {
       }
       const delta = computeTurnDelta(projectedEvents.filter(event => !excluded.has(event.seq)), turn)
       turnErrorLines = delta.errorLines.length
+      // --audit-exec (task_P7): every omnibus exec line must carry a semantic
+      // label and none may echo a script preamble.
+      if (args.auditExec) {
+        for (const line of compressSegments(delta) ?? []) {
+          if (line.kind !== 'exec') continue
+          execLinesAudited += 1
+          const label = line.line.replace(/^- (?:命令|工具) /, '')
+          if (EXEC_BOILERPLATE.test(label)) execBoilerplate += 1
+          else execLabelled += 1
+        }
+      }
       for (const entry of delta.errorLines) {
         errorLinesChecked += 1
         if (card.text.includes(entry.line)) errorLinesKept += 1
@@ -608,6 +715,12 @@ function main() {
       appended: log.length - before,
       ms: Number(elapsed.toFixed(2)),
     })
+    // --assert-immutable: this turn's own text becomes "history" for the next
+    // one, so a later prompt that carries it proves re-digestion of old turns.
+    for (const event of projectedEvents) {
+      const text = (event.text ?? '').trim()
+      if (text.length > 60) earlierTurnTexts.push(text.slice(0, 200))
+    }
   }
 
   // ── SP-6 噪声扫描微基准：10k 事件 ──
@@ -633,6 +746,15 @@ function main() {
   }
   scanSamples.sort((a, b) => a - b)
 
+  const semanticSummary = (() => {
+    if (!args.withSemantics || semanticSamples.length === 0) return ''
+    const waits = semanticSamples.map(sample => sample.waitedMs).sort((a, b) => a - b)
+    const p50 = waits[Math.floor(waits.length / 2)] ?? 0
+    const p95 = waits[Math.min(waits.length - 1, Math.floor(waits.length * 0.95))] ?? 0
+    return '- 语义层（--with-semantics, mock ask ' + args.mockAskMs + ' ms）：turns='
+      + semanticSamples.length + '，waitedMs p50=' + p50 + ' p95=' + p95
+      + '，failedSegments=' + semanticSamples.reduce((sum, sample) => sum + sample.failed, 0)
+  })()
   const sortedSeams = [...seamSamples].sort((a, b) => a - b)
   const stats = {
     source,
@@ -667,6 +789,9 @@ function main() {
     surfaceError,
     violations,
     rows,
+    ...(args.auditExec
+      ? { execAudit: { lines: execLinesAudited, labelled: execLabelled, boilerplate: execBoilerplate } }
+      : {}),
   }
 
   if (args.json) {
@@ -678,6 +803,12 @@ function main() {
     lines.push('- 语料：' + source + '（' + frames + ' 帧 / ' + stats.events + ' 事件 / 失败帧 ' + failedFrames + '）')
     lines.push('- 回放 turn 数：' + stats.turns + '；模式 ' + stats.mode + '；contextWindow ' + (args.window ?? 'unknown') + '；floor ' + (stats.floor === null ? '∞' : fmtTokens(stats.floor)) + '；growth > ' + fmtTokens(GROWTH_TOKENS))
     lines.push('- 执行器：planAndPublishTurnTail（TS 源直载）+ 宿主 foldSurface 逐 turn 核 surface')
+    if (semanticSummary !== '') lines.push(semanticSummary)
+    if (args.auditExec) {
+      const hit = execLinesAudited === 0 ? 0 : Math.round((execLabelled / execLinesAudited) * 100)
+      lines.push('- exec 行审计（--audit-exec）：共 ' + execLinesAudited + ' 行，语义标签命中 ' + hit
+        + '%，样板头 ' + execBoilerplate + ' 行')
+    }
     lines.push('')
     lines.push('| turn | live tok | mode | decision | reason | span(原始 seq) | src→ret | saved | 错误行 | 噪声 hits/tok | 追加 | ms |')
     lines.push('|---:|---:|---|---|---|---|---:|---:|---:|---|---:|---:|')
@@ -717,4 +848,4 @@ function main() {
   if (violations.length > 0) process.exit(1)
 }
 
-main()
+await main()

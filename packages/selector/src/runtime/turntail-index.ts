@@ -40,6 +40,13 @@ export interface TurnTailDecision {
     readonly tokens: number
     readonly rules: readonly string[]
   }
+  /**
+   * Denoise tier observation (plan cci-segment-denoise task_6.3). All optional
+   * so every line written before the tier existed stays parseable.
+   */
+  readonly semanticMs?: number
+  readonly waitedMs?: number
+  readonly failedSegments?: number
 }
 
 const MAX_LINES_PER_SESSION = 2000

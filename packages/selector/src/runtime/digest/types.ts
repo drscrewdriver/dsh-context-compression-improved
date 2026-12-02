@@ -29,6 +29,13 @@ export interface DigestMessage {
   readonly path?: string
   /** 1-based surface position inside the turn (assembly ordering). */
   readonly seq: number
+  /**
+   * The model's scratchpad for this message (plan cci-segment-denoise task_8.10).
+   * Never part of `text`: the visible message must stay the answer, but the
+   * reasoning carries real decisions and is trimmed to `denoiseReasoningTokens`
+   * at the denoise seam instead of being silently dropped.
+   */
+  readonly reasoning?: string
 }
 
 /** One stored digest row (one JSONL line). */

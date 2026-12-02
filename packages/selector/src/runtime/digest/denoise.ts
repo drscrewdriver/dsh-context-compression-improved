@@ -11,6 +11,7 @@
  *
  * @module runtime/digest/denoise
  */
+import { isReadToolName } from '../triage/masks.ts'
 import { classifyToolResult } from '../turn-tail/noise.ts'
 import type { DigestMessage } from './types.ts'
 
@@ -72,4 +73,55 @@ export function denoiseMessages(
   })
   // Zero-copy: an untouched turn hands back the very same array.
   return changed ? out : messages
+}
+
+/**
+ * Same-turn content dedupe (plan cci-segment-denoise task_8.6).
+ *
+ * A turn that reads the same file three times sends the SAME bytes three times;
+ * only the newest copy is worth paying for. The rule is deliberately narrow:
+ *
+ *  - only read-family results qualify (a repeated `exec` may have a different
+ *    side effect, so it is never folded here);
+ *  - the key is `(toolName, path, contentHash)`, so two DIFFERENT bodies of the
+ *    same path are both kept (the file changed between reads — that is a fact);
+ *  - the newest occurrence wins and older ones become a locator line, so the
+ *    message COUNT is unchanged: the digest key is the turn's id set and must
+ *    stay stable across boundaries, and the original stays retrievable by seq.
+ *
+ * @param messages - one turn's messages in surface order.
+ * @returns the same-length array with older duplicates masked.
+ */
+export function dedupeSameTurn(messages: readonly DigestMessage[]): readonly DigestMessage[] {
+  const newestByKey = new Map<string, number>()
+  const keys: Array<string | undefined> = messages.map((message, index) => {
+    if (message.role !== 'tool') return undefined
+    const toolName = message.toolName ?? ''
+    if (!isReadToolName(toolName)) return undefined
+    const key = toolName + '\u0000' + (message.path ?? '') + '\u0000' + String(hashBody(message.text))
+    newestByKey.set(key, index)
+    return key
+  })
+  let changed = false
+  const out = messages.map((message, index) => {
+    const key = keys[index]
+    if (key === undefined || newestByKey.get(key) === index) return message
+    changed = true
+    const where = message.path === undefined ? '' : ` ${message.path}`
+    return {
+      ...message,
+      text: `[dedupe: ${message.toolName ?? 'tool'}${where} 同 turn 重复，seq ${String(message.seq)} 可检索]`,
+    }
+  })
+  return changed ? out : messages
+}
+
+/** FNV-1a over the body: cheap, stable, no crypto import at this seam. */
+function hashBody(text: string): number {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash
 }

@@ -509,17 +509,50 @@ declare class ToolResultPruner extends Service {
    */
   pruneSession(session: Session, options?: PruneSessionOptions): PruneResult;
   private activeSettings;
+  private readonly denoisers;
+  private readonly denoiseSegments;
+  /** Resolved denoise knobs for a session (cheap; off is the default). */
+  private denoiseConfig;
+  /** The (lazily created) denoiser of one session; undefined when off. */
+  private denoiserFor;
+  /**
+   * Dispatch this turn's segments for one durable tool/result.
+   *
+   * The turn is read from the event's own `data.turn`; a segment already
+   * offered in this turn is not re-offered (the denoiser dedupes by key, and
+   * the per-turn list keeps `awaitTurn` able to name what is still missing).
+   */
+  private offerDenoiseSegments;
+  /** One-line landing log for both the mechanical and the deferred path. */
+  private reportTurnTailLanded;
+  /** Release a session's denoise state (dispose: no dangling promises). */
+  private releaseDenoise;
   private readonly sedimentOrchestrators;
   private readonly sedimentWatchers;
   private readonly sedimentCuts;
   private readonly ptcAgingMemo;
   /**
+   * Whether a turn-tail executor is actually running for this session.
+   *
+   * Plan cci-segment-denoise task_P1: the PTC exclusion gate used to be keyed
+   * on `sediment.enabled` alone, but `sedimentTurnEnd` no longer first-returns
+   * on that switch — mode selection moved into `resolveTurnTailMode`, so
+   * `sediment.enabled=false` + `tailTrim.enabled=true` still runs an executor.
+   * The gate must therefore be the SAME expression the executor seam uses,
+   * never a second, divergent condition.
+   */
+  private turnTailExecutorActive;
+  /**
    * PTC aging short-circuit (T3.10): when an omnibus runner is registered and
    * no direct write-family tool call is observed in the session, the regex
    * superseded predicate is blind (writes fold into run_code bodies) — the
-   * rule-based aging branch is disabled for that session. Active only while
-   * the sediment gate is on: with default-off settings the existing readState
-   * behavior is byte-identical.
+   * rule-based aging branch is disabled for that session. Active only while a
+   * turn-tail executor runs: with no executor the existing readState behavior
+   * is byte-identical.
+   *
+   * task_P2: the memo key carries the resolved mode and the readState switch as
+   * well as the event count, so flipping a switch or swapping the profile
+   * inside a live session invalidates the cached verdict immediately.
    */
   private ptcAgingBlocked;
   /**

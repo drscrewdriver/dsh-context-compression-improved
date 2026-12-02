@@ -174,6 +174,18 @@ export const DIGEST_DEFAULTS = Object.freeze({
   digestBudgetMs: 20_000,
 })
 
+/** Denoise defaults (plan cci-segment-denoise): every knob neutral until switched on. */
+export const DENOISE_DEFAULTS = Object.freeze({
+  denoiseEnabled: false,
+  denoiseTailWaitMs: 2_500,
+  denoiseConcurrency: 2,
+  denoiseMaxSegmentsPerTurn: 12,
+  denoiseProviderKind: 'aux' as const,
+  denoiseChunkTokens: 8_000,
+  denoiseMaxChunks: 4,
+  denoiseReasoningTokens: 2_000,
+})
+
 /** Off defaults for the sediment gate; mirrored browser-side in profiles.ts DEFAULT_SEDIMENT_SETTINGS. */
 export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   enabled: false,
@@ -198,6 +210,14 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   digestConcurrency: 2,
   digestCoverageMin: 0.6,
   digestBudgetMs: 20_000,
+  denoiseEnabled: false,
+  denoiseTailWaitMs: 2_500,
+  denoiseConcurrency: 2,
+  denoiseMaxSegmentsPerTurn: 12,
+  denoiseProviderKind: 'aux',
+  denoiseChunkTokens: 8_000,
+  denoiseMaxChunks: 4,
+  denoiseReasoningTokens: 2_000,
 }
 
 const SEDIMENT_KEYS: ReadonlySet<string> = new Set([
@@ -205,6 +225,8 @@ const SEDIMENT_KEYS: ReadonlySet<string> = new Set([
   'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices',
   'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model',
   'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs',
+  'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind',
+  'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens',
 ])
 
 function isSafeSignalPatternSource(entry: unknown): boolean {
@@ -305,6 +327,30 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
       || value.digestCoverageMin < 0.3 || value.digestCoverageMin > 1)) {
     throw new TypeError('Context-compression sediment.digestCoverageMin must be a number in [0.3, 1]')
   }
+  // Semantic denoise knobs (plan cci-segment-denoise): same discipline — a
+  // closed enum plus bounded integers, never coerced, and the message names
+  // the field so a bad profile is fixable from the error alone.
+  if (value.denoiseEnabled !== undefined && typeof value.denoiseEnabled !== 'boolean') {
+    throw new TypeError('Context-compression sediment.denoiseEnabled must be a boolean')
+  }
+  if (value.denoiseProviderKind !== undefined
+    && value.denoiseProviderKind !== 'aux' && value.denoiseProviderKind !== 'main') {
+    throw new TypeError('Context-compression sediment.denoiseProviderKind must be "aux" or "main"')
+  }
+  const denoiseBounded: Array<[string, unknown, number, number]> = [
+    ['denoiseTailWaitMs', value.denoiseTailWaitMs, 0, 5_000],
+    ['denoiseConcurrency', value.denoiseConcurrency, 1, 4],
+    ['denoiseMaxSegmentsPerTurn', value.denoiseMaxSegmentsPerTurn, 1, 16],
+    ['denoiseChunkTokens', value.denoiseChunkTokens, 1_000, 16_000],
+    ['denoiseMaxChunks', value.denoiseMaxChunks, 1, 8],
+    ['denoiseReasoningTokens', value.denoiseReasoningTokens, 0, 8_000],
+  ]
+  for (const [name, entry, min, max] of denoiseBounded) {
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) {
+      throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`)
+    }
+  }
   return {
     enabled: value.enabled as boolean | undefined ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
     granularity: value.granularity as 'turn' | 'span' | undefined ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -332,6 +378,17 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
     digestConcurrency: value.digestConcurrency as number | undefined ?? DIGEST_DEFAULTS.digestConcurrency,
     digestCoverageMin: value.digestCoverageMin as number | undefined ?? DIGEST_DEFAULTS.digestCoverageMin,
     digestBudgetMs: value.digestBudgetMs as number | undefined ?? DIGEST_DEFAULTS.digestBudgetMs,
+    denoiseEnabled: value.denoiseEnabled as boolean | undefined ?? DENOISE_DEFAULTS.denoiseEnabled,
+    denoiseTailWaitMs: value.denoiseTailWaitMs as number | undefined ?? DENOISE_DEFAULTS.denoiseTailWaitMs,
+    denoiseConcurrency: value.denoiseConcurrency as number | undefined ?? DENOISE_DEFAULTS.denoiseConcurrency,
+    denoiseMaxSegmentsPerTurn: value.denoiseMaxSegmentsPerTurn as number | undefined
+      ?? DENOISE_DEFAULTS.denoiseMaxSegmentsPerTurn,
+    denoiseProviderKind: value.denoiseProviderKind as 'aux' | 'main' | undefined
+      ?? DENOISE_DEFAULTS.denoiseProviderKind,
+    denoiseChunkTokens: value.denoiseChunkTokens as number | undefined ?? DENOISE_DEFAULTS.denoiseChunkTokens,
+    denoiseMaxChunks: value.denoiseMaxChunks as number | undefined ?? DENOISE_DEFAULTS.denoiseMaxChunks,
+    denoiseReasoningTokens: value.denoiseReasoningTokens as number | undefined
+      ?? DENOISE_DEFAULTS.denoiseReasoningTokens,
   }
 }
 
