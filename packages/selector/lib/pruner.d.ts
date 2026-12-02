@@ -561,6 +561,15 @@ declare class ToolResultPruner extends Service {
    * request derives. Disabled sessions exit at the settings gate with zero
    * downstream work; committed cards flush like any other surface write.
    */
+  /**
+   * Panel cut counter, seeded from disk on first read.
+   *
+   * The disk index (`cuts-<sid>.jsonl`) is the source of truth: an in-process
+   * Map alone resets to zero on every host restart, which is exactly the
+   * "panel says 1, disk says 2" drift. Seed once, then keep incrementing in
+   * memory for the rest of the process.
+   */
+  private sedimentCutsFor;
   private sedimentTurnEnd;
   /**
    * Queue this turn for background digesting.

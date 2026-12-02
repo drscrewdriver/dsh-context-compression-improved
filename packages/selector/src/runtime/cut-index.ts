@@ -100,6 +100,20 @@ export function readCuts(sessionId: string, opts?: { limit?: number; strategy?: 
   }
 }
 
+/**
+ * Count the sediment cuts recorded for one session.
+ *
+ * The disk index is the source of truth for the panel's cut counter; an
+ * in-process counter cannot survive a host restart. Malformed lines are
+ * skipped (readCuts parses defensively) and a missing file counts as zero.
+ *
+ * @param sessionId - session whose cut file is counted.
+ * @returns number of `component === 'sediment'` entries on disk.
+ */
+export function countSedimentCuts(sessionId: string): number {
+  return readCuts(sessionId).filter(entry => entry.component === 'sediment').length
+}
+
 /** Enforce the per-session line limit by truncating oldest half. */
 function enforceLimit(filePath: string): void {
   try {

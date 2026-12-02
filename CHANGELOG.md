@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.18.1 (2026-12-02)
+
+First stable release that carries the turn-tail statistics fix (plan `cci-turn-tail-stats-fix`). The `0.18.0` tarball on npm was cut from the rc.1 state — the denoise work WITHOUT this fix — and is left as published; install `0.18.1`.
+
+Turn-tail statistics fix (plan `cci-turn-tail-stats-fix`): the seq resolver, the ledger gate and the panel counter. No card text, no compression ratio and no denoise behavior changes.
+
+### Fixed
+
+- **`eventBySeq()` resolved by array index, not by seq.** The declaration says "always resolve by seq" while the body returned `events[Number(seq)]`. Real snapshots put a seq-less session header at index 0, so every lookup was off by one (verified on a 1,793-event session: seq 19 → `events[19]` = `session/title-llm-request` instead of `assistant/message`). It now keeps the array-index fast path when `events[seq].seq === seq` (dense shape, unchanged), falls back to a binary search over the seq key (shifted shape), and ends in a linear scan. Every caller — the 4 pre-existing ones plus the 4 bare `events[seq]` sites in `pruner.ts` (1024 / 1428 / 3074 / 3089 / 3257 in the pre-fix file) — now resolves correctly.
+- **Sediment savings were never booked.** `onLanded` wrapped `recordSaving()` in `if (originalText !== '')`, but `originalText` is an optional recall-pairing key in `savings.ts`, not a precondition. Combined with the off-by-one lookup (which mostly landed on `request/header` / `session/*` events with no text) the gate was permanently false: **85 landings / 1,336,390 tok stayed out of `stats.sqlite`** (`component='sediment'` had 0 rows). Both landing paths (turn-tail big knife and the narrative orchestrator) now book unconditionally through one seam, `runtime/sediment-ledger.ts`; the pairing hash is still registered whenever the text resolves. History is intentionally not backfilled — the cuts files remain the source of truth.
+- **The panel's "沉降刀数" reset on every host restart.** `sedimentCuts` was a process-local `Map` seeded from nothing. It is now seeded on first read by `countSedimentCuts()` (the `cuts-<sid>.jsonl` sediment line count) and still incremented per landing, so the panel agrees with disk (it showed 1 against 2 on disk after a restart).
+
+### Removed
+
+- `~/.dsh/storages/dsh-context-compression/_cards.json` — no writer and no reader anywhere in `packages/` or `scripts/`. A timestamped backup is kept next to it.
+
+### Tests
+
+- `tests/runtime/session-events.spec.ts` — the real shifted shape (seq-less header), the dense shape, number/bigint/`{ valueOf }` inputs, and absent/negative/NaN misses.
+- `tests/runtime/sediment-ledger.spec.ts` — empty or absent original text still books; a resolved text still registers the recall pairing; two landings accumulate.
+- `tests/runtime/cut-index.spec.ts` — `countSedimentCuts()` counts sediment only, returns 0 on a missing file, skips malformed lines.
+
 ## 0.18.0-rc.2 (pre-release, 2026-12-02)
 
 Semantic denoise on top of the mechanical turn card (plan `cci-segment-denoise`), opt-in and off by default.

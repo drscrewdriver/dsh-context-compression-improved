@@ -15,9 +15,34 @@ function sessionEvents(session) {
 * Resolve one surface-node seq to its event. 0.1.5 surface nodes are
 * positional and may replace earlier ranges, so a node's seq is not
 * guaranteed to equal the snapshot array index: always resolve by seq.
+*
+* Real snapshots usually carry a seq-less session header at index 0, which
+* shifts every later event by one (seq 0 lives at index 1). The array-index
+* fast path covers the dense shape (seq === index) and the sorted binary
+* search covers the shifted shape, with a linear scan as the fail-open net.
+*
+* @param events - immutable event snapshot in log order.
+* @param seq - host sequence number (number, bigint, or a numeric wrapper).
+* @returns the event carrying that exact seq, or undefined on a miss.
 */
 function eventBySeq(events, seq) {
-	return events[Number(seq)];
+	const target = Number(seq);
+	if (!Number.isFinite(target) || target < 0) return void 0;
+	const direct = events[target];
+	if (direct !== void 0 && Number(direct.seq) === target) return direct;
+	let low = 0;
+	let high = events.length - 1;
+	while (low <= high) {
+		const mid = low + high >> 1;
+		const candidate = events[mid];
+		if (candidate === void 0) break;
+		const value = Number(candidate.seq);
+		if (!Number.isFinite(value)) break;
+		if (value === target) return candidate;
+		if (value < target) low = mid + 1;
+		else high = mid - 1;
+	}
+	return events.find((event) => Number(event.seq) === target);
 }
 //#endregion
 //#region src/compat/host-generation.ts

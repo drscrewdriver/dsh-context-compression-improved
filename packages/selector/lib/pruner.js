@@ -1,4 +1,4 @@
-import { $ as nativePruneContent, At as recordIntentFold, Ct as evaluateIntentGate, Dt as getSummaryOverride, E as kickStatsBackfillOnDispose, Ft as decimalRateNanoUnits, G as DedupeTable, I as reclaimFromTailTrim, It as priceOfficialDeepSeekUsage, J as flattenPlainText, K as dedupeHash, L as scheduleUsageFlush, Lt as resolveOfficialDeepSeekPrice, M as claimOffset, Mt as recordScore, Ot as invalidateOnTaskChange, P as flushUsageOnDispose, Pt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, Q as emptyResult, R as setStatsLivePathBusy, Rt as getSavingsLedger, W as projectSessionSavings, X as officialRequestUsage, Y as measureForCompaction, Z as countToolContent, _ as FoldRouter, at as summarize, b as SideChannel, bt as setSedimentObservation, ct as countOmittedLines, d as scheduleTurnDigest, et as onlyTextBlock, f as dedupeSameTurn, ft as deepSeekV4TokenizerForModel, g as supersededReadRule, h as progressNoticeRule, it as sameProviderMeasurementKey, j as claimFromLand, jt as recordRecertified, kt as observeIntentEnabled, lt as countExactCanonicalTextFields, m as collectNoise, nt as pressureCost, o as sampleIntegralBoundary, ot as unavailableCount, q as dedupePlaceholder, r as appendCut, rt as recoveryMarker, s as buildDigestAsk, st as CAPACITY_PRESSURE_RATIO, t as appendTurnTailDecision, tt as onlyTextBlocks, u as releaseSessionDigests, v as buildFoldPrompt, wt as getAdvisorState, x as atomicUnits, y as foldTier, yt as observeContextUsage } from "./turntail-index.js";
+import { $ as emptyResult, At as observeIntentEnabled, D as kickStatsBackfillOnDispose, F as flushUsageOnDispose, Ft as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, G as projectSessionSavings, It as decimalRateNanoUnits, J as dedupePlaceholder, K as DedupeTable, L as reclaimFromTailTrim, Lt as priceOfficialDeepSeekUsage, M as claimFromLand, Mt as recordRecertified, N as claimOffset, Nt as recordScore, Ot as getSummaryOverride, Q as countToolContent, R as scheduleUsageFlush, Rt as resolveOfficialDeepSeekPrice, S as atomicUnits, Tt as getAdvisorState, X as measureForCompaction, Y as flattenPlainText, Z as officialRequestUsage, _ as supersededReadRule, at as sameProviderMeasurementKey, b as foldTier, bt as observeContextUsage, c as buildDigestAsk, ct as CAPACITY_PRESSURE_RATIO, d as releaseSessionDigests, et as nativePruneContent, f as scheduleTurnDigest, g as progressNoticeRule, h as collectNoise, i as countSedimentCuts, it as recoveryMarker, jt as recordIntentFold, kt as invalidateOnTaskChange, lt as countOmittedLines, nt as onlyTextBlocks, ot as summarize, p as dedupeSameTurn, pt as deepSeekV4TokenizerForModel, q as dedupeHash, r as appendCut, rt as pressureCost, s as sampleIntegralBoundary, st as unavailableCount, t as appendTurnTailDecision, tt as onlyTextBlock, ut as countExactCanonicalTextFields, v as FoldRouter, wt as evaluateIntentGate, x as SideChannel, xt as setSedimentObservation, y as buildFoldPrompt, z as setStatsLivePathBusy, zt as getSavingsLedger } from "./turntail-index.js";
 import { n as viewToolResult, o as eventBySeq, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
 import { n as PTC_BINDING_NOTE, r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
 import { $ as PRUNE_MARKER, A as normalizeToolPath, B as linePool, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as buildTurnCard, I as reduceFreshToolResult, J as AUTO_COMPACT_THRESHOLD_LIMITS, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, R as classifyToolSource, S as visibleTextOf, T as manifestFromCall, U as estimateTokens, V as mergeExtraPatterns, W as renderTurnCard, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Z as DEFAULTS, a as isDigestPaused, at as parseContextCompressionSettings, c as noteSessionSediment, ct as CustomCompressionPolicySchema, dt as assertNever, et as charsForTokens, ft as deepFreeze, g as collectTurnMessages, it as isValidAutoCompactThresholdPercent, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as DEFAULT_CUSTOM_COMPRESSION_POLICY, nt as codePointLength, ot as resolveConfig, pt as COMPRESSION_PROFILES, q as estimateTextTokens, r as digestConfigFromSettings, rt as isCompressionProfile, s as noteSessionDigestConfig, st as resolvePolicy, tt as charsToTokens, u as releaseSessionDigestConfig, ut as resolveCustomPolicy, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as blockFailureVerdict } from "./store.js";
@@ -3437,6 +3437,39 @@ function checkNetGain(tokensBefore, tokensAfter, minNetGain) {
 	return tokensBefore - tokensAfter - 80 >= minNetGain;
 }
 //#endregion
+//#region src/runtime/sediment-ledger.ts
+/**
+* Sediment savings bookkeeping.
+*
+* Plan: cci-turn-tail-stats-fix
+*
+* One seam for every sediment landing (turn-tail big knife and the narrative
+* orchestrator) so the ledger contract is identical and testable:
+*
+*  - a landing always books its saving — the original text is an OPTIONAL
+*    recall-pairing key (`savings.ts` declares it optional), never a
+*    precondition for accounting;
+*  - when the original text does resolve, it is passed through so the
+*    full-read recall pairing keeps working.
+*
+* @module dsh-context-compression-improved/runtime/sediment-ledger
+*/
+/**
+* Book one sediment landing into the savings ledger.
+*
+* @param input - landing facts; `originalText` may be empty or absent.
+* @param ledger - ledger to write to (defaults to the process singleton).
+*/
+function recordSedimentSaving(input, ledger = getSavingsLedger()) {
+	const { originalText, ...rest } = input;
+	ledger.recordSaving({
+		...rest,
+		component: "sediment",
+		basis: "characters",
+		...originalText === void 0 || originalText === "" ? {} : { originalText }
+	});
+}
+//#endregion
 //#region src/runtime/append-defer.ts
 /** Default deferrer: the next microtask checkpoint (after the append returns). */
 const microtaskDeferrer = (run) => {
@@ -3821,7 +3854,7 @@ var ToolResultPruner = class extends Service {
 				setSedimentObservation(feedbackSessionId, {
 					conservative: mode.conservative,
 					reason: mode.reason,
-					cuts: this.sedimentCuts.get(feedbackSessionId) ?? 0
+					cuts: this.sedimentCutsFor(feedbackSessionId)
 				});
 				if (mode.conservative) this.warnOnce(agent.session, "sediment:conservative", "context-compression sediment feedback armed conservative mode: %s", mode.reason);
 			} catch {}
@@ -4117,6 +4150,21 @@ var ToolResultPruner = class extends Service {
 	* request derives. Disabled sessions exit at the settings gate with zero
 	* downstream work; committed cards flush like any other surface write.
 	*/
+	/**
+	* Panel cut counter, seeded from disk on first read.
+	*
+	* The disk index (`cuts-<sid>.jsonl`) is the source of truth: an in-process
+	* Map alone resets to zero on every host restart, which is exactly the
+	* "panel says 1, disk says 2" drift. Seed once, then keep incrementing in
+	* memory for the rest of the process.
+	*/
+	sedimentCutsFor(sessionId) {
+		const cached = this.sedimentCuts.get(sessionId);
+		if (cached !== void 0) return cached;
+		const seeded = countSedimentCuts(sessionId);
+		this.sedimentCuts.set(sessionId, seeded);
+		return seeded;
+	}
 	sedimentTurnEnd(session) {
 		const settings = this.activeSettings(session);
 		const events = looseEvents(session);
@@ -4158,19 +4206,25 @@ var ToolResultPruner = class extends Service {
 			...this.state.intentFoldTexts.has(session) ? { foldNarrative: () => this.state.intentFoldTexts.get(session) } : {},
 			record: (entry) => appendTurnTailDecision(entry),
 			onLanded: (savedTokens, card, replacementSeq) => {
-				this.sedimentCuts.set(String(session.id), (this.sedimentCuts.get(String(session.id)) ?? 0) + 1);
+				this.sedimentCuts.set(String(session.id), this.sedimentCutsFor(String(session.id)) + 1);
 				this.state.intentBaselines.set(session, view.totalTokens);
 				const shadowed = [.../* @__PURE__ */ new Set([card.startSeq, card.endSeq])].filter((seq) => seq > 0);
-				const originalText = shadowed.map((seq) => sedimentEventText(events[seq])).filter((text) => text !== "").join("\n");
-				if (originalText !== "") getSavingsLedger().recordSaving({
+				const originalText = shadowed.map((seq) => sedimentEventText(eventBySeq(events, seq))).filter((text) => text !== "").join("\n");
+				recordSedimentSaving({
+					sessionId: String(session.id),
+					tokensBefore: card.sourceTokens,
+					tokensAfter: card.retainedTokens,
+					sourceSeq: card.startSeq,
+					...replacementSeq === void 0 ? {} : { replacementSeq },
+					originalText
+				});
+				if (replacementSeq !== void 0) claimFromLand({
 					sessionId: String(session.id),
 					component: "sediment",
 					tokensBefore: card.sourceTokens,
 					tokensAfter: card.retainedTokens,
 					basis: "characters",
-					sourceSeq: card.startSeq,
-					replacementSeq,
-					originalText
+					replacementSeq
 				});
 				appendCut({
 					ts: (/* @__PURE__ */ new Date()).toISOString(),
@@ -4424,21 +4478,27 @@ var ToolResultPruner = class extends Service {
 				};
 			},
 			onLanded: (sessionId, savedTokens, tier, result) => {
-				this.sedimentCuts.set(sessionId, (this.sedimentCuts.get(sessionId) ?? 0) + 1);
+				this.sedimentCuts.set(sessionId, this.sedimentCutsFor(sessionId) + 1);
 				this.ctx.logger.info("context-compression sediment landed (%s): turn saved %d tok via %s narrative", sessionId, savedTokens, tier);
 				const allEvents = looseEvents(session);
 				const manifestEvent = allEvents.find((event) => event.seq === result.manifestSeq);
-				const originalText = (looseData(manifestEvent)?.shadowedSeqs ?? []).map((seq) => sedimentEventText(allEvents[seq])).join("\n");
+				const originalText = (looseData(manifestEvent)?.shadowedSeqs ?? []).map((seq) => sedimentEventText(eventBySeq(allEvents, seq))).join("\n");
 				const tokensBefore = looseData(manifestEvent)?.shadowedTokenCount ?? savedTokens;
-				if (originalText.length > 0) getSavingsLedger().recordSaving({
+				recordSedimentSaving({
+					sessionId,
+					tokensBefore,
+					tokensAfter: Math.max(0, tokensBefore - savedTokens),
+					sourceSeq: result.manifestSeq ?? 0,
+					...result.replacementSeq === void 0 ? {} : { replacementSeq: result.replacementSeq },
+					originalText
+				});
+				if (result.replacementSeq !== void 0) claimFromLand({
 					sessionId,
 					component: "sediment",
 					tokensBefore,
 					tokensAfter: Math.max(0, tokensBefore - savedTokens),
 					basis: "characters",
-					sourceSeq: result.manifestSeq ?? 0,
-					replacementSeq: result.replacementSeq ?? 0,
-					originalText
+					replacementSeq: result.replacementSeq
 				});
 			},
 			onSkip: (sessionId, reason) => {
@@ -4493,7 +4553,7 @@ var ToolResultPruner = class extends Service {
 			break;
 		}
 		if (checkpointSeq === void 0) return;
-		const original = events[checkpointSeq];
+		const original = eventBySeq(events, checkpointSeq);
 		if (original?.type !== "user/message") return;
 		const content = original.data.content.map((block) => ({ ...block }));
 		const lastText = content.filter((block) => block.type === "text").at(-1);
@@ -5685,7 +5745,7 @@ var ToolResultPruner = class extends Service {
 			if (new Set(callIds).size !== callIds.length) continue;
 			const resultSeqs = nodes.slice(index + 1, index + 1 + calls.length);
 			if (resultSeqs.length !== calls.length || resultSeqs.some((seq) => protectedResults.has(seq))) continue;
-			const results = resultSeqs.map((seq) => events[seq]);
+			const results = resultSeqs.map((seq) => eventBySeq(events, seq));
 			const resultViews = results.map((event) => event?.type === "tool/result" ? viewToolResult(event.data.message) : void 0);
 			if (results.some((event, resultIndex) => {
 				const view = resultViews[resultIndex];
@@ -5693,7 +5753,8 @@ var ToolResultPruner = class extends Service {
 				if (view.isError) return true;
 				return view.blocks.some((contentBlock) => contentBlock.type !== "text");
 			})) continue;
-			const next = events[nodes[index + 1 + calls.length] ?? -1];
+			const nextSeq = nodes[index + 1 + calls.length];
+			const next = nextSeq === void 0 ? void 0 : eventBySeq(events, nextSeq);
 			if (next?.type === "tool/result" && next.data.turn === assistant.data.turn && next.data.step === assistant.data.step) continue;
 			const resultIds = resultViews.map((view) => view === void 0 ? "" : String(view.callId));
 			if (new Set(resultIds).size !== resultIds.length || resultIds.some((id, resultIndex) => id !== callIds[resultIndex])) continue;
@@ -5831,7 +5892,7 @@ var ToolResultPruner = class extends Service {
 			if (next === void 0 || next.depth > 64 || visited.has(next.seq)) continue;
 			visited.add(next.seq);
 			if (visited.size > 64) return null;
-			const event = events[next.seq];
+			const event = eventBySeq(events, next.seq);
 			if (event === void 0 || event.type !== "assistant/message" && event.type !== "tool/result") return null;
 			if (event.surfaceOp === "append") roots.add(event.seq);
 			else if (typeof event.surfaceOp === "object") {

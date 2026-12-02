@@ -155,7 +155,8 @@ import {
 } from './runtime/tokenpilot/dedup.ts'
 import { getSavingsLedger } from './runtime/savings.ts'
 import { checkNetGain } from './runtime/netgain.ts'
-import { appendCut } from './runtime/cut-index.ts'
+import { appendCut, countSedimentCuts } from './runtime/cut-index.ts'
+import { recordSedimentSaving } from './runtime/sediment-ledger.ts'
 import { claimFromLand, flushUsageOnDispose, reclaimFromTailTrim, scheduleUsageFlush, setStatsLivePathBusy } from './runtime/stats-sync.ts'
 import { kickStatsBackfillOnDispose } from './runtime/stats-backfill.ts'
 import { collectTurnMessages, type DigestEvent } from './runtime/digest/ingest.ts'
@@ -571,7 +572,7 @@ export class ToolResultPruner extends Service {
         setSedimentObservation(feedbackSessionId, {
           conservative: mode.conservative,
           reason: mode.reason,
-          cuts: this.sedimentCuts.get(feedbackSessionId) ?? 0,
+          cuts: this.sedimentCutsFor(feedbackSessionId),
         })
         if (mode.conservative) {
           this.warnOnce(agent.session, 'sediment:conservative', 'context-compression sediment feedback armed conservative mode: %s', mode.reason)
@@ -968,6 +969,22 @@ export class ToolResultPruner extends Service {
    * request derives. Disabled sessions exit at the settings gate with zero
    * downstream work; committed cards flush like any other surface write.
    */
+  /**
+   * Panel cut counter, seeded from disk on first read.
+   *
+   * The disk index (`cuts-<sid>.jsonl`) is the source of truth: an in-process
+   * Map alone resets to zero on every host restart, which is exactly the
+   * "panel says 1, disk says 2" drift. Seed once, then keep incrementing in
+   * memory for the rest of the process.
+   */
+  private sedimentCutsFor(sessionId: string): number {
+    const cached = this.sedimentCuts.get(sessionId)
+    if (cached !== undefined) return cached
+    const seeded = countSedimentCuts(sessionId)
+    this.sedimentCuts.set(sessionId, seeded)
+    return seeded
+  }
+
   private sedimentTurnEnd(session: Session): void {
     // Plan turntail-fix: ONE seam, two independent executors.
     //   B 噪声折叠——每次 turn/end 都跑,与三个开关和 450k 门无关(spec B6);
@@ -1017,23 +1034,35 @@ export class ToolResultPruner extends Service {
         : {}),
       record: entry => appendTurnTailDecision(entry),
       onLanded: (savedTokens, card, replacementSeq) => {
-        this.sedimentCuts.set(String(session.id), (this.sedimentCuts.get(String(session.id)) ?? 0) + 1)
+        this.sedimentCuts.set(String(session.id), this.sedimentCutsFor(String(session.id)) + 1)
         this.state.intentBaselines.set(session, view.totalTokens)
         const shadowed = [...new Set([card.startSeq, card.endSeq])].filter(seq => seq > 0)
         const originalText = shadowed
-          .map(seq => sedimentEventText(events[seq]))
+          .map(seq => sedimentEventText(eventBySeq(events, seq)))
           .filter(text => text !== '')
           .join('\n')
-        if (originalText !== '') {
-          getSavingsLedger().recordSaving({
+        // Always book the saving: `originalText` is an optional recall-pairing
+        // key, not a precondition (85 landings were silently dropped by the old
+        // `if (originalText !== '')` gate).
+        recordSedimentSaving({
+          sessionId: String(session.id),
+          tokensBefore: card.sourceTokens,
+          tokensAfter: card.retainedTokens,
+          sourceSeq: card.startSeq,
+          ...(replacementSeq === undefined ? {} : { replacementSeq }),
+          originalText,
+        })
+        // stats.sqlite live claim: the ledger is in-memory only, so the durable
+        // statistics row must be claimed at the same landing point (fail-open
+        // inside stats-sync: a missing store or a write error never blocks).
+        if (replacementSeq !== undefined) {
+          claimFromLand({
             sessionId: String(session.id),
             component: 'sediment',
             tokensBefore: card.sourceTokens,
             tokensAfter: card.retainedTokens,
             basis: 'characters',
-            sourceSeq: card.startSeq,
             replacementSeq,
-            originalText,
           })
         }
         appendCut({
@@ -1337,7 +1366,7 @@ export class ToolResultPruner extends Service {
           : { conservative: watcher.conservative, reason: watcher.conservative ? 'net-negative-streak' : 'ok' }
       },
       onLanded: (sessionId, savedTokens, tier, result) => {
-        this.sedimentCuts.set(sessionId, (this.sedimentCuts.get(sessionId) ?? 0) + 1)
+        this.sedimentCuts.set(sessionId, this.sedimentCutsFor(sessionId) + 1)
         this.ctx.logger.info(
           'context-compression sediment landed (%s): turn saved %d tok via %s narrative',
           sessionId, savedTokens, tier,
@@ -1347,19 +1376,26 @@ export class ToolResultPruner extends Service {
         const manifestEvent = allEvents.find(event => event.seq === result.manifestSeq)
         const shadowedSeqs: number[] = (looseData(manifestEvent)?.shadowedSeqs as number[] | undefined) ?? []
         const originalText = shadowedSeqs
-          .map(seq => sedimentEventText(allEvents[seq]))
+          .map(seq => sedimentEventText(eventBySeq(allEvents, seq)))
           .join('\n')
         const tokensBefore = (looseData(manifestEvent)?.shadowedTokenCount as number | undefined) ?? savedTokens
-        if (originalText.length > 0) {
-          getSavingsLedger().recordSaving({
+        // Same contract as the turn-tail landing: book unconditionally.
+        recordSedimentSaving({
+          sessionId,
+          tokensBefore,
+          tokensAfter: Math.max(0, tokensBefore - savedTokens),
+          sourceSeq: result.manifestSeq ?? 0,
+          ...(result.replacementSeq === undefined ? {} : { replacementSeq: result.replacementSeq }),
+          originalText,
+        })
+        if (result.replacementSeq !== undefined) {
+          claimFromLand({
             sessionId,
             component: 'sediment',
             tokensBefore,
             tokensAfter: Math.max(0, tokensBefore - savedTokens),
             basis: 'characters',
-            sourceSeq: result.manifestSeq ?? 0,
-            replacementSeq: result.replacementSeq ?? 0,
-            originalText,
+            replacementSeq: result.replacementSeq,
           })
         }
       },
@@ -1425,7 +1461,7 @@ export class ToolResultPruner extends Service {
       break
     }
     if (checkpointSeq === undefined) return
-    const original = events[checkpointSeq]
+    const original = eventBySeq(events, checkpointSeq)
     if (original?.type !== 'user/message') return
     const data = original.data as UserMessage & { source?: unknown }
     const content = data.content.map(block => ({ ...block })) as typeof data.content
@@ -3071,7 +3107,7 @@ export class ToolResultPruner extends Service {
       if (new Set(callIds).size !== callIds.length) continue
       const resultSeqs = nodes.slice(index + 1, index + 1 + calls.length)
       if (resultSeqs.length !== calls.length || resultSeqs.some(seq => protectedResults.has(seq))) continue
-      const results = resultSeqs.map(seq => events[seq])
+      const results = resultSeqs.map(seq => eventBySeq(events, seq))
       // One generation-gated triple view per result message, shared by the
       // safety gate below and the call-id pairing.
       const resultViews = results.map(event =>
@@ -3086,7 +3122,8 @@ export class ToolResultPruner extends Service {
         // would silently delete them from the active context.
         return (view.blocks as ContentBlock[]).some((contentBlock: ContentBlock) => contentBlock.type !== 'text')
       })) continue
-      const next = events[nodes[index + 1 + calls.length] ?? -1]
+      const nextSeq = nodes[index + 1 + calls.length]
+      const next = nextSeq === undefined ? undefined : eventBySeq(events, nextSeq)
       if (next?.type === 'tool/result'
         && next.data.turn === assistant.data.turn
         && next.data.step === assistant.data.step) continue
@@ -3254,7 +3291,7 @@ export class ToolResultPruner extends Service {
       if (next === undefined || next.depth > 64 || visited.has(next.seq)) continue
       visited.add(next.seq)
       if (visited.size > 64) return null
-      const event = events[next.seq]
+      const event = eventBySeq(events, next.seq)
       if (event === undefined || (event.type !== 'assistant/message' && event.type !== 'tool/result')) return null
       if (event.surfaceOp === 'append') roots.add(event.seq)
       else if (typeof event.surfaceOp === 'object') {
