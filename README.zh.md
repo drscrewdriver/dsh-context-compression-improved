@@ -57,8 +57,10 @@
 | `sediment.tailRoundsKept` | `0` | turn 卡模式下恒留的最后工具轮数。**0 = 连最后一轮也压**；唯一豁免是 turn 中途被宿主强制全量压缩（此时整轮让位、surface 零写入） |
 | `sediment.floorFraction` | `0` | 可选的"紧急刹车"：live > floorFraction × contextWindow 才压。**默认 0 = 不设门，每个 turn 都压**（450k 属宿主的全局压缩，不是 turn 尾的触发条件） |
 | `sediment.floorCapTokens` | `0` | 同上，绝对上限；两个值都为 0 时彻底不设门。要恢复旧的 450k 门，把它设成 450000 |
-| `sediment.noiseProgressNotice` | `true` | 是否把 progress-union 历史协议提醒当噪声折叠（与总开关、与任何门都无关） |
+| `sediment.noiseProgressNotice` | `true` | 是否把 progress-union 历史协议提醒当噪声折叠（与总开关、floor 门无关；但仍只作用于自然结束的 turn，见下） |
 | `sediment.noiseKeepRecentNotices` | `1` | 噪声规则保留的最近条数（最新一条是本轮正在用的上报协议） |
+
+**只沉降自然结束的 turn**：轮尾沉降（A turn 卡 + B 跨 turn 噪声折叠）只在 `turn/end.reason.kind === 'completed'` 时运行。人工点停、dsh-input-traffic / session-guard 强制停止（两者日志同为 `aborted(user)`）、`aborted`、`error`、`max-tokens`、`interrupted`、`forked`、`blocked`，以及缺失/未知 reason 的 turn **一律跳过**，不写任何 surface（尾部原文保留）。每次跳过仍落一条决策记录（`reason='non-completed-turn'` + `turnEndReason`，如 `aborted(user)`），便于回答"为什么这轮没沉降"。
 
 每个 turn 边界的决策（landed / skipped + 原因 + span + token 前后 + 噪声统计）落 `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`，也可读 `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`。
 

@@ -47,6 +47,13 @@ export interface TurnTailDecision {
   readonly semanticMs?: number
   readonly waitedMs?: number
   readonly failedSegments?: number
+  /**
+   * Raw turn-end reason at this seam (plan cci-sediment-natural-turn-gate):
+   * `completed` for natural endings, otherwise a labelled cause such as
+   * `aborted(user)` or `error`. Optional so every older line stays parseable;
+   * only the natural-turn gate writes it today.
+   */
+  readonly turnEndReason?: string
 }
 
 const MAX_LINES_PER_SESSION = 2000
@@ -68,6 +75,8 @@ export function appendTurnTailDecision(entry: TurnTailDecision): void {
     const dir = getStagingDir()
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     const filePath = turnTailIndexPath(entry.sessionId)
+    // Whole entry, not a whitelist: optional observations (semanticMs,
+    // turnEndReason, …) ride through verbatim and old readers ignore them.
     appendFileSync(filePath, JSON.stringify(entry) + '\n', { encoding: 'utf8', flag: 'a' })
     enforceLimit(filePath)
   } catch (err) {

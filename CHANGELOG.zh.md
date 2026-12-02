@@ -1,5 +1,25 @@
 # 更新日志（fork 新增条目）
 
+## 0.19.0 - 2026-12-02
+
+**沉降只作用于自然结束的 turn**（plan cci-sediment-natural-turn-gate）。
+
+### 修复
+
+- **未完成 turn 也会被沉降**：原先 `sedimentTurnEnd()` 只读最后 `turn/end` 的 `data.turn`、丢弃 `data.reason`，于是人工点停、dsh-input-traffic / session-guard 强制停（日志同为 `aborted(user)`）、`error`、`max-tokens`、`interrupted`、`forked`、`blocked` 的 turn 同样会被尾卡总结、噪声折叠——把下一步还要用的上下文提前压掉。真实会话实测（最近 14 个 session）：`completed` 98 / `aborted(user)` 17 / `error` 1 / `interrupted` 1 / `aborted(disposed)` 1，即约 1/6 的 turn 会被误沉降。
+
+### 变更
+
+- **入口门**：`turn/end.reason.kind !== 'completed'` 时，`sedimentTurnEnd()` 在 `activePolicy` / 测量 / 投影 / 噪声扫描**之前**直接返回——A turn 卡与 B 跨 turn 噪声折叠**都不跑**，零 surface 写入、尾部原文保留，也不再排入 per-turn digest。判断走纯函数 `isNaturallyEndedTurnEnd()`，缺 reason / 未知 kind 一律按非自然处理（fail-closed：误沉降的代价高于漏沉降）。
+- **可观测**：每次跳过仍落一条决策索引记录 `reason='non-completed-turn'`，新增可选字段 `turnEndReason`（如 `aborted(user)` / `aborted(disposed)` / `error`），面板与 `/turn-tail` 路由可回答"为什么这轮没沉降"。
+- **零漂移**：`completed` turn 的沉降路径逐字不变；`sediment.enabled=false` 时仍是零工作（只多一条跳过观测记录，与既有 mode-off 记录同量级）。
+
+### 测试
+
+- `tests/runtime/turn-tail/natural-turn-gate.spec.ts` — reason 矩阵（completed + `aborted`×5 + `error`/`max-tokens`/`interrupted`/`forked`/`blocked` + 缺失/未知 reason）、真实 Session 入口级零 surface 断言、completed 零漂移断言。
+- 门禁：`pnpm test -- --project runtime` 120 files / 1188 passed；`pnpm typecheck` 绿；改动文件 eslint 0 error。
+
+
 0.17.1：打包修正——回退 0.17.0 误加到 `files` 的 `lib/**/*.css`（违反 verify-release 的「不发独立 CSS」不变式，CI 红在门禁）；功能不变。
 
 0.17.0：turn 尾压缩加固并**取消默认门控**（真实语料回放驱动）。四处修正——推理块不再算富内容（否则推理模型上一张卡都不出）、替换区间改按宿主的位置语义发布、A1b 不再被自己上一刀的 manifest 触发、floor 两个键从"死配置"改成真实的可选刹车（默认 0 = 每 turn 都压，450k 归还宿主全局压缩）。新增 `scripts/turntail-replay.mjs` 回放与三条不变式；实测同一 22 turn 语料：20 刀 / 省 234.0k tok / 错误行 99-99 逐字 / P99 7.4ms。

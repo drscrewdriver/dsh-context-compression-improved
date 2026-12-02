@@ -79,7 +79,7 @@ import type { CompactionProbeEvent } from './runtime/turn-tail/decide.ts'
 import { hasRichContentBlocks, visibleTextOf, type TurnDeltaEvent } from './runtime/turn-tail/delta.ts'
 import type { SurfaceEvent } from './runtime/sediment-span.ts'
 import { projectSurfaceEvent } from './runtime/sediment-publish.ts'
-import { appendTurnTailDecision } from './runtime/turntail-index.ts'
+import { appendTurnTailDecision, type TurnTailDecision } from './runtime/turntail-index.ts'
 import { FoldRouter, foldTier } from './runtime/fold-router.ts'
 import { SedimentFeedbackWatcher } from './runtime/sediment-guard.ts'
 import { detectPtcMode, readStateBlind } from './runtime/sediment-guard.ts'
@@ -180,6 +180,43 @@ function looseEvents(session: Session): readonly LooseEvent[] {
 
 function looseData(event: LooseEvent | undefined): LooseRecord | undefined {
   return event?.data as LooseRecord | undefined
+}
+
+/**
+ * The ONE natural ending (plan cci-sediment-natural-turn-gate): only a
+ * `turn/end` whose `reason.kind === 'completed'` may sediment.
+ *
+ * Fail-closed by design: a missing reason, an unreadable reason or any unknown
+ * kind is NOT natural, because wrongly sedimenting an unfinished turn can fold
+ * away context the next step still needs, while skipping a natural one only
+ * loses one compression opportunity.
+ * @param event - the closing `turn/end` event (raw, unprojected).
+ * @returns true only for `reason.kind === 'completed'`.
+ */
+export function isNaturallyEndedTurnEnd(event: LooseEvent | undefined): boolean {
+  const reason = looseData(event)?.reason as LooseRecord | undefined
+  return reason?.kind === 'completed'
+}
+
+/**
+ * Observable label for one turn-end reason (decision-index `turnEndReason`).
+ *
+ * `aborted` carries a nested cause (`user` / `disposed` / …); the flat kind
+ * alone would hide exactly the distinction the user asked to see, so aborted
+ * renders as `aborted(user)`. Everything else is the bare kind.
+ * @param event - the closing `turn/end` event (raw, unprojected).
+ * @returns the kind, `aborted(<cause>)`, or `missing` when unreadable.
+ */
+export function turnEndReasonLabel(event: LooseEvent | undefined): string {
+  const reason = looseData(event)?.reason as LooseRecord | undefined
+  const kind = reason?.kind
+  if (typeof kind !== 'string' || kind === '') return 'missing'
+  if (kind !== 'aborted') return kind
+  const cause = reason?.reason
+  const detail = typeof cause === 'string'
+    ? cause
+    : (cause as LooseRecord | undefined)?.kind
+  return typeof detail === 'string' && detail !== '' ? `aborted(${detail})` : 'aborted'
 }
 
 function looseContent(event: LooseEvent | undefined): readonly unknown[] {
@@ -983,6 +1020,48 @@ export class ToolResultPruner extends Service {
     return seeded
   }
 
+  /**
+   * Decision-index record for a turn the natural-turn gate skipped.
+   *
+   * Observation only: this is the ONE write a skipped turn may cause, and it
+   * goes to the JSONL decision index (never to the session surface). `mode` is
+   * resolved from the settings document the seam already read — the seam exits
+   * before `activePolicy`, so this label is best-effort (the tail-trim policy
+   * switch is not consulted); the skip reason is what matters for diagnosis.
+   */
+  private recordNonCompletedTurnSkip(
+    session: Session,
+    turn: number,
+    settings: ContextCompressionSettings,
+    turnEnd: LooseEvent | undefined,
+  ): void {
+    let mode: TurnTailDecision['mode']
+    try {
+      mode = resolveTurnTailMode(settings).mode
+    } catch {
+      // Observation must never fail the seam: an unreadable mode is just `off`.
+      mode = 'off'
+    }
+    try {
+      appendTurnTailDecision({
+        ts: new Date().toISOString(),
+        sessionId: String(session.id),
+        turn,
+        mode,
+        decision: 'skipped',
+        reason: 'non-completed-turn',
+        tokensBefore: 0,
+        tokensAfter: 0,
+        errorLinesCount: 0,
+        redundantCount: 0,
+        noise: { hits: 0, tokens: 0, rules: [] },
+        turnEndReason: turnEndReasonLabel(turnEnd),
+      })
+    } catch {
+      // Index write failures are non-fatal by contract (see appendTurnTailDecision).
+    }
+  }
+
   private sedimentTurnEnd(session: Session): void {
     // Plan turntail-fix: ONE seam, two independent executors.
     //   B 噪声折叠——每次 turn/end 都跑,与三个开关和 450k 门无关(spec B6);
@@ -992,14 +1071,27 @@ export class ToolResultPruner extends Service {
     const settings = this.activeSettings(session)
     const events = looseEvents(session)
     let turn: number | undefined
+    let lastTurnEnd: LooseEvent | undefined
     for (let index = events.length - 1; index >= 0; index -= 1) {
       const candidate = events[index]
       if (candidate?.type === 'turn/end') {
         const value = looseData(candidate)?.turn
-        if (typeof value === 'number') { turn = value; break }
+        if (typeof value === 'number') { turn = value; lastTurnEnd = candidate; break }
       }
     }
     if (turn === undefined) return
+    // Natural-turn gate (plan cci-sediment-natural-turn-gate): ONLY a completed
+    // turn may sediment. Manual stops and dsh-input-traffic forced stops both
+    // arrive as `aborted(user)`, and errors / interruptions / max-tokens are
+    // unfinished work too; folding their tail would discard context the next
+    // step still needs. Gate at the ENTRY so both executors (A card + B noise)
+    // skip together, before any measurement, projection or append. The skip is
+    // recorded in the decision index so "why did nothing happen" stays
+    // answerable; no surface event is written and the tail keeps its text.
+    if (!isNaturallyEndedTurnEnd(lastTurnEnd)) {
+      this.recordNonCompletedTurnSkip(session, turn, settings, lastTurnEnd)
+      return
+    }
     const policy = this.activePolicy(session)
     const thresholdPercent = settings.autoCompact.thresholdPercent
     const contextWindow = policy?.autoCompactTokens !== undefined && thresholdPercent > 0

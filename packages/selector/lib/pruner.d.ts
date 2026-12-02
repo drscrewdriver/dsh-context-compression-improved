@@ -455,6 +455,29 @@ declare module '@deepseek-ai/dsh-llm' {
     };
   }
 }
+type LooseEvent = Readonly<Record<string, unknown>>;
+/**
+ * The ONE natural ending (plan cci-sediment-natural-turn-gate): only a
+ * `turn/end` whose `reason.kind === 'completed'` may sediment.
+ *
+ * Fail-closed by design: a missing reason, an unreadable reason or any unknown
+ * kind is NOT natural, because wrongly sedimenting an unfinished turn can fold
+ * away context the next step still needs, while skipping a natural one only
+ * loses one compression opportunity.
+ * @param event - the closing `turn/end` event (raw, unprojected).
+ * @returns true only for `reason.kind === 'completed'`.
+ */
+declare function isNaturallyEndedTurnEnd(event: LooseEvent | undefined): boolean;
+/**
+ * Observable label for one turn-end reason (decision-index `turnEndReason`).
+ *
+ * `aborted` carries a nested cause (`user` / `disposed` / …); the flat kind
+ * alone would hide exactly the distinction the user asked to see, so aborted
+ * renders as `aborted(user)`. Everything else is the bare kind.
+ * @param event - the closing `turn/end` event (raw, unprojected).
+ * @returns the kind, `aborted(<cause>)`, or `missing` when unreadable.
+ */
+declare function turnEndReasonLabel(event: LooseEvent | undefined): string;
 declare module '@deepseek-ai/cordis' {
   interface Context {
     toolResultPruner: ToolResultPruner;
@@ -570,6 +593,16 @@ declare class ToolResultPruner extends Service {
    * memory for the rest of the process.
    */
   private sedimentCutsFor;
+  /**
+   * Decision-index record for a turn the natural-turn gate skipped.
+   *
+   * Observation only: this is the ONE write a skipped turn may cause, and it
+   * goes to the JSONL decision index (never to the session surface). `mode` is
+   * resolved from the settings document the seam already read — the seam exits
+   * before `activePolicy`, so this label is best-effort (the tail-trim policy
+   * switch is not consulted); the skip reason is what matters for diagnosis.
+   */
+  private recordNonCompletedTurnSkip;
   private sedimentTurnEnd;
   /**
    * Queue this turn for background digesting.
@@ -728,4 +761,4 @@ declare class ToolResultPruner extends Service {
   private warnOnce;
 }
 //#endregion
-export { AUTO_COMPACT_THRESHOLD_LIMITS, type AutoCompactSettings, COMPRESSION_PROFILES, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, type CodeSkeletonSettings, type CompactionTokenView, type CompressionPolicy, type CompressionProfile, type ContextCompressionSettings, ContextCompressionSettingsSchema, type CustomCompressionBudget, type CustomCompressionPolicy, CustomCompressionPolicySchema, type CustomCompressionPolicyV1, type CustomCompressionPolicyV2, type CustomCompressionPolicyV3, type CustomCompressionUnit, type CustomHistoryPolicy, type CustomPolicyResolutionOptions, type CustomPrefixPolicy, type CustomTailTrimPolicy, DEFAULTS, DEFAULT_CUSTOM_COMPRESSION_POLICY, type HistoryMode, type MeasuredTokenSurfaceNode, PRUNE_MARKER, type PruneResult, type PruneSessionOptions, type PruneStage, type PrunedEntry, type ToolResultPruneConfig, ToolResultPruner, ToolResultPruner as default, codePointLength, freshBelowTrigger, historicalPlaceholder, isCompressionProfile, isValidAutoCompactThresholdPercent, measureForCompaction, normalizeTerminalText, parseContextCompressionSettings, reduceFreshToolResult, resolveConfig, resolveCustomPolicy, resolvePolicy, unwrapSettingsEntry, verifyReduction };
+export { AUTO_COMPACT_THRESHOLD_LIMITS, type AutoCompactSettings, COMPRESSION_PROFILES, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, type CodeSkeletonSettings, type CompactionTokenView, type CompressionPolicy, type CompressionProfile, type ContextCompressionSettings, ContextCompressionSettingsSchema, type CustomCompressionBudget, type CustomCompressionPolicy, CustomCompressionPolicySchema, type CustomCompressionPolicyV1, type CustomCompressionPolicyV2, type CustomCompressionPolicyV3, type CustomCompressionUnit, type CustomHistoryPolicy, type CustomPolicyResolutionOptions, type CustomPrefixPolicy, type CustomTailTrimPolicy, DEFAULTS, DEFAULT_CUSTOM_COMPRESSION_POLICY, type HistoryMode, type MeasuredTokenSurfaceNode, PRUNE_MARKER, type PruneResult, type PruneSessionOptions, type PruneStage, type PrunedEntry, type ToolResultPruneConfig, ToolResultPruner, ToolResultPruner as default, codePointLength, freshBelowTrigger, historicalPlaceholder, isCompressionProfile, isNaturallyEndedTurnEnd, isValidAutoCompactThresholdPercent, measureForCompaction, normalizeTerminalText, parseContextCompressionSettings, reduceFreshToolResult, resolveConfig, resolveCustomPolicy, resolvePolicy, turnEndReasonLabel, unwrapSettingsEntry, verifyReduction };

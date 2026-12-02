@@ -70,8 +70,10 @@ Besides the master switch `sediment.enabled`, turn-tail compression takes five f
 | `sediment.tailRoundsKept` | `0` | Trailing tool rounds kept verbatim in turn-card mode. **0 = compress the whole turn, last round included**; the only exemption is a mid-turn host-forced compaction (the whole turn yields, zero surface writes) |
 | `sediment.floorFraction` | `0` | Optional emergency brake: only compress when live > floorFraction × contextWindow. **Default 0 = no gate; every turn is compressed** (450k belongs to the host's global compaction, not to turn-tail) |
 | `sediment.floorCapTokens` | `0` | Same, as an absolute cap; both at 0 disables the gate entirely. Set 450000 to restore the old behaviour |
-| `sediment.noiseProgressNotice` | `true` | Fold historical progress-union protocol reminders as noise (independent of the master switch and of any gate) |
+| `sediment.noiseProgressNotice` | `true` | Fold historical progress-union protocol reminders as noise (independent of the master switch and of the floor gate; still only on a naturally-ended turn, see below) |
 | `sediment.noiseKeepRecentNotices` | `1` | How many newest reminders stay verbatim (the newest is the protocol this turn is using) |
+
+**Only naturally-ended turns sediment**: turn-tail sedimentation (A turn card + B cross-turn noise fold) runs only when `turn/end.reason.kind === 'completed'`. Manual stops, dsh-input-traffic / session-guard forced stops (both log `aborted(user)`), `aborted`, `error`, `max-tokens`, `interrupted`, `forked`, `blocked`, and turns with a missing/unknown reason are **skipped entirely** — no surface write, the tail keeps its original text. Every skip still leaves one decision-index record (`reason='non-completed-turn'` plus `turnEndReason`, e.g. `aborted(user)`), so "why did nothing happen this turn" stays answerable.
 
 Per-seam decisions (landed / skipped + reason + span + tokens before/after + noise stats) are appended to `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`, and served by `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`.
 

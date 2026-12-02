@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.19.0 (2026-12-02)
+
+**Turn-tail sedimentation only runs for a naturally-ended turn** (plan `cci-sediment-natural-turn-gate`).
+
+### Fixed
+
+- **Unfinished turns were being sedimented.** `sedimentTurnEnd()` scanned back for the last `turn/end`, took `data.turn` and dropped `data.reason`, so a turn stopped by hand, force-stopped by dsh-input-traffic / session-guard (both log `aborted(user)`), or closed by `error` / `max-tokens` / `interrupted` / `forked` / `blocked` was summarised into a turn card and had its cross-turn noise folded — compressing away context the next step still needed. Measured over the 14 most recent sessions: `completed` 98, `aborted(user)` 17, `error` 1, `interrupted` 1, `aborted(disposed)` 1 — roughly one turn in six was sedimented without finishing.
+
+### Changed
+
+- **Entry gate**: when `turn/end.reason.kind !== 'completed'`, `sedimentTurnEnd()` returns BEFORE `activePolicy`, measurement, projection or the noise scan — both executors (A turn card and B cross-turn noise fold) skip together, with zero surface writes and the tail text untouched, and the turn is not queued for the per-turn digest either. The decision is the pure predicate `isNaturallyEndedTurnEnd()`; a missing or unknown reason counts as non-natural (fail-closed: a wrong sedimentation costs more than a missed one).
+- **Observable**: every skip still appends one decision-index line with `reason='non-completed-turn'` and an optional `turnEndReason` (`aborted(user)` / `aborted(disposed)` / `error` / …), so the panel and the `/turn-tail` route can answer "why did nothing happen this turn".
+- **Zero drift**: the `completed` path is byte-identical to before; with `sediment.enabled=false` the seam still does no compression work (one extra observation line, the same order of magnitude as the existing mode-off record).
+
+### Tests
+
+- `tests/runtime/turn-tail/natural-turn-gate.spec.ts` — the reason matrix (completed + `aborted`×5 + `error` / `max-tokens` / `interrupted` / `forked` / `blocked` + missing/unknown reason), a real-Session seam assertion of zero surface writes, and a completed-turn zero-drift assertion.
+- Gates: `pnpm test -- --project runtime` 120 files / 1188 passed; `pnpm typecheck` green; eslint clean on the touched files.
+
 ## 0.18.3 (2026-12-02)
 
 First stable release that carries the turn-tail statistics fix (plan `cci-turn-tail-stats-fix`). Released from `packages/selector`, the real publish surface.
