@@ -259,8 +259,11 @@ describe('composition row swap', () => {
 
   it('the shipped files whitelist never adds a css entry', async () => {
     const { readFile } = await import('node:fs/promises')
-    const { resolve } = await import('node:path')
-    const pkg = JSON.parse(await readFile(resolve('packages/selector/package.json'), 'utf8')) as {
+    const { fileURLToPath } = await import('node:url')
+    // 路径必须相对本文件解析：CI 用 pnpm --filter <pkg> test 跑，cwd 是 packages/selector，
+    // 而本地习惯在仓根 pnpm test，两种 cwd 下都要指到同一个 package.json。
+    const pkgPath = fileURLToPath(new URL('../../package.json', import.meta.url))
+    const pkg = JSON.parse(await readFile(pkgPath, 'utf8')) as {
       files?: readonly string[]
       exports?: Record<string, unknown>
     }
