@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { selectorDshPeers, supportedHosts } from './hosts.mjs'
+import { selectorDshPeers, supportedHosts, peerRange } from './hosts.mjs'
 import { spawn } from 'node:child_process'
 import { createReadStream } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
@@ -93,6 +93,55 @@ const allocateLoopbackPort = () => new Promise((resolve, reject) => {
 const assert = (condition, message) => {
   if (!condition) throw new Error(`packed Host smoke: ${message}`)
 }
+
+// Pre-release-aware version ordering, kept dependency-free for the same reason
+// the publication-order sort below avoids semver. Needed because engines.dsh is
+// a range over rc versions, where 0.1.0-rc.2 sorts before 0.1.0.
+const parseVer = (v) => {
+  const s = String(v).trim().replace(/^v/i, '')
+  const cut = s.indexOf('-')
+  return {
+    core: (cut < 0 ? s : s.slice(0, cut)).split('.').map(n => Number(n) || 0),
+    pre: cut < 0 ? [] : s.slice(cut + 1).split('.'),
+  }
+}
+const cmpIdent = (a, b) => {
+  const numericA = /^\d+$/.test(a)
+  const numericB = /^\d+$/.test(b)
+  if (numericA && numericB) return Number(a) === Number(b) ? 0 : Number(a) < Number(b) ? -1 : 1
+  if (numericA) return -1
+  if (numericB) return 1
+  return a === b ? 0 : a < b ? -1 : 1
+}
+const cmpVer = (x, y) => {
+  const a = parseVer(x)
+  const b = parseVer(y)
+  for (let i = 0; i < 3; i++) {
+    const d = (a.core[i] ?? 0) - (b.core[i] ?? 0)
+    if (d !== 0) return d > 0 ? 1 : -1
+  }
+  if (a.pre.length === 0 && b.pre.length === 0) return 0
+  if (a.pre.length === 0) return 1
+  if (b.pre.length === 0) return -1
+  for (let i = 0; i < Math.max(a.pre.length, b.pre.length); i++) {
+    if (a.pre[i] === undefined) return -1
+    if (b.pre[i] === undefined) return 1
+    const d = cmpIdent(a.pre[i], b.pre[i])
+    if (d !== 0) return d
+  }
+  return 0
+}
+/** Accepts the only comparator shape this repo has ever shipped: ">=A <B". */
+const semverInRange = (v, range) => String(range).trim().split(/\s+/).every((part) => {
+  const m = /^(>=|<=|>|<|=)(.+)$/.exec(part)
+  const c = cmpVer(v, m ? m[2] : part)
+  if (!m) return c === 0
+  if (m[1] === '>=') return c >= 0
+  if (m[1] === '<=') return c <= 0
+  if (m[1] === '>') return c > 0
+  if (m[1] === '<') return c < 0
+  return c === 0
+})
 
 async function scanPublishedTree(packageRoot) {
   const pending = [packageRoot]
@@ -437,8 +486,19 @@ async function runOfficialCloneCliSmoke(referenceRoot, registry, upgradeFrom, ca
    * excluded: it is a lazy-CJS web artifact whose requires (`react`, the
    * ui-slot packages) the web bundler supplies, and that stack is verified
    * from the built client libraries below.
+   *
+   * `config.js` was listed here since 9f63faa and has never existed in a
+   * published tarball: the config surface is `src/runtime/config.ts`, which
+   * tsdown bundles into `index.js` rather than emitting as its own entry
+   * (checked against the v0.17.1, v0.18.0-rc.1, v0.18.0-rc.2, v0.20.0 and
+   * v0.21.0-rc.1 archives, and against `lib/` after a clean `npm run bundle`).
+   * `dsh.plugin.json` only ever declares `./lib/index.js` and `./lib/client.js`.
+   * Reading it therefore threw ENOENT before any assertion could run, which is
+   * a fixture defect and not a release-artifact defect; the remaining four
+   * entries do exist and still cover every hard host-plane import (`index.js`
+   * and `pruner.js`), so nothing is lost by dropping the phantom one.
    */
-  const HOST_PLANE_ENTRIES = ['index.js', 'pruner.js', 'config.js', 'tail-trim.js', 'invariant.js']
+  const HOST_PLANE_ENTRIES = ['index.js', 'pruner.js', 'tail-trim.js', 'invariant.js']
 
   /**
    * Bare package names the installed package's host-plane runtime files import.
@@ -1187,8 +1247,19 @@ try {
       throw new Error(`packed selector has an invalid ${peer} peer range (expected the supportedHosts enum)`)
     }
   }
-  if (selector.engines?.dsh?.split(' || ').length !== supportedHosts.length) {
-    throw new Error(`packed selector engines.dsh must carry the ${supportedHosts.length}-rc supportedHosts enum`)
+  // hosts.mjs exports hostCells as "README / matrix only, no longer shipped to
+  // peers", and every published manifest since d6e5e27 (v0.18.3, v0.19.0, v0.20.0
+  // all identical) carries the peerRange form. The old count-of-`||`-cells check
+  // therefore failed on every release it was run against; assert the contract the
+  // manifest actually ships, and keep the coverage intent by re-checking that the
+  // range still admits every supported host.
+  if (selector.engines?.dsh !== peerRange) {
+    throw new Error(`packed selector engines.dsh must equal the peerRange enum (${peerRange})`)
+  }
+  for (const host of supportedHosts) {
+    if (!semverInRange(host, selector.engines.dsh)) {
+      throw new Error(`packed selector engines.dsh excludes supported host ${host}`)
+    }
   }
   for (const directory of [selectorDir]) {
     const notice = await readFile(join(directory, 'THIRD_PARTY_NOTICES.md'), 'utf8')
