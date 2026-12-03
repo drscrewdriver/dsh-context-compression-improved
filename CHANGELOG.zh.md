@@ -1,8 +1,8 @@
 # 更新日志（fork 新增条目）
 
-## 0.20.0-rc.1 - 2026-12-03（预发布）
+## 0.20.0-rc.2 - 2026-12-03（预发布）
 
-> 发布记录：npm `dsh-context-compression-improved@0.20.0-rc.1`（dist-tag `rc`；`latest` 有意留在 `0.19.0`）· git tag `v0.20.0-rc.1`。正式版 `0.20.0` 待验收后另发。
+> 发布记录：npm `dsh-context-compression-improved@0.20.0-rc.2`（dist-tag `rc`；`latest` 有意留在 `0.19.0`）· git tag `v0.20.0-rc.2`。取代 `0.20.0-rc.1`——rc.1 发布时两处发布门禁 lint 修正尚未落地，rc.2 的 tarball 与 tag 指向的提交逐字节对齐。正式版 `0.20.0` 待验收后另发。
 
 **设置页改版（方案 A）+ 明暗双主题 + 意图摘要退役 + 沉降双模式**（plan settings-ia-consolidation）。
 
