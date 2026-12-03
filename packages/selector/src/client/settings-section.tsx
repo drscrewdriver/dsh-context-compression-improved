@@ -216,9 +216,9 @@ export function SettingsCompressionProfileControls({
             reset={async () => {
               // E group: destructive reset asks once (RiskConfirmation behaviour,
               // native confirm keeps the dependency surface unchanged).
-              let ok = false
-              try { ok = typeof window !== 'undefined' && window.confirm(t('custom.resetConfirm')) } catch { ok = false }
-              if (ok) resetCustom()
+              try {
+                if (typeof window !== 'undefined' && window.confirm(t('custom.resetConfirm'))) resetCustom()
+              } catch { /* confirm unavailable — treat as dismissed */ }
             }}
             settle={settle} t={t} />
         )}

@@ -2691,13 +2691,9 @@ window.__ModuleLoader__.load({
 								setValue: setDraft,
 								save: () => saveCustom(structuredClone(draft)),
 								reset: async () => {
-									let ok = false;
 									try {
-										ok = typeof window !== "undefined" && window.confirm(t("custom.resetConfirm"));
-									} catch {
-										ok = false;
-									}
-									if (ok) resetCustom();
+										if (typeof window !== "undefined" && window.confirm(t("custom.resetConfirm"))) resetCustom();
+									} catch {}
 								},
 								settle,
 								t

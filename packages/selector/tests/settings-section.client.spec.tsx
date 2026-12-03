@@ -19,7 +19,7 @@ beforeEach(() => { try { localStorage.clear() } catch { /* jsdom always has one 
 const t = (key: string): string => key
 
 function stubProps(overrides: Record<string, unknown> = {}) {
-  let snapshot = {
+  const snapshot = {
     status: 'ready' as const,
     value: {
       profile: 'balanced',

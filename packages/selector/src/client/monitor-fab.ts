@@ -236,7 +236,6 @@ export function initMonitorFab(deps: MonitorFabDeps): void {
 
   // 状态与轮询
   let stale = false;
-  let busyAction = false;
 
   const fmtTokens = (n: unknown): string => num(n).toLocaleString('en-US');
 
