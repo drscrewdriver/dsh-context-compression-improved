@@ -111,35 +111,33 @@ jobs:
         run: npm publish --tag "$DIST_TAG" --registry https://registry.npmjs.org
 
       # ⑦ dist-tag 同步（读侧滞后 → 重试；失败只告警不判死，因为 publish 已成功）
-      - name: 同步 dsh-* 线标签
+      # 0.20.0 起停用「自动扫全部 dsh-* 并整批抬高」：engines.dsh 已是单区间
+      # (>=0.1.0-rc.2 <0.3.0-0)，不存在分线发布；沿用旧逻辑会把 registry 上
+      # 残留的 10 条历史 dsh-* 标签在正式版时整批抬到新版本，对外呈现
+      # 「十条宿主线同时发版」的假象（发布阶梯计划 F2）。
+      # 如将来真要维护线标签，显式写进 LINE_TAGS 白名单（空格分隔）即可。
+      - name: 同步线标签（默认停用）
         id: disttag
-        # rc 预发布线不碰 dsh-* 线标签（线标签只跟随正式版）
+        # rc 预发布线不碰线标签（线标签只跟随正式版）
         if: steps.guard.outputs.exists == 'false' && !contains(env.VERSION, '-rc') && (github.event_name == 'push' || inputs.dry_run == false)
+        env:
+          LINE_TAGS: ''   # 例：'dsh-0.2.2-rc.1'；留空 = 不做任何线标签同步
         run: |
           set -uo pipefail
           REG=https://registry.npmjs.org
-          # 三种情形必须分开，否则「本包没有 dsh-* 线标签」会被当成读侧滞后白等 3 分钟：
-          #   A 查询失败/空      -> 读侧滞后，重试
-          #   B 有 dist-tags 但无 dsh-* -> 该包没有线标签，直接收工
-          #   C 有 dsh-*        -> 逐个 add
-          for attempt in 1 2 3 4 5 6; do
-            RAW=$(npm view "$PKG_NAME" dist-tags --json --registry "$REG" 2>/dev/null)
-            if [ -n "${RAW:-}" ]; then
-              TAGS=$(printf '%s' "$RAW" \
-                | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(Object.keys(JSON.parse(s)).filter(t=>t.startsWith('dsh-')).join(' '))}catch{console.log('')}})")
-              if [ -z "${TAGS:-}" ]; then
-                echo "::notice::$PKG_NAME 没有 dsh-* 线标签，无需同步"
-                echo "synced=none" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-              ok=1
-              for t in $TAGS; do
-                npm dist-tag add "$PKG_NAME@$VERSION" "$t" --registry "$REG" || ok=0
-              done
-              [ "$ok" = 1 ] && { echo "synced=$TAGS" >> "$GITHUB_OUTPUT"; exit 0; }
-            fi
-            echo "第 $attempt 轮未拿到 dist-tags（读侧滞后），30s 后重试"; sleep 30
+          if [ -z "${LINE_TAGS:-}" ]; then
+            echo "::notice::LINE_TAGS 白名单为空，跳过线标签同步（$PKG_NAME@$VERSION 只走 $DIST_TAG）"
+            echo "synced=disabled" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ok=1
+          for t in $LINE_TAGS; do
+            npm dist-tag add "$PKG_NAME@$VERSION" "$t" --registry "$REG" || ok=0
           done
+          if [ "$ok" = 1 ]; then
+            echo "synced=$LINE_TAGS" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "::warning::线标签同步未完成，需本地补跑 node mine-dsh-plugins/_tools/sync-dist-tags.mjs --only $PKG_NAME"
           echo "synced=PENDING" >> "$GITHUB_OUTPUT"
 
