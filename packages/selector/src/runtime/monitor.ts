@@ -3,11 +3,8 @@
  *
  * Three pieces, one module:
  *  - `buildMonitorSnapshot`: the savings snapshot (reused verbatim from the
- *    ledger — no second accounting) plus the turn-tail intent-summary block
- *    (override / observed flag / gate constants / last fold);
- *  - `applySessionOverride`: the `/ctx-summary` override state machine,
- *    addressed by session id — the panel buttons drive the same state the
- *    command drives, never a second one;
+ *    ledger — no second accounting) plus the context occupancy, the
+ *    catastrophic-forgetting suggestion and the sediment gate block;
  *  - `estimateSavingsPricing`: moved here from the entry (the savings route
  *    and the monitor route share it; keeping it next to the monitor payload
  *    avoids a runtime → entry import cycle).
@@ -18,7 +15,8 @@
  *
  * Contract discipline: the published `/savings` route contract is frozen
  * (estimator-route spec encodes it) — the monitor aggregates but never
- * reshapes it; new fields attach under `intent` / `sessionScope`.
+ * reshapes it; new fields attach under `context` / `suggestion` / `sediment` /
+ * `sessionScope`.
  */
 
 /** Current host model-group selection, when the service exposes one. */
@@ -29,14 +27,6 @@ export interface AgentDefaultModelLike {
 import { priceOfficialDeepSeekUsage } from './deepseek-official-pricing.ts'
 import { getSavingsLedger, type SavingsLedger, type SavingsSnapshot } from './savings.ts'
 import type { DrsSessionIndex } from './savings-verify.ts'
-import {
-  getLastIntentFold,
-  getObservedIntentEnabled,
-  getSummaryOverride,
-  setSummaryOverride,
-  type IntentFoldRecord,
-} from './tokenpilot/advisor-state.ts'
-import { INTENT_GATE_FLOOR_FRACTION, INTENT_GATE_GROWTH_TOKENS } from './tokenpilot/intent-gate.ts'
 
 /**
  * 灾难性遗忘区建议阈值:占用达到该比例即建议压缩/裁剪(DeepSeek 等长上下文
@@ -44,15 +34,6 @@ import { INTENT_GATE_FLOOR_FRACTION, INTENT_GATE_GROWTH_TOKENS } from './tokenpi
  * (默认 80%)——提前一档给出人工干预窗口。
  */
 export const MONITOR_SUGGEST_PCT = 0.7
-
-export interface MonitorIntentBlock {
-  /** Session-scoped override; absent = settings-driven. */
-  override: 'on' | 'off' | undefined
-  /** Settings flag as last observed by the gate; absent = gate not evaluated yet. */
-  observedEnabled: boolean | undefined
-  gate: { floorFraction: number, growthTokens: number }
-  lastFold: IntentFoldRecord | undefined
-}
 
 export interface MonitorContextBlock {
   liveTokens: number
@@ -70,7 +51,6 @@ export interface MonitorSuggestionBlock {
 }
 
 export type MonitorSnapshot = SavingsSnapshot & {
-  intent: MonitorIntentBlock
   /** Latest observed context occupancy; undefined until the pruner observes a turn. */
   context?: MonitorContextBlock
   /** 灾难性遗忘区建议;未观测前 absent。 */
@@ -109,8 +89,8 @@ export function getSedimentObservation(sessionId: string): MonitorSedimentBlock 
 }
 
 /**
- * Savings snapshot plus the intent-summary control block. Ledger is
- * injectable so tests seed a private instance instead of the process
+ * Savings snapshot plus the observed context / suggestion / sediment blocks.
+ * Ledger is injectable so tests seed a private instance instead of the process
  * singleton.
  */
 export function buildMonitorSnapshot(
@@ -118,7 +98,6 @@ export function buildMonitorSnapshot(
   ledger: SavingsLedger = getSavingsLedger(),
 ): MonitorSnapshot {
   const scopeKey = sessionId ?? ''
-  const override = getSummaryOverride(scopeKey)
   const observedContext = scopeKey.length > 0
     ? getContextUsage(scopeKey)
     : latestObservedContextUsage()
@@ -145,12 +124,6 @@ export function buildMonitorSnapshot(
     ...(contextBlock === undefined ? {} : { context: contextBlock }),
     ...(suggestion === undefined ? {} : { suggestion }),
     ...(sedimentBlock === undefined ? {} : { sediment: sedimentBlock }),
-    intent: {
-      override,
-      observedEnabled: getObservedIntentEnabled(scopeKey),
-      gate: { floorFraction: INTENT_GATE_FLOOR_FRACTION, growthTokens: INTENT_GATE_GROWTH_TOKENS },
-      lastFold: getLastIntentFold(scopeKey),
-    },
     sessionScope: sessionId ?? null,
   }
 }
@@ -218,24 +191,6 @@ function latestObservedContextUsage(): (ContextUsageObservation & { sessionId: s
   return latest
 }
 
-export type SessionOverrideAction = 'on' | 'off' | 'clear'
-
-export function isSessionOverrideAction(value: unknown): value is SessionOverrideAction {
-  return value === 'on' || value === 'off' || value === 'clear'
-}
-
-/**
- * Drive the `/ctx-summary` override state machine: `on`/`off` pin the
- * session, `clear` returns it to settings-driven. The resulting override is
- * handed back so the route can echo the post-action truth.
- */
-export function applySessionOverride(
-  sessionId: string,
-  action: SessionOverrideAction,
-): { override: 'on' | 'off' | undefined } {
-  setSummaryOverride(sessionId, action === 'clear' ? undefined : action)
-  return { override: getSummaryOverride(sessionId) }
-}
 
 /**
  * 金额估算(monitor 口径的 token/金额估算,结合官方牌价):

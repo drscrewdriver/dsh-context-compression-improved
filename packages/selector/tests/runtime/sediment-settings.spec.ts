@@ -20,6 +20,7 @@ describe('decodeSedimentSettings (plan cci-sedimentation-triage T0.2/T0.3)', () 
   it('accepts a complete valid document and round-trips every field', () => {
     const input = {
       enabled: true,
+      mode: 'mechanical',
       granularity: 'span',
       minClosingTokens: 200,
       rewriteGuardRatio: 4,

@@ -25,13 +25,16 @@ export const TURN_TAIL_GROWTH_TOKENS = 50_000
 export interface TurnTailSettingsView {
   readonly sediment?: {
     readonly enabled?: boolean
+    /** Narrative mode: `llm-first` asks the LLM first, `mechanical` never does. */
+    readonly mode?: 'mechanical' | 'llm-first'
+    /** Fold route presence; still part of the D2 default when `mode` is absent. */
+    readonly foldMode?: '' | 'host' | 'direct'
     readonly tailRoundsKept?: number
     /** Trigger floor as a window fraction (spec A4; default 0.8). */
     readonly floorFraction?: number
     /** Absolute floor cap in tokens (spec A4; default 450k = the 1M-window figure). */
     readonly floorCapTokens?: number
   }
-  readonly intentSummary?: { readonly enabled?: boolean }
   readonly tailTrim?: { readonly enabled?: boolean }
 }
 
@@ -45,7 +48,9 @@ export function resolveTurnTailMode(settings: TurnTailSettingsView | undefined):
   if (settings?.sediment?.enabled === true) {
     return {
       mode: 'turn-card',
-      useFold: settings.intentSummary?.enabled === true,
+      // FOLD narrative now rides the sediment MODE (D2): explicit mode wins,
+      // otherwise a configured route means llm-first (never silently downgrade).
+      useFold: (settings.sediment.mode ?? ((settings.sediment.foldMode ?? '') === '' ? 'mechanical' : 'llm-first')) === 'llm-first',
       tailRoundsKept: Math.min(3, Math.max(0, settings.sediment.tailRoundsKept ?? 0)),
     }
   }

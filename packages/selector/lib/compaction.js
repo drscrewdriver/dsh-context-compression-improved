@@ -1,4 +1,4 @@
-import { _ as projectContentText, h as takeDigestForceLive, l as recordLastCompaction, n as digestConfigFor, q as estimateTextTokens, t as digestStoreFor } from "./store.js";
+import { K as estimateTextTokens, _ as projectContentText, h as takeDigestForceLive, l as recordLastCompaction, n as digestConfigFor, t as digestStoreFor } from "./store.js";
 import { BasicCompactionEngine } from "@deepseek-ai/dsh-compaction-basic";
 //#region src/runtime/digest/passthrough.ts
 let hostPredicate;

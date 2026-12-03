@@ -171,14 +171,6 @@ let readMonitorPanelEnabled = (): boolean => monitorPanelEnabledCache
       if (!response.ok) throw new Error(`monitor snapshot ${response.status}`)
       return await response.json() as Parameters<typeof initMonitorFab>[0]['fetchSnapshot'] extends (...args: never[]) => Promise<infer T> ? T : never
     },
-    applyOverride: async (sessionId, action) => {
-      const query = sessionId === undefined ? '' : `?sessionId=${encodeURIComponent(sessionId)}`
-      await fetch(`/api/dsh-context-compression-improved/monitor${query}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action }),
-      })
-    },
     })
   } catch (error) {
     console.warn('[dsh-context-compression-improved] 监控浮动球挂载失败(不影响设置分节):', error)
@@ -351,14 +343,25 @@ let readMonitorPanelEnabled = (): boolean => monitorPanelEnabledCache
         () => scope.set('codeSkeleton', { enabled }),
         settings => settings.codeSkeleton.enabled === enabled,
       ),
-      saveSediment: enabled => writeAndConfirm(
-        () => scope.set('sediment', { enabled }),
-        settings => settings.sediment?.enabled === enabled,
-      ),
-      saveIntentSummary: enabled => writeAndConfirm(
-        () => scope.set('intentSummary', { enabled }),
-        settings => settings.intentSummary.enabled === enabled,
-      ),
+      // Path-addressed writes (C1): replacing the whole sediment section would
+      // erase every sibling knob (foldMode/endpoints/digest...), which the old
+      // `scope.set('sediment', { enabled })` did. mutate() writes one path.
+      saveSediment: enabled => {
+        const ops = [{ path: ['sediment', 'enabled'], op: 'set', value: enabled }]
+        const current = scope.getSnapshot().value?.sediment
+        return writeAndConfirm(
+          () => scope.mutate?.(ops) ?? scope.set('sediment', { ...(current ?? { enabled: false }), enabled }),
+          settings => settings.sediment?.enabled === enabled,
+        )
+      },
+      saveSedimentMode: mode => {
+        const ops = [{ path: ['sediment', 'mode'], op: 'set', value: mode }]
+        const current = scope.getSnapshot().value?.sediment
+        return writeAndConfirm(
+          () => scope.mutate?.(ops) ?? scope.set('sediment', { ...(current ?? { enabled: false }), mode }),
+          settings => settings.sediment?.mode === mode,
+        )
+      },
       saveMonitorPanel: enabled => writeAndConfirm(
         () => scope.set('monitorPanel', { enabled }),
         settings => settings.monitorPanel?.enabled === enabled,

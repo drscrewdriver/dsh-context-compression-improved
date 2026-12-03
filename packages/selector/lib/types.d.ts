@@ -113,9 +113,6 @@ interface CodeSkeletonSettings {
  * tool results into an LLM-written intent block (skeleton + verbatim error
  * lines are kept; the model only ever writes the summary segment).
  */
-interface IntentSummarySettings {
-  enabled: boolean;
-}
 /** Floating compression-monitor panel (FAB); visibility switch. */
 interface MonitorPanelSettings {
   enabled: boolean;
@@ -125,8 +122,11 @@ interface MonitorPanelSettings {
  * atomic replacement primary, span as oversized-turn split and cache-strict
  * fallback. Default off; mirrored browser-side in profiles.ts.
  */
+type SedimentMode = 'mechanical' | 'llm-first';
 interface SedimentSettings {
   enabled: boolean;
+  /** Narrative mode (D2 default): explicit value, else `llm-first` when a fold route is configured, else `mechanical`. */
+  mode?: SedimentMode;
   granularity: 'turn' | 'span';
   minClosingTokens: number;
   rewriteGuardRatio: number;
@@ -238,8 +238,6 @@ interface ContextCompressionSettings {
   codeSkeleton: CodeSkeletonSettings;
   /** Turn-tail sedimentation gate; absent inherits the off defaults (optional section like `monitorPanel`). */
   sediment?: SedimentSettings;
-  /** Turn-tail intent-summary gate snapped independently of `profile`. */
-  intentSummary: IntentSummarySettings;
   /** Floating compression-monitor panel (FAB); absent inherits hidden. */
   monitorPanel?: MonitorPanelSettings;
   /** Optional tokenpilot-inspired sub-capability overrides; absent inherits preset defaults. */

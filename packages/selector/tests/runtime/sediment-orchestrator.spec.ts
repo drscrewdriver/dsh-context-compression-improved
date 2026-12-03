@@ -75,7 +75,7 @@ function harness(settings: SedimentSettings | undefined, tailTokens = 10, events
   return { session, orchestrator, context, eventsCalled: () => eventsCalled }
 }
 
-const ON: SedimentSettings = { ...DEFAULT_SEDIMENT_SETTINGS, enabled: true, minClosingTokens: 40 }
+const ON: SedimentSettings = { ...DEFAULT_SEDIMENT_SETTINGS, enabled: true, mode: 'llm-first', foldMode: 'direct', minClosingTokens: 40 }
 
 describe('SedimentOrchestrator (T3.6)', () => {
   it('disabled settings short-circuit BEFORE touching events (M1 structural)', async () => {

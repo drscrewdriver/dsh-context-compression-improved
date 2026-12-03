@@ -5,7 +5,6 @@ import type {
   AutoCompactSettings,
   CodeSkeletonSettings,
   CompressionPolicy,
-  IntentSummarySettings,
   MonitorPanelSettings,
   SedimentSettings,
   CompressionProfile,
@@ -25,6 +24,7 @@ import {
   type CustomPolicyResolutionOptions,
 } from './custom-policy.ts'
 import { deepFreeze } from './value.ts'
+import { migrateLegacyIntentSummary } from '../profiles.ts'
 
 /** Settings namespace shared by the Host service and browser selector. */
 export const CONTEXT_COMPRESSION_SETTINGS_NAMESPACE = 'context-compression'
@@ -119,28 +119,7 @@ function parseCodeSkeletonSettings(value: unknown): CodeSkeletonSettings {
 }
 
 /**
- * Strictly parse the persisted intentSummary section. Mirrors the codeSkeleton
- * section semantics: absent inherits the lossless `false` default, while a
- * present-but-invalid section is an explicitly invalid document.
- */
-function parseIntentSummarySettings(value: unknown): IntentSummarySettings {
-  if (value === undefined) return { enabled: false }
-  if (!isPlainRecord(value)) {
-    throw new TypeError('Context-compression intentSummary must be a plain object')
-  }
-  const keys = Object.keys(value)
-  if (keys.length !== 1 || keys[0] !== 'enabled') {
-    throw new TypeError(`Context-compression intentSummary: expected exactly "enabled", got "${keys.join('", "')}"`)
-  }
-  const enabled = (value as Record<string, unknown>).enabled
-  if (typeof enabled !== 'boolean') {
-    throw new TypeError('Context-compression intentSummary.enabled must be a boolean')
-  }
-  return { enabled }
-}
-
-/**
- * Strictly parse the persisted monitorPanel section. Mirrors the intentSummary
+ * Strictly parse the persisted monitorPanel section. Mirrors the codeSkeleton
  * section semantics: absent inherits the hidden default, while a
  * present-but-invalid section is an explicitly invalid document.
  */
@@ -189,6 +168,7 @@ export const DENOISE_DEFAULTS = Object.freeze({
 /** Off defaults for the sediment gate; mirrored browser-side in profiles.ts DEFAULT_SEDIMENT_SETTINGS. */
 export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   enabled: false,
+  mode: 'mechanical',
   granularity: 'turn',
   minClosingTokens: 120,
   rewriteGuardRatio: 3,
@@ -221,7 +201,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 }
 
 const SEDIMENT_KEYS: ReadonlySet<string> = new Set([
-  'enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns',
+  'enabled', 'mode', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns',
   'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices',
   'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model',
   'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs',
@@ -253,6 +233,9 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
   }
   if (value.granularity !== undefined && value.granularity !== 'turn' && value.granularity !== 'span') {
     throw new TypeError('Context-compression sediment.granularity must be "turn" or "span"')
+  }
+  if (value.mode !== undefined && value.mode !== 'mechanical' && value.mode !== 'llm-first') {
+    throw new TypeError('Context-compression sediment.mode must be "mechanical" or "llm-first"')
   }
   const bounded: Array<[string, unknown, number, number]> = [
     ['minClosingTokens', value.minClosingTokens, 40, 2_000],
@@ -353,6 +336,10 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
   }
   return {
     enabled: value.enabled as boolean | undefined ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
+    // D2: an explicit value wins; a configured fold route implies llm-first so
+    // upgrading never silently downgrades an existing LLM narration user.
+    mode: (value.mode as 'mechanical' | 'llm-first' | undefined)
+      ?? (((value.foldMode as string | undefined) ?? '') === '' ? 'mechanical' : 'llm-first'),
     granularity: value.granularity as 'turn' | 'span' | undefined ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
     minClosingTokens: value.minClosingTokens as number | undefined ?? DEFAULT_SEDIMENT_SETTINGS.minClosingTokens,
     rewriteGuardRatio: value.rewriteGuardRatio as number | undefined ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
@@ -533,7 +520,6 @@ export const DEFAULT_CONTEXT_COMPRESSION_SETTINGS: ContextCompressionSettings = 
   ptcCustom: structuredClone(DEFAULT_PTC_COMPRESSION_POLICY),
   autoCompact: { thresholdPercent: AUTO_COMPACT_THRESHOLD_LIMITS.default },
   codeSkeleton: { enabled: true }, // F4: default ON since v0.13.2
-  intentSummary: { enabled: false },
   monitorPanel: { enabled: false },
   sediment: { ...DEFAULT_SEDIMENT_SETTINGS },
 }
@@ -572,6 +558,9 @@ export const ContextCompressionSettingsSchema: z<ContextCompressionSettings> = z
     // Settings stored before the autoCompact or codeSkeleton sections existed
     // remain valid and inherit their defaults; the sections themselves stay
     // strictly shaped.
+    // 'intentSummary' is TOLERATED and ignored (v0.20.0 retired the gate): a
+    // document written by an older build must keep parsing, its switch is
+    // migrated to sediment `llm-first` below (D4), and nothing reads the key.
     const unknown = Object.keys(candidate).find(key =>
       key !== 'profile' && key !== 'custom' && key !== 'ptcCustom' && key !== 'autoCompact' && key !== 'codeSkeleton' && key !== 'intentSummary' && key !== 'monitorPanel' && key !== 'sediment' && key !== 'presetOptions')
     if (unknown !== undefined) {
@@ -586,15 +575,14 @@ export const ContextCompressionSettingsSchema: z<ContextCompressionSettings> = z
     assertPresentSection(candidate, 'ptcCustom', isUsableCustomDocument)
     const autoCompact = parseAutoCompactSettings(candidate.autoCompact)
     const codeSkeleton = parseCodeSkeletonSettings(candidate.codeSkeleton)
-    const intentSummary = parseIntentSummarySettings(candidate.intentSummary)
     const monitorPanel = parseMonitorPanelSettings(candidate.monitorPanel)
-    const sediment = parseSedimentSettings(candidate.sediment)
+    // D4: derive sediment from the WHOLE raw document (C5) — never written back.
+    const sediment = migrateLegacyIntentSummary(candidate, parseSedimentSettings(candidate.sediment))
     const presetOptions = parsePresetOptionsSettings(candidate.presetOptions)
     return {
       ...contextCompressionSettingsInputSchema(candidate),
       autoCompact,
       codeSkeleton,
-      intentSummary,
       monitorPanel,
       sediment,
       ...presetOptions === undefined ? {} : { presetOptions },

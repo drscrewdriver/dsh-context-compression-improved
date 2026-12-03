@@ -68,13 +68,6 @@ interface AutoCompactSettings {
 interface CodeSkeletonSettings {
   enabled: boolean;
 }
-/**
- * Orthogonal turn-tail intent-summary gate, mirrored browser-safe from the
- * runtime: independent of every profile, default off.
- */
-interface IntentSummarySettings {
-  enabled: boolean;
-}
 /** Floating compression-monitor panel (FAB); visibility switch. */
 interface MonitorPanelSettings {
   enabled: boolean;
@@ -86,8 +79,21 @@ interface MonitorPanelSettings {
  * the off defaults exactly like `monitorPanel`. Session-frozen like every
  * selector setting: edits affect newly observed sessions only.
  */
+/**
+ * Turn-tail sediment narrative mode (R4): `mechanical` is pure mechanical
+ * (zero LLM calls); `llm-first` always asks the LLM first and only falls back
+ * to the mechanical tiers when the route is unconfigured, there is no residual
+ * narrative, the call fails, or the per-session breaker is open.
+ */
+type SedimentMode = 'mechanical' | 'llm-first';
 interface SedimentSettings {
   enabled: boolean;
+  /**
+   * Narrative mode (D2 default): the document value when present, otherwise
+   * `llm-first` if a fold route (`foldMode`) is configured and `mechanical`
+   * when it is not — upgrading never silently downgrades an existing LLM user.
+   */
+  mode?: SedimentMode;
   /** Replacement granularity; `span` also serves as the cache-strict fallback. */
   granularity: 'turn' | 'span';
   /** Closing-summary qualification floor (tokens); below it the three-tier narrative fallback engages (R13). */
@@ -169,8 +175,6 @@ interface ContextCompressionSettings {
   autoCompact: AutoCompactSettings;
   /** Code-skeleton reducer gate captured independently of `profile`. */
   codeSkeleton: CodeSkeletonSettings;
-  /** Turn-tail intent-summary gate captured independently of `profile`. */
-  intentSummary: IntentSummarySettings;
   /** Floating compression-monitor panel (FAB); absent inherits hidden. */
   monitorPanel?: MonitorPanelSettings;
   /** Turn-tail sedimentation gate (plan cci-sedimentation-triage); absent inherits the off defaults. */

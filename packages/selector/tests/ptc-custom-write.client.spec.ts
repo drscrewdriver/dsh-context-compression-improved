@@ -25,7 +25,6 @@ describe('ptcCustom write isolation', () => {
       ptcCustom: originalPtc,
       autoCompact: { thresholdPercent: 80 },
       codeSkeleton: { enabled: false },
-      intentSummary: { enabled: false },
     }
     const form = {
       getSnapshot: () => ({

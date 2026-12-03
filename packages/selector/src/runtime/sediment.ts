@@ -19,7 +19,8 @@ import { SedimentClock, type CommitDecision } from './sediment-clock.ts'
 import { mergeExtraPatterns, type LineRule } from './triage/signals.ts'
 import { buildFoldPrompt, type FoldPrompt } from './fold-router.ts'
 import type { MaskVerdict } from './triage/types.ts'
-import type { SedimentSettings } from './types.ts'
+import type { SedimentMode, SedimentSettings } from './types.ts'
+import { SedimentFoldBreaker } from './sediment-fold-breaker.ts'
 
 /** Minimal append-capable session face (real Session satisfies it). */
 export interface SedimentSession {
@@ -70,7 +71,14 @@ function rulesFor(settings: SedimentSettings): readonly LineRule[] {
 export class SedimentOrchestrator {
   private readonly clocks = new Map<string, SedimentClock>()
 
-  constructor(private readonly options: OrchestratorOptions) {}
+  private readonly breaker: SedimentFoldBreaker
+
+  constructor(
+    private readonly options: OrchestratorOptions,
+    breaker: SedimentFoldBreaker = new SedimentFoldBreaker(),
+  ) {
+    this.breaker = breaker
+  }
 
   clockFor(sessionId: string): SedimentClock {
     let clock = this.clocks.get(sessionId)
@@ -151,20 +159,46 @@ export class SedimentOrchestrator {
       return { committed: false, reason: 'empty-span' }
     }
     const triage = triageSpanBlocks(plan, rulesFor(settings))
-    const foldAvailable = this.options.fold !== undefined
-    // Narrative tier 2 (T4.5): when the closing body fails the qualification
-    // gate and a fold channel is configured, request the connective narrative
-    // over the residual spans ONLY (protected/skeleton material is excluded
-    // by buildFoldPrompt construction, S4). Timeout and failure are the
-    // FoldRouter's fail-open contract; undefined drops the card to tier 3.
+    // Narrative mode (R4/D1): `mechanical` never calls the LLM at all;
+    // `llm-first` ALWAYS asks first and only falls back to the mechanical tiers
+    // when one of the three non-length conditions holds — unconfigured route,
+    // no residual narrative input, or an open breaker. The closing body
+    // length is deliberately NOT a skip reason any more (D1/F5b): it only
+    // decides the fallback tier after the call failed.
+    const mode: SedimentMode = settings.mode ?? 'mechanical'
+    const routeConfigured = (settings.foldMode ?? '') !== ''
+    const breakerOpen = mode === 'llm-first' && routeConfigured && this.breaker.isOpen(sessionId)
+    const foldReady = mode === 'llm-first' && routeConfigured && this.options.fold !== undefined && !breakerOpen
     let foldText: string | undefined
-    if (this.options.fold !== undefined && estimateTokens(plan.closingText) < (settings.minClosingTokens ?? 120)) {
-      const spans = triage.flatMap(result => result.residualNarrative)
-      const protectedLines = triage.flatMap(result => result.poolLines)
-      const masks = triage.map(result => result.mask).filter((mask): mask is MaskVerdict => mask !== undefined)
-      const prompt = buildFoldPrompt(spans, protectedLines, masks)
-      if (prompt !== null) {
-        foldText = await this.options.fold.run(sessionId, prompt, AbortSignal.timeout(20_000))
+    if (mode === 'llm-first') {
+      if (!routeConfigured || this.options.fold === undefined) {
+        this.options.onSkip?.(sessionId, 'llm-unconfigured')
+      } else if (breakerOpen) {
+        this.options.onSkip?.(sessionId, 'fold-breaker-open')
+      } else {
+        // Residual spans ONLY: protected/skeleton material is excluded by
+        // buildFoldPrompt construction (S4). Timeout and failure are the
+        // FoldRouter's fail-open contract; undefined drops the card to the
+        // mechanical fallback tiers.
+        const spans = triage.flatMap(result => result.residualNarrative)
+        const masks = triage.map(result => result.mask).filter((mask): mask is MaskVerdict => mask !== undefined)
+        const prompt = spans.length === 0
+          ? null
+          : buildFoldPrompt(spans, triage.flatMap(result => result.poolLines), masks)
+        if (prompt === null) {
+          this.options.onSkip?.(sessionId, 'fold-empty')
+        } else {
+          try {
+            foldText = await this.options.fold!.run(sessionId, prompt, AbortSignal.timeout(20_000))
+          } catch {
+            foldText = undefined
+            this.options.onSkip?.(sessionId, 'fold-timeout')
+          }
+          // An empty/whitespace answer is a failure, not a fold narrative: it
+          // must not reach the card as tier `fold` (D3).
+          if (foldText === undefined || foldText.trim() === '') foldText = undefined
+          this.breaker.note(sessionId, foldText !== undefined)
+        }
       }
     }
     const draft = buildTurnCard({
@@ -172,7 +206,7 @@ export class SedimentOrchestrator {
       endSeq: plan.endSeq,
       triage,
       closingText: plan.closingText,
-      foldAvailable,
+      foldAvailable: foldReady,
       ...(foldText === undefined ? {} : { foldText }),
       minClosingTokens: settings.minClosingTokens,
     })

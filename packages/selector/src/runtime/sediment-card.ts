@@ -6,12 +6,15 @@
  * transaction (publish.ts). Assembly order is fixed (R1/R7):
  *   pointer head → protection pool → mask sections → omission stats → narrative.
  *
- * Narrative tier decision (M22/R13) lives here because it is the only place
- * holding both the closing text and the coverage accounting:
- *   closing          — closing body passes the qualification floor
- *   fold             — closing fails, fold material requested by the caller
+ * Narrative tier decision (M22/R13, amended by D3) lives here because it is the
+ * only place holding both the narrative material and the coverage accounting:
+ *   fold             — the caller obtained a NON-EMPTY fold text
+ *   closing          — no fold text, and the closing body passes the floor
  *   mechanical-only  — no narrative, but pool+mask cover ≥50% of the span
  *   skip             — none of the above: replacing would lose more than it saves
+ *
+ * D3: `foldAvailable` no longer decides the tier by itself — that produced a
+ * `fold` card with an empty narrative whenever the fold call failed.
  */
 import type { MaskVerdict, TriageResult, TurnCardDraft } from './triage/types.ts'
 
@@ -32,7 +35,11 @@ export interface TurnCardInput {
   readonly triage: readonly TriageResult[]
   /** The turn's closing assistant body text (may be empty). */
   readonly closingText: string
-  /** Whether a fold call is available to the caller (Phase 4 wiring); tier-2 eligibility. */
+  /**
+   * Whether the caller COULD have folded (diagnostics / status display only).
+   * Since D3 it is not a tier input: an empty or missing `foldText` never
+   * yields the `fold` tier.
+   */
   readonly foldAvailable: boolean
   /** Fold output text, present only when the fold already returned (committed at the following turn boundary). */
   readonly foldText?: string
@@ -61,12 +68,14 @@ function maskSection(masks: readonly MaskVerdict[]): string {
  * Exported for the clock module to pre-check without building the card.
  */
 export function decideNarrativeTier(
-  input: Pick<TurnCardInput, 'closingText' | 'foldAvailable' | 'minClosingTokens'>,
+  input: Pick<TurnCardInput, 'closingText' | 'foldText' | 'minClosingTokens'>,
   coverageRatio: number,
 ): TurnCardDraft['narrativeTier'] | 'skip' {
+  // D3: fold only when material actually came back; `foldAvailable` is not a
+  // tier input any more (a failed fold must not produce an empty narrative).
+  if ((input.foldText ?? '').trim() !== '') return 'fold'
   const floor = input.minClosingTokens ?? DEFAULT_MIN_CLOSING_TOKENS
   if (estimateTokens(input.closingText) >= floor) return 'closing'
-  if (input.foldAvailable) return 'fold'
   if (coverageRatio >= MECHANICAL_ONLY_MIN_COVERAGE) return 'mechanical-only'
   return 'skip'
 }

@@ -28,17 +28,20 @@ function triageBlock(overrides: Partial<TriageResult> = {}): TriageResult {
 const longClosing = '总结：'.repeat(2) + 'x'.repeat(600) // > 120 est tokens
 
 describe('decideNarrativeTier (M22 chain)', () => {
-  it('passing closing wins tier 1', () => {
-    expect(decideNarrativeTier({ closingText: longClosing, foldAvailable: true }, 0)).toBe('closing')
+  it('a non-empty fold text wins the fold tier (D3)', () => {
+    expect(decideNarrativeTier({ closingText: longClosing, foldText: 'narrative' }, 0)).toBe('fold')
   })
-  it('failing closing with fold available is tier 2', () => {
-    expect(decideNarrativeTier({ closingText: 'done', foldAvailable: true }, 0.9)).toBe('fold')
+  it('an empty fold text never yields the fold tier (D3: no empty-narrative card)', () => {
+    expect(decideNarrativeTier({ closingText: longClosing, foldText: '' }, 0)).toBe('closing')
+  })
+  it('a short closing with fold text is still the fold tier', () => {
+    expect(decideNarrativeTier({ closingText: 'done', foldText: 'narrative' }, 0.9)).toBe('fold')
   })
   it('failing closing, no fold, high coverage is tier 3', () => {
-    expect(decideNarrativeTier({ closingText: 'done', foldAvailable: false }, 0.6)).toBe('mechanical-only')
+    expect(decideNarrativeTier({ closingText: 'done' }, 0.6)).toBe('mechanical-only')
   })
   it('failing closing, no fold, low coverage skips the turn entirely', () => {
-    expect(decideNarrativeTier({ closingText: 'done', foldAvailable: false }, 0.2)).toBe('skip')
+    expect(decideNarrativeTier({ closingText: 'done' }, 0.2)).toBe('skip')
   })
 })
 

@@ -2,16 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseContextCompressionSettings, DEFAULT_CONTEXT_COMPRESSION_SETTINGS } from '../../src/runtime/config.ts'
 import { SavingsLedger } from '../../src/runtime/savings.ts'
 import {
-  applySessionOverride,
   drsTotalsFragment,
   MONITOR_SUGGEST_PCT,
   observeContextUsage,
   buildMonitorSnapshot,
   estimateSavingsPricing,
-  isSessionOverrideAction,
   mergeCompositionByComponent,
 } from '../../src/runtime/monitor.ts'
-import { getSummaryOverride } from '../../src/runtime/tokenpilot/advisor-state.ts'
 
 /** 每用例独立 sessionId:advisor-state 的覆盖表是模块级,防用例间串扰。 */
 let seq = 0
@@ -26,10 +23,6 @@ describe('buildMonitorSnapshot', () => {
     const snap = buildMonitorSnapshot(undefined, new SavingsLedger())
     expect(snap.gross.exact).toBe(0)
     expect(snap.sessionScope).toBeNull()
-    expect(snap.intent.override).toBeUndefined()
-    expect(snap.intent.observedEnabled).toBeUndefined()
-    expect(snap.intent.gate).toEqual({ floorFraction: 0.8, growthTokens: 50_000 })
-    expect(snap.intent.lastFold).toBeUndefined()
   })
 
   it('session filter scopes the savings rows and the control block', () => {
@@ -65,30 +58,6 @@ describe('buildMonitorSnapshot', () => {
   })
 })
 
-describe('applySessionOverride (the /ctx-summary state machine)', () => {
-  it('pins on/off and echoes the post-action truth', () => {
-    const sessionId = uniqueSession()
-    expect(applySessionOverride(sessionId, 'on').override).toBe('on')
-    expect(getSummaryOverride(sessionId)).toBe('on')
-    expect(applySessionOverride(sessionId, 'off').override).toBe('off')
-    expect(getSummaryOverride(sessionId)).toBe('off')
-  })
-
-  it('clear returns the session to settings-driven', () => {
-    const sessionId = uniqueSession()
-    applySessionOverride(sessionId, 'off')
-    expect(applySessionOverride(sessionId, 'clear').override).toBeUndefined()
-    expect(getSummaryOverride(sessionId)).toBeUndefined()
-  })
-
-  it('isSessionOverrideAction narrows exactly the three actions', () => {
-    expect(isSessionOverrideAction('on')).toBe(true)
-    expect(isSessionOverrideAction('off')).toBe(true)
-    expect(isSessionOverrideAction('clear')).toBe(true)
-    expect(isSessionOverrideAction('status')).toBe(false)
-    expect(isSessionOverrideAction(42)).toBe(false)
-  })
-})
 
 describe('estimateSavingsPricing (moved from the entry — shared by savings and monitor routes)', () => {
   const snapshot = {
@@ -166,39 +135,14 @@ describe('monitor route (GET snapshot / POST override)', () => {
   const PATH = '/api/dsh-context-compression-improved/monitor'
   const { handler } = mountMonitorRoute()
 
-  it('GET returns ok + savings + intent block scoped to the query session', () => {
+  it('GET returns ok + savings + context block scoped to the query session', () => {
     const { res, captured } = fakeRes()
     handler(fakeReq(`${PATH}?sessionId=route-s1`, 'GET'), res)
     expect(captured.status).toBe(200)
     expect(captured.body.ok).toBe(true)
     expect(captured.body.sessionScope).toBe('route-s1')
-    expect((captured.body.intent as Record<string, unknown>).gate).toEqual({ floorFraction: 0.8, growthTokens: 50_000 })
   })
 
-  it('POST drives the /ctx-summary override state machine', () => {
-    const sessionId = `route-${uniqueSession()}`
-    const { res, captured } = fakeRes()
-    handler(fakeReq(`${PATH}?sessionId=${sessionId}`, 'POST', '{"action":"off"}'), res)
-    expect(captured.status).toBe(200)
-    expect(captured.body).toEqual({ ok: true, override: 'off', sessionScope: sessionId })
-    expect(getSummaryOverride(sessionId)).toBe('off')
-  })
-
-  it('POST rejects an unknown action with 400 and touches no state', () => {
-    const sessionId = uniqueSession()
-    const { res, captured } = fakeRes()
-    handler(fakeReq(`${PATH}?sessionId=${sessionId}`, 'POST', '{"action":"boom"}'), res)
-    expect(captured.status).toBe(400)
-    expect(captured.body.ok).toBe(false)
-    expect(getSummaryOverride(sessionId)).toBeUndefined()
-  })
-
-  it('POST rejects a non-JSON body with 400', () => {
-    const { res, captured } = fakeRes()
-    handler(fakeReq(PATH, 'POST', 'not-json'), res)
-    expect(captured.status).toBe(400)
-    expect(captured.body.ok).toBe(false)
-  })
 })
 
 describe('monitorPanel settings parsing (schema surface, mirrors intentSummary cases)', () => {

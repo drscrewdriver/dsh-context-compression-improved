@@ -1,6 +1,6 @@
 import { n as viewToolResult, s as sessionEvents } from "./tool-result.js";
 import { r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
-import { $ as PRUNE_MARKER, C as isReadToolName, G as digestKey, K as digestMessagesTokens, U as estimateTokens, b as pathFromArgs, nt as codePointLength, q as estimateTextTokens, t as digestStoreFor, tt as charsToTokens, x as readRangeFromArgs } from "./store.js";
+import { C as isReadToolName, G as digestMessagesTokens, H as estimateTokens, K as estimateTextTokens, Q as PRUNE_MARKER, W as digestKey, b as pathFromArgs, et as charsToTokens, t as digestStoreFor, tt as codePointLength, x as readRangeFromArgs } from "./store.js";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -645,147 +645,6 @@ function unpriced(reason) {
 		reason
 	};
 }
-const advisorStates = /* @__PURE__ */ new WeakMap();
-/**
-* The per-session advisor state, created on first touch.
-* @param session - the session to key the state on (by object identity).
-*/
-function getAdvisorState(session) {
-	let state = advisorStates.get(session);
-	if (state === void 0) {
-		state = {
-			todoVersion: void 0,
-			summary: void 0,
-			lastSummaryTurn: -1,
-			watermarkSeq: 0,
-			scores: /* @__PURE__ */ new Map(),
-			recertified: /* @__PURE__ */ new Map(),
-			failures: void 0,
-			inFlight: false,
-			lastDecay: void 0,
-			lastAdvice: void 0
-		};
-		advisorStates.set(session, state);
-	}
-	return state;
-}
-/**
-* Insert or refresh one score with LRU semantics: a re-touched seq moves to
-* the newest position, and the oldest entry is evicted once the map exceeds
-* {@link ADVISOR_SCORES_LIMIT}.
-*/
-function recordScore(state, seq, entry) {
-	state.scores.delete(seq);
-	state.scores.set(seq, entry);
-	if (state.scores.size > 64) {
-		const oldest = state.scores.keys().next();
-		if (oldest.done !== true) state.scores.delete(oldest.value);
-	}
-}
-/**
-* Mark one seq as LLM-recertified low relevance (a suggestion for later
-* history-aggressiveness decisions, consumed by nothing in this round).
-* Bounded at {@link ADVISOR_RECERTIFIED_LIMIT} with the same LRU eviction.
-*/
-function recordRecertified(state, seq, turn) {
-	state.recertified.delete(seq);
-	state.recertified.set(seq, turn);
-	if (state.recertified.size > 64) {
-		const oldest = state.recertified.keys().next();
-		if (oldest.done !== true) state.recertified.delete(oldest.value);
-	}
-}
-/**
-* Drop every cached artifact that depends on the task semantics: a changed
-* todo version invalidates the summary and makes all eligible candidates
-* rescore-worthy (the watermark alone would otherwise hide them).
-*/
-function invalidateOnTaskChange(state, todoVersion) {
-	if (state.todoVersion === todoVersion) return false;
-	state.todoVersion = todoVersion;
-	state.summary = void 0;
-	state.lastSummaryTurn = -1;
-	return true;
-}
-/**
-* `/ctx-summary off|on` overrides, keyed by session id (string). The command
-* handler only sees `invocation.agent.session.id`, not the pruner's Session
-* object, so these are id-keyed rather than WeakMap'd. Entries are two-char
-* strings per session and cleared whenever the override is lifted.
-*/
-const summaryOverrides = /* @__PURE__ */ new Map();
-/** Read the session's `/ctx-summary` override; `undefined` = default (settings-driven). */
-function getSummaryOverride(sessionId) {
-	return summaryOverrides.get(sessionId);
-}
-/** Set or clear (`undefined`) the session's `/ctx-summary` override. */
-function setSummaryOverride(sessionId, value) {
-	if (value === void 0) summaryOverrides.delete(sessionId);
-	else summaryOverrides.set(sessionId, value);
-}
-/** Last observed `intentSummary.enabled` for a session, for `/ctx-summary status`. */
-const lastObservedIntentEnabled = /* @__PURE__ */ new Map();
-/** Record the gate input the pass last evaluated for this session. */
-function observeIntentEnabled(sessionId, enabled) {
-	lastObservedIntentEnabled.set(sessionId, enabled);
-}
-/** The settings-side enabled flag last observed for the session, if any. */
-function getObservedIntentEnabled(sessionId) {
-	return lastObservedIntentEnabled.get(sessionId);
-}
-const lastIntentFolds = /* @__PURE__ */ new Map();
-/** Record a landed intent fold for the session (newest wins). */
-function recordIntentFold(sessionId, record) {
-	lastIntentFolds.set(sessionId, record);
-}
-/** The most recent landed intent fold for the session, if any. */
-function getLastIntentFold(sessionId) {
-	return lastIntentFolds.get(sessionId);
-}
-//#endregion
-//#region src/runtime/tokenpilot/intent-gate.ts
-/**
-* Turn-tail intent-summary growth gate (TokenPilot-inspired E2).
-*
-* Pure decision helper evaluated at the turn-boundary postflight: it decides
-* whether this turn may spend a summary-writer LLM call and stage a fold for
-* the next pressure round. The gate is deliberately conservative — every
-* unresolved input (unknown context window, non-finite counters) fails closed
-* toward "do not run", because a skipped fold is free while a wasted summary
-* call is not. Content safety is unaffected either way: fail-open semantics
-* live in the fold landing path, not here.
-*/
-/**
-* Floor: the live surface must exceed this fraction of the context window.
-* Plan turntail-fix raised it 0.45 → 0.8 so the gate tracks the window instead
-* of sitting at an unreachable absolute figure (a 1M window made the old 450k
-* floor fire only at 450k; the same 0.45 on a 200k window fired at 90k).
-*/
-const INTENT_GATE_FLOOR_FRACTION = .8;
-/** Absolute cap on the floor: 450k is the 1M-window figure (spec A4). */
-const INTENT_GATE_FLOOR_CAP_TOKENS = 45e4;
-/** Growth: the live surface must have grown by more than this since the last landed fold. */
-const INTENT_GATE_GROWTH_TOKENS = 5e4;
-function isUsableNumber(value) {
-	return Number.isFinite(value) && value >= 0;
-}
-/** Same evaluation with the reason attached, for audits and `/ctx-summary status`. */
-function evaluateIntentGate(input) {
-	const snapshot = (decision, reason) => ({
-		...input,
-		decision,
-		reason
-	});
-	if (!input.enabled) return snapshot(false, "disabled");
-	if (input.override === "off") return snapshot(false, "override-off");
-	if (!isUsableNumber(input.liveTokens)) return snapshot(false, "below-floor");
-	if (input.contextWindow === void 0 || !isUsableNumber(input.contextWindow)) return snapshot(false, "no-window");
-	const floor = Math.min(input.contextWindow * INTENT_GATE_FLOOR_FRACTION, INTENT_GATE_FLOOR_CAP_TOKENS);
-	if (!(input.liveTokens > floor)) return snapshot(false, "below-floor");
-	if (!isUsableNumber(input.baselineTokens)) return snapshot(false, "below-growth");
-	if (!(input.liveTokens - input.baselineTokens > 5e4)) return snapshot(false, "below-growth");
-	return snapshot(true, "passed");
-}
 //#endregion
 //#region src/runtime/monitor.ts
 /**
@@ -819,13 +678,12 @@ function getSedimentObservation(sessionId) {
 	};
 }
 /**
-* Savings snapshot plus the intent-summary control block. Ledger is
-* injectable so tests seed a private instance instead of the process
+* Savings snapshot plus the observed context / suggestion / sediment blocks.
+* Ledger is injectable so tests seed a private instance instead of the process
 * singleton.
 */
 function buildMonitorSnapshot(sessionId, ledger = getSavingsLedger()) {
 	const scopeKey = sessionId ?? "";
-	const override = getSummaryOverride(scopeKey);
 	const observedContext = scopeKey.length > 0 ? getContextUsage(scopeKey) : latestObservedContextUsage();
 	const contextBlock = observedContext === void 0 ? void 0 : {
 		liveTokens: observedContext.liveTokens,
@@ -844,15 +702,6 @@ function buildMonitorSnapshot(sessionId, ledger = getSavingsLedger()) {
 		...contextBlock === void 0 ? {} : { context: contextBlock },
 		...suggestion === void 0 ? {} : { suggestion },
 		...sedimentBlock === void 0 ? {} : { sediment: sedimentBlock },
-		intent: {
-			override,
-			observedEnabled: getObservedIntentEnabled(scopeKey),
-			gate: {
-				floorFraction: INTENT_GATE_FLOOR_FRACTION,
-				growthTokens: INTENT_GATE_GROWTH_TOKENS
-			},
-			lastFold: getLastIntentFold(scopeKey)
-		},
 		sessionScope: sessionId ?? null
 	};
 }
@@ -911,18 +760,6 @@ function latestObservedContextUsage() {
 		seq: entry.seq
 	};
 	return latest;
-}
-function isSessionOverrideAction(value) {
-	return value === "on" || value === "off" || value === "clear";
-}
-/**
-* Drive the `/ctx-summary` override state machine: `on`/`off` pin the
-* session, `clear` returns it to settings-driven. The resulting override is
-* handed back so the route can echo the post-action truth.
-*/
-function applySessionOverride(sessionId, action) {
-	setSummaryOverride(sessionId, action === "clear" ? void 0 : action);
-	return { override: getSummaryOverride(sessionId) };
 }
 /**
 * 金额估算(monitor 口径的 token/金额估算,结合官方牌价):
@@ -3555,6 +3392,68 @@ async function runStatsBackfillPass(options = {}) {
 		schedulerState.running = false;
 	}
 }
+const advisorStates = /* @__PURE__ */ new WeakMap();
+/**
+* The per-session advisor state, created on first touch.
+* @param session - the session to key the state on (by object identity).
+*/
+function getAdvisorState(session) {
+	let state = advisorStates.get(session);
+	if (state === void 0) {
+		state = {
+			todoVersion: void 0,
+			summary: void 0,
+			lastSummaryTurn: -1,
+			watermarkSeq: 0,
+			scores: /* @__PURE__ */ new Map(),
+			recertified: /* @__PURE__ */ new Map(),
+			failures: void 0,
+			inFlight: false,
+			lastDecay: void 0,
+			lastAdvice: void 0
+		};
+		advisorStates.set(session, state);
+	}
+	return state;
+}
+/**
+* Insert or refresh one score with LRU semantics: a re-touched seq moves to
+* the newest position, and the oldest entry is evicted once the map exceeds
+* {@link ADVISOR_SCORES_LIMIT}.
+*/
+function recordScore(state, seq, entry) {
+	state.scores.delete(seq);
+	state.scores.set(seq, entry);
+	if (state.scores.size > 64) {
+		const oldest = state.scores.keys().next();
+		if (oldest.done !== true) state.scores.delete(oldest.value);
+	}
+}
+/**
+* Mark one seq as LLM-recertified low relevance (a suggestion for later
+* history-aggressiveness decisions, consumed by nothing in this round).
+* Bounded at {@link ADVISOR_RECERTIFIED_LIMIT} with the same LRU eviction.
+*/
+function recordRecertified(state, seq, turn) {
+	state.recertified.delete(seq);
+	state.recertified.set(seq, turn);
+	if (state.recertified.size > 64) {
+		const oldest = state.recertified.keys().next();
+		if (oldest.done !== true) state.recertified.delete(oldest.value);
+	}
+}
+/**
+* Drop every cached artifact that depends on the task semantics: a changed
+* todo version invalidates the summary and makes all eligible candidates
+* rescore-worthy (the watermark alone would otherwise hide them).
+*/
+function invalidateOnTaskChange(state, todoVersion) {
+	if (state.todoVersion === todoVersion) return false;
+	state.todoVersion = todoVersion;
+	state.summary = void 0;
+	state.lastSummaryTurn = -1;
+	return true;
+}
 //#endregion
 //#region src/runtime/digest/chunk.ts
 /**
@@ -4692,4 +4591,4 @@ function enforceLimit(filePath) {
 	} catch {}
 }
 //#endregion
-export { emptyResult as $, resumeStatsBackfill as A, observeIntentEnabled as At, closeStatsStore as B, chunkTurnMessages as C, INTENT_GATE_GROWTH_TOKENS as Ct, kickStatsBackfillOnDispose as D, getObservedIntentEnabled as Dt, getStatsBackfillStatus as E, getLastIntentFold as Et, flushUsageOnDispose as F, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as Ft, projectSessionSavings as G, getStatsStore as H, getStatsActiveSessionId as I, decimalRateNanoUnits as It, dedupePlaceholder as J, DedupeTable as K, reclaimFromTailTrim as L, priceOfficialDeepSeekUsage as Lt, claimFromLand as M, recordRecertified as Mt, claimOffset as N, recordScore as Nt, kickStatsBackfillOnRouteHit as O, getSummaryOverride as Ot, flushPendingUsageNow as P, setSummaryOverride as Pt, countToolContent as Q, scheduleUsageFlush as R, resolveOfficialDeepSeekPrice as Rt, atomicUnits as S, INTENT_GATE_FLOOR_FRACTION as St, discoverBackfillSessionLogs as T, getAdvisorState as Tt, statsPersistenceState as U, ensureStatsStore as V, resolveStatsDshHome as W, measureForCompaction as X, flattenPlainText as Y, officialRequestUsage as Z, supersededReadRule as _, estimateSavingsPricing as _t, readCuts as a, sameProviderMeasurementKey as at, foldTier as b, observeContextUsage as bt, buildDigestAsk as c, CAPACITY_PRESSURE_RATIO as ct, releaseSessionDigests as d, unavailableTokenCount as dt, nativePruneContent as et, scheduleTurnDigest as f, decodeSessionLogBytes as ft, progressNoticeRule as g, drsTotalsFragment as gt, collectNoise as h, buildMonitorSnapshot as ht, countSedimentCuts as i, recoveryMarker as it, cancelPendingUsageFlushes as j, recordIntentFold as jt, pauseStatsBackfill as k, invalidateOnTaskChange as kt, digestQueueDepth as l, countOmittedLines as lt, denoiseMessages as m, applySessionOverride as mt, readTurnTailDecisions as n, onlyTextBlocks as nt, estimateIntegralMoney as o, summarize as ot, dedupeSameTurn as p, deepSeekV4TokenizerForModel as pt, dedupeHash as q, appendCut as r, pressureCost as rt, sampleIntegralBoundary as s, unavailableCount as st, appendTurnTailDecision as t, onlyTextBlock as tt, digestSchedulerStats as u, countExactCanonicalTextFields as ut, FoldRouter as v, isSessionOverrideAction as vt, configureStatsBackfillTrigger as w, evaluateIntentGate as wt, SideChannel as x, setSedimentObservation as xt, buildFoldPrompt as y, mergeCompositionByComponent as yt, setStatsLivePathBusy as z, getSavingsLedger as zt };
+export { flattenPlainText as $, getStatsBackfillStatus as A, getStatsActiveSessionId as B, chunkTurnMessages as C, setSedimentObservation as Ct, recordScore as D, resolveOfficialDeepSeekPrice as Dt, recordRecertified as E, priceOfficialDeepSeekUsage as Et, cancelPendingUsageFlushes as F, ensureStatsStore as G, scheduleUsageFlush as H, claimFromLand as I, resolveStatsDshHome as J, getStatsStore as K, claimOffset as L, kickStatsBackfillOnRouteHit as M, pauseStatsBackfill as N, configureStatsBackfillTrigger as O, getSavingsLedger as Ot, resumeStatsBackfill as P, dedupePlaceholder as Q, flushPendingUsageNow as R, atomicUnits as S, observeContextUsage as St, invalidateOnTaskChange as T, decimalRateNanoUnits as Tt, setStatsLivePathBusy as U, reclaimFromTailTrim as V, closeStatsStore as W, DedupeTable as X, projectSessionSavings as Y, dedupeHash as Z, supersededReadRule as _, deepSeekV4TokenizerForModel as _t, readCuts as a, onlyTextBlock as at, foldTier as b, estimateSavingsPricing as bt, buildDigestAsk as c, recoveryMarker as ct, releaseSessionDigests as d, unavailableCount as dt, measureForCompaction as et, scheduleTurnDigest as f, CAPACITY_PRESSURE_RATIO as ft, progressNoticeRule as g, decodeSessionLogBytes as gt, collectNoise as h, unavailableTokenCount as ht, countSedimentCuts as i, nativePruneContent as it, kickStatsBackfillOnDispose as j, discoverBackfillSessionLogs as k, digestQueueDepth as l, sameProviderMeasurementKey as lt, denoiseMessages as m, countExactCanonicalTextFields as mt, readTurnTailDecisions as n, countToolContent as nt, estimateIntegralMoney as o, onlyTextBlocks as ot, dedupeSameTurn as p, countOmittedLines as pt, statsPersistenceState as q, appendCut as r, emptyResult as rt, sampleIntegralBoundary as s, pressureCost as st, appendTurnTailDecision as t, officialRequestUsage as tt, digestSchedulerStats as u, summarize as ut, FoldRouter as v, buildMonitorSnapshot as vt, getAdvisorState as w, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as wt, SideChannel as x, mergeCompositionByComponent as xt, buildFoldPrompt as y, drsTotalsFragment as yt, flushUsageOnDispose as z };

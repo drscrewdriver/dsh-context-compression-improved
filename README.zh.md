@@ -66,6 +66,39 @@
 
 ![Context Compression Selector 设置界面](docs/assets/context-compression-selector-settings.png)
 
+
+## 设置页结构（v0.20.0 · 方案 A）
+
+设置面按「状态头 → A 档位 → B 触发水位 → C 能力开关 → D 路由与费用 → E 高级」六段重排：
+
+- **状态头**：生效档位 / 触发水位 / 净节省 / 轮尾沉降模式（`llm-first` 未配路由时显示「待配端点」）。
+- **A 档位**：十个 Profile 改为三组（主力 4 / 成本优化 3 / 实验与对照 3），实验组默认收起。
+- **B 触发水位**：阈值收敛成 **1 根滑杆**（50–90，快捷 70/80/85）+「生效值」芯片；600ms 防抖，写失败回滚。
+- **C 能力开关**：4 张 on/off 卡并成 **8 行语义表格**（代码骨架 / 轮尾沉降 / 监控面板 / 去重指针 / 摘要定位 / 前缀稳定 / 读取状态 / CardMerge），后四行仅「TokenPilot 启发」档位可点；沉降行内展开模式。
+- **D 路由与费用**：估计器路由（空态卡改档位锁标）、沉降折叠路由、LLM 费用提示、advisor 只读、价格脚注。
+- **E 高级**：节省卡、Custom/PTC 编辑器与「重置自定义策略」（二次确认）。
+
+明暗双主题：`client/` 不再出现颜色字面量，一律 `--dsw-alias-*`；`tests/theme-tokens.client.spec.ts` 静态守卫。
+
+### 意图摘要已退役（breaking）
+
+「回合末意图摘要」整条通道（设置键、控件、`/ctx-summary`、监控块、pruner postflight 与状态）在 0.20.0 全部删除。
+
+- 迁移是**推导式**的：文档仍带 `intentSummary.enabled === true` 时解码为 `sediment{enabled:true, mode:'llm-first'}`；显式写过 `sediment.enabled` / `sediment.mode` 的文档不再迁移。不写盘、幂等。
+- 迁移**不复制端点**：意图摘要走 `estimatorMode`，沉降叙事走 `foldMode`；只迁开关不会立刻产生调用，UI 显示「llm-first · 待配端点」并指向 D 组。
+- 老文档不判损坏：`intentSummary` 进入「容忍但忽略」白名单。
+
+### 沉降双模式
+
+`sediment.mode` 两值（缺省：文档有值用文档值；无值时有 `foldMode` 则 `llm-first`，否则 `mechanical`）：
+
+| 模式 | 行为 |
+|------|------|
+| `mechanical`（默认） | 纯机械、**零 LLM 调用**：收尾够长 → `closing`；否则按覆盖度走 `mechanical-only` / `skip` |
+| `llm-first` | **每回合先调一次 LLM**（不看收尾长度）；失败/超时/未配置/无残余叙事/熔断 → 回落机械档位 |
+
+零调用条件仅三条：`foldMode` 为空、无残余叙事 span、熔断 open。熔断：连续 3 败 → 开 10 分钟 → 半开一次探测（`runtime/sediment-fold-breaker.ts`）。
+
 ## 监控界面
 
 压缩运行时，插件提供节省量的实时视图：**压缩监控**悬浮面板——净节省/毛节省/抵消/上下文占用/缓存命中率/成本估算/回合末意图摘要状态，面板内可直接对当前会话恢复或停用——以及会话的上下文趋势图。

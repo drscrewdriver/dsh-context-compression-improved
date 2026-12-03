@@ -6,11 +6,9 @@ import { buildEstimatorCatalog, type EstimatorCatalogDeps } from './estimator-ca
 import { registerCompressCommand, sectionOf } from './tui-command.ts'
 import { getSavingsLedger } from './runtime/savings.ts'
 import {
-  applySessionOverride,
   buildMonitorSnapshot,
   drsTotalsFragment,
   estimateSavingsPricing,
-  isSessionOverrideAction,
   mergeCompositionByComponent,
   type AgentDefaultModelLike,
 } from './runtime/monitor.ts'
@@ -22,7 +20,6 @@ import {
 } from './runtime/config.ts'
 
 import { getAdvisorState } from './runtime/tokenpilot/advisor-state.ts'
-import { registerSummaryCommand } from './runtime/summary-command.ts'
 import { registerCompactCommand } from './runtime/compact-command.ts'
 import { registerDigestCommand } from './runtime/digest-command.ts'
 import { digestConfigFromSettings, setGlobalDigestConfig } from './runtime/digest/runtime.ts'
@@ -630,10 +627,8 @@ function monitorStatsBlock(viewSessionId?: string): Record<string, unknown> {
 
 /**
  * Floating-panel monitor route (`GET|POST .../monitor?sessionId=…`):
- *  - GET → the monitor snapshot (savings aggregate + intent control block +
- *    pricing) — the payload shape the panel polls;
- *  - POST → session override action (`{"action":"on"|"off"|"clear"}`),
- *    driving the exact state machine `/ctx-summary` drives.
+ *  - GET → the monitor snapshot (savings aggregate + context/sediment blocks +
+ *    pricing) — the payload shape the panel polls.
  * Registration mirrors the savings route (webServer gate alone, dual channels,
  * single guarded registration); the handler branches on `req.method` because
  * the registration surface is method-agnostic.
@@ -669,43 +664,6 @@ export function registerMonitorRoute(ctx: Context): void {
         if (typeof raw === 'string' && raw.length > 0 && raw.length <= 512) sessionId = raw
       } catch {
         /* 无法解析的查询串 = 全会话聚合 */
-      }
-      const method = String((req as { method?: string })?.method ?? 'GET').toUpperCase()
-      if (method === 'POST') {
-        const chunks: Buffer[] = []
-        let size = 0
-        let done = false
-        const respond = (status: number, body: Record<string, unknown>): void => {
-          if (done) return
-          done = true
-          resTyped.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache' })
-          resTyped.end(JSON.stringify(body))
-        }
-        const reqTyped = req as { on?: (event: string, cb: (chunk?: Buffer) => void) => void }
-        if (typeof reqTyped?.on !== 'function') {
-          respond(400, { ok: false, error: 'unreadable request body' })
-          return
-        }
-        reqTyped.on('data', (chunk?: Buffer) => {
-          size += chunk?.length ?? 0
-          if (size <= 4096) chunks.push(Buffer.from(chunk ?? new Uint8Array()))
-        })
-        reqTyped.on('end', () => {
-          let action: unknown
-          try {
-            action = (JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { action?: unknown }).action
-          } catch {
-            respond(400, { ok: false, error: 'monitor override action must be JSON' })
-            return
-          }
-          if (!isSessionOverrideAction(action)) {
-            respond(400, { ok: false, error: 'monitor override action must be "on" | "off" | "clear"' })
-            return
-          }
-          const { override } = applySessionOverride(sessionId ?? '', action)
-          respond(200, { ok: true, override: override ?? null, sessionScope: sessionId ?? null })
-        })
-        return
       }
       const snapshot = buildMonitorSnapshot(sessionId)
       const pricing = estimateSavingsPricing(readService, snapshot)
@@ -1021,11 +979,6 @@ export function apply(ctx: Context, config: Config = {}): void {
     // Advisory advisor: read-only decay/score/advice report (opt-in).
     if (config.advisorReportRoute === true) registerAdvisorReportRoute(ctx)
 
-    // Turn-tail intent summary: `/ctx-summary off|on|status`. The command is
-    // free to register and stays quiet on hosts without the commands
-    // registry; the capability itself is gated by the frozen `intentSummary`
-    // setting plus the session-scoped override this command controls.
-    registerSummaryCommand(ctx)
 
     // Per-turn digest (plan turntail-compaction-takeover): publish the resolved
     // knobs process-wide (the engine entry and both commands read them) and mount

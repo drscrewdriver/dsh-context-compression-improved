@@ -98,6 +98,7 @@ window.__ModuleLoader__.load({
 		/** Off-defaults mirrored browser-safe from the runtime sediment section. */
 		const DEFAULT_SEDIMENT_SETTINGS = {
 			enabled: false,
+			mode: "mechanical",
 			granularity: "turn",
 			minClosingTokens: 120,
 			rewriteGuardRatio: 3,
@@ -142,6 +143,7 @@ window.__ModuleLoader__.load({
 				"floorCapTokens",
 				"noiseProgressNotice",
 				"noiseKeepRecentNotices",
+				"mode",
 				"foldMode",
 				"foldBaseUrl",
 				"foldBaseUrlKey",
@@ -167,6 +169,7 @@ window.__ModuleLoader__.load({
 			if (Object.keys(value).some((key) => !allowed.has(key))) return void 0;
 			if (value.enabled !== void 0 && typeof value.enabled !== "boolean") return void 0;
 			if (value.granularity !== void 0 && value.granularity !== "turn" && value.granularity !== "span") return void 0;
+			if (value.mode !== void 0 && value.mode !== "mechanical" && value.mode !== "llm-first") return void 0;
 			if (value.foldMode !== void 0 && value.foldMode !== "" && value.foldMode !== "host" && value.foldMode !== "direct") return void 0;
 			for (const key of [
 				"foldBaseUrl",
@@ -270,6 +273,7 @@ window.__ModuleLoader__.load({
 				noiseProgressNotice: value.noiseProgressNotice ?? true,
 				noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
 				...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
+				mode: value.mode ?? ((value.foldMode ?? "") === "" ? "mechanical" : "llm-first"),
 				...value.foldMode === void 0 ? {} : { foldMode: value.foldMode },
 				...value.foldBaseUrl === void 0 ? {} : { foldBaseUrl: value.foldBaseUrl },
 				...value.foldBaseUrlKey === void 0 ? {} : { foldBaseUrlKey: value.foldBaseUrlKey },
@@ -293,6 +297,39 @@ window.__ModuleLoader__.load({
 				denoiseReasoningTokens: value.denoiseReasoningTokens ?? DENOISE_FALLBACKS.denoiseReasoningTokens
 			};
 		}
+		/**
+		* D4 legacy migration, shared by BOTH decoders (browser `client/decode.ts` and
+		* the Host `runtime/config.ts` import this one pure function so the two sides
+		* cannot drift):
+		*
+		* a settings document that still carries `intentSummary.enabled === true` — the
+		* retired turn-tail intent-summary gate — is treated as `sediment.enabled =
+		* true, mode = 'llm-first'`, unless the document already states `sediment.enabled`
+		* or `sediment.mode` explicitly (an explicit value always wins: once the user
+		* touched sediment, migration is over).
+		*
+		* Derivation only: nothing here writes the settings document, and the function
+		* is idempotent — decoding the same document twice yields the same result, and
+		* the first sediment write the user performs materialises the migration so it
+		* naturally retires.
+		*
+		* Known gap (announced in the UI/CHANGELOG): intent-summary ran on the
+		* ESTIMATOR route (`estimatorMode`), the sediment narrative runs on the FOLD
+		* route (`foldMode`); migrating the switch does not copy endpoints, so a
+		* migrated `llm-first` on a machine without `foldMode` honestly runs mechanical
+		* (zero cost) and the settings page points at the routing group.
+		*/
+		function migrateLegacyIntentSummary(doc, sediment) {
+			const raw = doc.sediment;
+			const explicitEnabled = isPlainRecord(raw) && typeof raw.enabled === "boolean";
+			const explicitMode = isPlainRecord(raw) && (raw.mode === "mechanical" || raw.mode === "llm-first");
+			if (!(isPlainRecord(doc.intentSummary) && doc.intentSummary.enabled === true)) return sediment;
+			return {
+				...sediment,
+				enabled: explicitEnabled ? sediment.enabled : true,
+				mode: explicitMode ? sediment.mode ?? "llm-first" : "llm-first"
+			};
+		}
 		/** Accept only parseable, length-bounded patterns; caps keep one scan linear. */
 		function isSafeSignalPattern(entry) {
 			if (entry.length === 0 || entry.length > 200) return false;
@@ -311,15 +348,6 @@ window.__ModuleLoader__.load({
 		*/
 		function decodeCodeSkeletonSettings(value) {
 			if (value === void 0) return { enabled: true };
-			if (!isPlainRecord(value)) return void 0;
-			const keys = Object.keys(value);
-			if (keys.length !== 1 || keys[0] !== "enabled") return void 0;
-			const enabled = value.enabled;
-			return typeof enabled === "boolean" ? { enabled } : void 0;
-		}
-		/** Browser-safe mirror of the runtime intentSummary section (absent inherits off). */
-		function decodeIntentSummarySettings(value) {
-			if (value === void 0) return { enabled: false };
 			if (!isPlainRecord(value)) return void 0;
 			const keys = Object.keys(value);
 			if (keys.length !== 1 || keys[0] !== "enabled") return void 0;
@@ -560,7 +588,7 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region \0dsh-context-compression-css:466eb745356d-CompressionProfileSelector.module.css.mjs
-		const css = ".rLocJG_settingsSection{max-width:720px;color:var(--dsw-alias-label-primary);flex-direction:column;gap:12px;display:flex}.rLocJG_settingsTitle{color:var(--dsw-alias-label-primary);margin:0;font-size:16px;font-weight:500;line-height:24px}.rLocJG_settingsDescription{color:var(--dsw-alias-label-tertiary);margin:0;font-size:14px;line-height:22px}.rLocJG_root{width:100%}.rLocJG_profileGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;display:grid}.rLocJG_profileCard{border:1px solid var(--dsw-alias-border-l2);min-height:112px;color:var(--dsw-alias-label-primary);cursor:pointer;text-align:left;background:0 0;border-radius:10px;flex-direction:column;gap:8px;padding:14px;display:flex}.rLocJG_profileCard:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.rLocJG_profileCard[aria-pressed=true]{border-color:var(--dsw-alias-label-primary)}.rLocJG_profileCard:active:not(:disabled){transform:scale(.99)}.rLocJG_profileCard:disabled{cursor:default;opacity:.6}.rLocJG_profileCard:focus-visible{outline-offset:2px;outline:2px solid}.rLocJG_profileCardTop{align-items:center;gap:8px;display:flex}.rLocJG_profileCardTitle{font-size:14px;font-weight:500;line-height:20px}.rLocJG_profileCurrent{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base);border-radius:999px;padding:1px 6px;font-size:10px;line-height:14px}.rLocJG_profileCardDetail{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}.rLocJG_button{border:1px solid var(--dsw-alias-border-l2);width:100%;min-height:34px;color:var(--dsw-alias-label-primary);cursor:pointer;text-align:left;background:0 0;border-radius:10px;align-items:center;gap:8px;padding:6px 8px;display:flex}.rLocJG_button:hover{background:var(--dsw-alias-interactive-bg-hover)}.rLocJG_button:disabled{cursor:default;opacity:.6}.rLocJG_copy{flex:1;min-width:0}.rLocJG_label{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:14px}.rLocJG_value{text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:17px;overflow:hidden}.rLocJG_chevron{color:var(--dsw-alias-label-secondary);flex:none}.rLocJG_menuCopy{flex-direction:column;gap:2px;min-width:220px;display:flex}.rLocJG_menuTitle{font-size:13px;line-height:17px}.rLocJG_menuDetail{white-space:normal;max-width:290px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:15px}.rLocJG_error{color:var(--dsw-alias-state-error-primary);padding:4px 8px 0;font-size:11px;line-height:15px}.rLocJG_unavailable{color:var(--dsw-alias-label-tertiary);padding:4px 8px 0;font-size:11px;line-height:15px}.rLocJG_settingsHint{color:var(--dsw-alias-label-secondary);padding:4px 8px 0;font-size:11px;line-height:15px}.rLocJG_pricing{color:var(--dsw-alias-label-tertiary);padding:4px 8px 0;font-size:11px;line-height:15px}.rLocJG_custom{border-top:1px solid var(--dsw-alias-border-l2);margin-top:16px;padding:16px 0 0}.rLocJG_customTitle{margin:0 0 6px;font-size:13px;line-height:17px}.rLocJG_customNote{color:var(--dsw-alias-label-tertiary);margin:4px 0;font-size:11px;line-height:15px}.rLocJG_stage{border:0;border-top:1px solid var(--dsw-alias-border-l2);margin:12px 0 0;padding:12px 0 0}.rLocJG_stageToggle{align-items:center;gap:6px;font-size:12px;line-height:16px;display:inline-flex}.rLocJG_fieldGrid{grid-template-columns:1fr;gap:8px;display:grid}.rLocJG_field{min-width:0;color:var(--dsw-alias-label-secondary);flex-direction:column;gap:4px;margin-top:8px;font-size:11px;line-height:15px;display:flex}.rLocJG_field input,.rLocJG_field select{box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);width:100%;min-width:0;min-height:30px;color:var(--dsw-alias-label-primary);border-radius:7px;padding:4px 6px}.rLocJG_field input:focus-visible,.rLocJG_field select:focus-visible,.rLocJG_actions button:focus-visible{outline-offset:2px;outline:2px solid}.rLocJG_actions{flex-wrap:wrap;gap:8px;margin-top:10px;display:flex}.rLocJG_actions button{border:1px solid var(--dsw-alias-border-l2);min-height:30px;color:var(--dsw-alias-label-primary);background:0 0;border-radius:7px;padding:4px 8px}.rLocJG_actions button:active:not(:disabled){transform:scale(.98)}.rLocJG_actions button:disabled{opacity:.6}@media (width<=560px){.rLocJG_profileGrid{grid-template-columns:1fr}}.rLocJG_autoCompact{border:1px solid #80808059;border-radius:8px;margin-top:24px;padding:16px}.rLocJG_llmNotice{background:#d977060f;border:1px solid #80808059;border-left:4px solid #d97706;border-radius:8px;margin:12px 0;padding:14px 16px}.rLocJG_btnChip{appearance:none;font:inherit;cursor:pointer;color:inherit;background:0 0;border:1px solid #80808073;border-radius:999px;padding:2px 8px;font-size:11px}.rLocJG_autoCompactTitle{margin:0 0 8px;font-size:15px;font-weight:600}.rLocJG_autoCompactRisk{opacity:.9;margin:8px 0 0;font-size:12px}.rLocJG_savingsCard{border:1px solid #ffffff1a;border-radius:8px;flex-direction:column;gap:4px;margin-top:14px;padding:10px 12px;display:flex}.rLocJG_savingsRow{justify-content:space-between;align-items:baseline;gap:12px;display:flex}.rLocJG_savingsNetPositive strong{color:#30d158}.rLocJG_savingsNetNegative strong{color:#ff9f0a}.rLocJG_savingsMuted{opacity:.66;font-size:.92em}.rLocJG_savingsBreakdown{border-top:1px solid #ffffff14;margin-top:4px;padding-top:4px}.rLocJG_savingsNote{opacity:.5;margin-top:4px;font-size:.85em}";
+		const css = ".rLocJG_settingsSection{max-width:720px;color:var(--dsw-alias-label-primary);flex-direction:column;gap:12px;display:flex}.rLocJG_settingsTitle{color:var(--dsw-alias-label-primary);margin:0;font-size:16px;font-weight:500;line-height:24px}.rLocJG_settingsDescription{color:var(--dsw-alias-label-tertiary);margin:0;font-size:14px;line-height:22px}.rLocJG_root{width:100%}.rLocJG_profileGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;display:grid}.rLocJG_profileCard{border:1px solid var(--dsw-alias-border-l2);min-height:112px;color:var(--dsw-alias-label-primary);cursor:pointer;text-align:left;background:0 0;border-radius:10px;flex-direction:column;gap:8px;padding:14px;display:flex}.rLocJG_profileCard:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.rLocJG_profileCard[aria-pressed=true]{border-color:var(--dsw-alias-label-primary)}.rLocJG_profileCard:active:not(:disabled){transform:scale(.99)}.rLocJG_profileCard:disabled{cursor:default;opacity:.6}.rLocJG_profileCard:focus-visible{outline-offset:2px;outline:2px solid}.rLocJG_profileCardTop{align-items:center;gap:8px;display:flex}.rLocJG_profileCardTitle{font-size:14px;font-weight:500;line-height:20px}.rLocJG_profileCurrent{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base);border-radius:999px;padding:1px 6px;font-size:10px;line-height:14px}.rLocJG_profileCardDetail{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}.rLocJG_button{border:1px solid var(--dsw-alias-border-l2);width:100%;min-height:34px;color:var(--dsw-alias-label-primary);cursor:pointer;text-align:left;background:0 0;border-radius:10px;align-items:center;gap:8px;padding:6px 8px;display:flex}.rLocJG_button:hover{background:var(--dsw-alias-interactive-bg-hover)}.rLocJG_button:disabled{cursor:default;opacity:.6}.rLocJG_copy{flex:1;min-width:0}.rLocJG_label{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:14px}.rLocJG_value{text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:17px;overflow:hidden}.rLocJG_chevron{color:var(--dsw-alias-label-secondary);flex:none}.rLocJG_menuCopy{flex-direction:column;gap:2px;min-width:220px;display:flex}.rLocJG_menuTitle{font-size:13px;line-height:17px}.rLocJG_menuDetail{white-space:normal;max-width:290px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:15px}.rLocJG_error{color:var(--dsw-alias-state-error-primary);padding:4px 8px 0;font-size:11px;line-height:15px}.rLocJG_unavailable{color:var(--dsw-alias-label-tertiary);padding:4px 8px 0;font-size:11px;line-height:15px}.rLocJG_settingsHint{color:var(--dsw-alias-label-secondary);padding:4px 8px 0;font-size:11px;line-height:15px}.rLocJG_pricing{color:var(--dsw-alias-label-tertiary);padding:4px 8px 0;font-size:11px;line-height:15px}.rLocJG_custom{border-top:1px solid var(--dsw-alias-border-l2);margin-top:16px;padding:16px 0 0}.rLocJG_customTitle{margin:0 0 6px;font-size:13px;line-height:17px}.rLocJG_customNote{color:var(--dsw-alias-label-tertiary);margin:4px 0;font-size:11px;line-height:15px}.rLocJG_stage{border:0;border-top:1px solid var(--dsw-alias-border-l2);margin:12px 0 0;padding:12px 0 0}.rLocJG_stageToggle{align-items:center;gap:6px;font-size:12px;line-height:16px;display:inline-flex}.rLocJG_fieldGrid{grid-template-columns:1fr;gap:8px;display:grid}.rLocJG_field{min-width:0;color:var(--dsw-alias-label-secondary);flex-direction:column;gap:4px;margin-top:8px;font-size:11px;line-height:15px;display:flex}.rLocJG_field input,.rLocJG_field select{box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);width:100%;min-width:0;min-height:30px;color:var(--dsw-alias-label-primary);border-radius:7px;padding:4px 6px}.rLocJG_field input:focus-visible,.rLocJG_field select:focus-visible,.rLocJG_actions button:focus-visible{outline-offset:2px;outline:2px solid}.rLocJG_actions{flex-wrap:wrap;gap:8px;margin-top:10px;display:flex}.rLocJG_actions button{border:1px solid var(--dsw-alias-border-l2);min-height:30px;color:var(--dsw-alias-label-primary);background:0 0;border-radius:7px;padding:4px 8px}.rLocJG_actions button:active:not(:disabled){transform:scale(.98)}.rLocJG_actions button:disabled{opacity:.6}@media (width<=560px){.rLocJG_profileGrid{grid-template-columns:1fr}}.rLocJG_autoCompact{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;margin-top:24px;padding:16px}.rLocJG_llmNotice{border:1px solid var(--dsw-alias-border-l2);border-left:4px solid var(--dsw-alias-state-warn-primary);background:var(--dsw-alias-state-warn-tertiary);border-radius:8px;margin:12px 0;padding:14px 16px}.rLocJG_btnChip{appearance:none;font:inherit;border:1px solid var(--dsw-alias-border-l3);cursor:pointer;color:inherit;background:0 0;border-radius:999px;padding:2px 8px;font-size:11px}.rLocJG_autoCompactTitle{margin:0 0 8px;font-size:15px;font-weight:600}.rLocJG_autoCompactRisk{opacity:.9;margin:8px 0 0;font-size:12px}.rLocJG_savingsCard{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;flex-direction:column;gap:4px;margin-top:14px;padding:10px 12px;display:flex}.rLocJG_savingsRow{justify-content:space-between;align-items:baseline;gap:12px;display:flex}.rLocJG_savingsNetPositive strong{color:var(--dsw-alias-state-success-primary)}.rLocJG_savingsNetNegative strong{color:var(--dsw-alias-state-warn-primary)}.rLocJG_savingsMuted{opacity:.66;font-size:.92em}.rLocJG_savingsBreakdown{border-top:1px solid var(--dsw-alias-border-l2);margin-top:4px;padding-top:4px}.rLocJG_savingsNote{opacity:.5;margin-top:4px;font-size:.85em}.rLocJG_statusHeader{flex-wrap:wrap;gap:8px;margin:0 0 12px;display:flex}.rLocJG_statusChip{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;flex-direction:column;gap:2px;min-width:96px;padding:6px 10px;display:flex}.rLocJG_statusChipLabel{color:var(--dsw-alias-label-tertiary);font-size:.72em}.rLocJG_statusChipValue{font-weight:600}.rLocJG_profileGroup{margin-bottom:10px}.rLocJG_profileGroupHead{align-items:center;gap:8px;margin-bottom:6px;display:flex}.rLocJG_profileGroupTitle{color:var(--dsw-alias-label-secondary);font-size:.85em}.rLocJG_thresholdRow{flex-wrap:wrap;align-items:center;gap:10px;display:flex}.rLocJG_thresholdSlider{flex:1;min-width:160px}.rLocJG_matrixTable{border-collapse:collapse;width:100%;font-size:.9em}.rLocJG_matrixTable th,.rLocJG_matrixTable td{text-align:left;border-bottom:1px solid var(--dsw-alias-border-l2);vertical-align:top;padding:6px 8px}.rLocJG_matrixLocked{opacity:.55}.rLocJG_matrixModeRow{flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px;display:flex}.rLocJG_capabilityHint{color:var(--dsw-alias-label-tertiary);cursor:help;margin-left:4px}.rLocJG_srOnly{clip:rect(0 0 0 0);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.rLocJG_anchorLink{color:var(--dsw-alias-button-primary-fill)}.rLocJG_guideRestartRow{margin:0 0 10px}@media (width<=560px){.rLocJG_matrixTable thead{display:none}.rLocJG_matrixTable tr{border-bottom:1px solid var(--dsw-alias-border-l2);padding:6px 0;display:block}.rLocJG_matrixTable th,.rLocJG_matrixTable td{border:none;padding:2px 0;display:block}}";
 		const tagId = "dsh-context-compression-improved/CompressionProfileSelector.module.css";
 		if (typeof document !== "undefined" && document.querySelector(`style[data-plugin-css="${tagId}"]`) === null) {
 			const tag = document.createElement("style");
@@ -571,11 +599,13 @@ window.__ModuleLoader__.load({
 		}
 		var _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default = {
 			"actions": "rLocJG_actions",
+			"anchorLink": "rLocJG_anchorLink",
 			"autoCompact": "rLocJG_autoCompact",
 			"autoCompactRisk": "rLocJG_autoCompactRisk",
 			"autoCompactTitle": "rLocJG_autoCompactTitle",
 			"btnChip": "rLocJG_btnChip",
 			"button": "rLocJG_button",
+			"capabilityHint": "rLocJG_capabilityHint",
 			"chevron": "rLocJG_chevron",
 			"copy": "rLocJG_copy",
 			"custom": "rLocJG_custom",
@@ -584,8 +614,12 @@ window.__ModuleLoader__.load({
 			"error": "rLocJG_error",
 			"field": "rLocJG_field",
 			"fieldGrid": "rLocJG_fieldGrid",
+			"guideRestartRow": "rLocJG_guideRestartRow",
 			"label": "rLocJG_label",
 			"llmNotice": "rLocJG_llmNotice",
+			"matrixLocked": "rLocJG_matrixLocked",
+			"matrixModeRow": "rLocJG_matrixModeRow",
+			"matrixTable": "rLocJG_matrixTable",
 			"menuCopy": "rLocJG_menuCopy",
 			"menuDetail": "rLocJG_menuDetail",
 			"menuTitle": "rLocJG_menuTitle",
@@ -596,6 +630,9 @@ window.__ModuleLoader__.load({
 			"profileCardTop": "rLocJG_profileCardTop",
 			"profileCurrent": "rLocJG_profileCurrent",
 			"profileGrid": "rLocJG_profileGrid",
+			"profileGroup": "rLocJG_profileGroup",
+			"profileGroupHead": "rLocJG_profileGroupHead",
+			"profileGroupTitle": "rLocJG_profileGroupTitle",
 			"root": "rLocJG_root",
 			"savingsBreakdown": "rLocJG_savingsBreakdown",
 			"savingsCard": "rLocJG_savingsCard",
@@ -608,375 +645,287 @@ window.__ModuleLoader__.load({
 			"settingsHint": "rLocJG_settingsHint",
 			"settingsSection": "rLocJG_settingsSection",
 			"settingsTitle": "rLocJG_settingsTitle",
+			"srOnly": "rLocJG_srOnly",
 			"stage": "rLocJG_stage",
 			"stageToggle": "rLocJG_stageToggle",
+			"statusChip": "rLocJG_statusChip",
+			"statusChipLabel": "rLocJG_statusChipLabel",
+			"statusChipValue": "rLocJG_statusChipValue",
+			"statusHeader": "rLocJG_statusHeader",
+			"thresholdRow": "rLocJG_thresholdRow",
+			"thresholdSlider": "rLocJG_thresholdSlider",
 			"unavailable": "rLocJG_unavailable",
 			"value": "rLocJG_value"
 		};
 		//#endregion
-		//#region src/client/CustomPolicyEditor.tsx
-		function CustomPolicyEditor({ value, disabled, setValue, save, reset, settle, t }) {
-			const valid = isCustomCompressionPolicy(value);
-			const unitStep = value.unit === "tokens" ? 1 : .01;
-			const unitMax = value.unit === "tokens" ? void 0 : 100;
-			const unitBounds = unitMax === void 0 ? {} : { max: unitMax };
-			const setBudget = (stage, patch) => {
-				setValue({
-					...value,
-					[stage]: {
-						...value[stage],
-						...patch
-					}
-				});
-			};
-			const setHistory = (patch) => {
-				setValue({
-					...value,
-					history: {
-						...value.history,
-						...patch
-					}
-				});
+		//#region src/client/SettingsGroup.tsx
+		/**
+		* SettingsGroup: collapsible section container for the refactored settings panel.
+		*
+		* Plan: cci-longterm-refactor v0.14.2 (F22)
+		*
+		* Renders a titled, collapsible region with an "N modified" badge
+		* when child values differ from their defaults.
+		*
+		* @module dsh-context-compression-improved/client/SettingsGroup
+		*/
+		/** Persistent collapse state via localStorage key derived from title. */
+		function storageKey(title) {
+			return `cci-group-${title.toLowerCase().replace(/\s+/g, "-")}`;
+		}
+		function SettingsGroup({ title, badge, defaultOpen, modifiedCount = 0, children }) {
+			const key = storageKey(title);
+			const [open, setOpen] = (0, react.useState)(() => {
+				try {
+					const stored = localStorage.getItem(key);
+					return stored !== null ? stored === "1" : defaultOpen;
+				} catch {
+					return defaultOpen;
+				}
+			});
+			const toggle = () => {
+				const next = !open;
+				setOpen(next);
+				try {
+					localStorage.setItem(key, next ? "1" : "0");
+				} catch {}
 			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.custom,
-				"aria-labelledby": "context-compression-custom-title",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
-						id: "context-compression-custom-title",
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customTitle,
-						children: t("custom.title")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("custom.sessionScope")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("custom.measurement")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("custom.unit") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-							value: value.unit,
-							disabled,
-							onChange: (event) => {
-								setValue({
-									...value,
-									unit: event.currentTarget.value
-								});
+				style: { marginBottom: 12 },
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+					type: "button",
+					onClick: toggle,
+					"aria-expanded": open,
+					style: {
+						display: "flex",
+						alignItems: "center",
+						gap: 6,
+						width: "100%",
+						textAlign: "left",
+						background: "none",
+						border: "none",
+						cursor: "pointer",
+						padding: "6px 0",
+						fontWeight: 600,
+						fontSize: "0.95em"
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: open ? "▾" : "▸" }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: title }),
+						badge ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							style: {
+								fontSize: "0.75em",
+								opacity: .7,
+								marginLeft: 4
 							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "tokens",
-								children: t("custom.unit.tokens")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "context-percent",
-								children: t("custom.unit.contextPercent")
-							})]
-						})]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StageFields, {
-						t,
-						title: t("custom.fresh.enabled"),
-						enabled: value.fresh.enabled,
-						disabled,
-						onEnabled: (enabled) => {
-							setBudget("fresh", { enabled });
-						},
-						fields: [{
-							label: t("custom.fresh.trigger"),
-							value: value.fresh.trigger,
-							set: (trigger) => {
-								setBudget("fresh", { trigger });
+							children: [
+								"[",
+								badge,
+								"]"
+							]
+						}) : null,
+						modifiedCount > 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							style: {
+								fontSize: "0.75em",
+								background: "var(--dsw-alias-button-primary-fill)",
+								color: "var(--dsw-alias-label-on-color)",
+								borderRadius: 10,
+								padding: "1px 6px",
+								marginLeft: 6
 							},
-							...unitBounds
-						}, {
-							label: t("custom.fresh.target"),
-							value: value.fresh.target,
-							set: (target) => {
-								setBudget("fresh", { target });
-							},
-							...unitBounds
-						}],
-						step: unitStep
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StageFields, {
-						t,
-						title: t("custom.aggregate.enabled"),
-						enabled: value.aggregate.enabled,
-						disabled,
-						onEnabled: (enabled) => {
-							setBudget("aggregate", { enabled });
-						},
-						fields: [{
-							label: t("custom.aggregate.trigger"),
-							value: value.aggregate.trigger,
-							set: (trigger) => {
-								setBudget("aggregate", { trigger });
-							},
-							...unitBounds
-						}, {
-							label: t("custom.aggregate.target"),
-							value: value.aggregate.target,
-							set: (target) => {
-								setBudget("aggregate", { target });
-							},
-							...unitBounds
-						}],
-						step: unitStep
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StageFields, {
-						t,
-						title: t("custom.history.enabled"),
-						enabled: value.history.enabled,
-						disabled,
-						onEnabled: (enabled) => {
-							setHistory({ enabled });
-						},
-						fields: [
-							{
-								label: t("custom.history.trigger"),
-								value: value.history.trigger,
-								set: (trigger) => {
-									setHistory({ trigger });
-								},
-								...unitBounds
-							},
-							{
-								label: t("custom.history.keepRecentToolCalls"),
-								value: value.history.keepRecentToolCalls,
-								set: (keepRecentToolCalls) => {
-									setHistory({ keepRecentToolCalls });
-								},
-								integer: true,
-								allowZero: true
-							},
-							{
-								label: t("custom.history.keepRecentTokens"),
-								value: value.history.keepRecentTokens,
-								set: (keepRecentTokens) => {
-									setHistory({ keepRecentTokens });
-								},
-								allowZero: true,
-								...unitBounds
-							},
-							{
-								label: t("custom.history.minReclaim"),
-								value: value.history.minReclaim,
-								set: (minReclaim) => {
-									setHistory({ minReclaim });
-								},
-								...unitBounds
-							}
-						],
-						step: unitStep,
-						fieldsEnabled: value.history.enabled || value.tailTrim.enabled
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("custom.prefixPolicy") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-							value: value.prefixPolicy,
-							disabled: disabled || !value.history.enabled,
-							onChange: (event) => {
-								setValue({
-									...value,
-									prefixPolicy: event.currentTarget.value
-								});
-							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "preserve",
-								children: t("custom.prefixPolicy.preserve")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "pressure-break",
-								children: t("custom.prefixPolicy.pressureBreak")
-							})]
-						})]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("custom.experimental")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StageFields, {
-						t,
-						title: t("custom.tailTrim.enabled"),
-						enabled: value.tailTrim.enabled,
-						disabled,
-						onEnabled: (enabled) => {
-							setValue({
-								...value,
-								tailTrim: {
-									...value.tailTrim,
-									enabled
-								}
-							});
-						},
-						fields: [{
-							label: t("custom.tailTrim.trigger"),
-							value: value.tailTrim.trigger,
-							set: (trigger) => {
-								setValue({
-									...value,
-									tailTrim: {
-										...value.tailTrim,
-										trigger
-									}
-								});
-							},
-							...unitBounds
-						}],
-						step: unitStep
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("custom.tailTrim.warning")
-					}),
-					valid ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.error,
-						role: "alert",
-						children: t("custom.invalid")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.actions,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-							type: "button",
-							disabled: disabled || !valid,
-							onClick: () => {
-								settle(save);
-							},
-							children: t("custom.save")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-							type: "button",
-							disabled,
-							onClick: () => {
-								settle(reset);
-							},
-							children: t("custom.reset")
-						})]
-					})
-				]
+							children: [modifiedCount, " 项已修改"]
+						}) : null
+					]
+				}), open ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					style: { paddingLeft: 12 },
+					children
+				}) : null]
 			});
 		}
-		function StageFields({ title, enabled, disabled, onEnabled, fields, step, fieldsEnabled = enabled, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("fieldset", {
-				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.stage,
-				disabled,
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("legend", { children: title }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("custom.enabled") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-							"aria-label": title,
-							value: enabled ? "on" : "off",
-							onChange: (event) => {
-								onEnabled(event.currentTarget.value === "on");
-							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "on",
-								children: t("custom.enabled.on")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "off",
-								children: t("custom.enabled.off")
-							})]
-						})]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.fieldGrid,
-						children: fields.map((field) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: field.label }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-								type: "number",
-								value: field.value,
-								min: field.allowZero === true ? 0 : field.integer === true ? 1 : step,
-								max: field.max,
-								step: field.integer === true ? 1 : step,
-								disabled: !fieldsEnabled || disabled,
-								onChange: (event) => {
-									field.set(Number(event.currentTarget.value));
-								}
-							})]
-						}, field.label))
-					})
-				]
-			});
-		}
-		/** Convert a legacy custom policy to V3 format. */
-		function editableCustom(value) {
-			if (value.version === 3) return structuredClone(value);
-			return {
-				version: 3,
-				unit: value.unit,
-				fresh: structuredClone(value.fresh),
-				aggregate: structuredClone(value.aggregate),
-				history: {
-					enabled: value.history.enabled,
-					trigger: value.history.trigger,
-					keepRecentToolCalls: 10,
-					keepRecentTokens: value.history.keepRecent,
-					minReclaim: value.history.minReclaim
-				},
-				prefixPolicy: value.prefixPolicy,
-				tailTrim: value.version === 1 ? {
-					enabled: false,
-					trigger: 7e5
-				} : structuredClone(value.tailTrim)
-			};
-		}
-		[
-			".dsh-star-row{display:flex;align-items:center;gap:7px;font-size:12px;",
-			"line-height:1.5;color:inherit;text-decoration:none;opacity:.72;padding:3px 0;",
-			"margin-top:6px;min-width:0;flex-wrap:wrap}",
-			".dsh-star-row:hover{opacity:1;text-decoration:underline}",
-			".dsh-star-row svg{width:14px;height:14px;flex:none;display:block}",
-			".dsh-star-row .dsh-star-ask{opacity:.85;font-weight:400}"
-		].join("");
-		[
-			".dsh-star-foot{display:flex;flex-direction:column;align-items:flex-start;gap:6px;",
-			"font-size:12px;line-height:1.6;color:inherit;opacity:.85;margin-top:10px}",
-			".dsh-star-foot:hover{opacity:1}",
-			".dsh-star-foot-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}",
-			".dsh-star-foot .dsh-star-ver{opacity:.6;font-variant-numeric:tabular-nums}",
-			".dsh-star-foot .dsh-star-dot{opacity:.4}",
-			".dsh-star-foot .dsh-star-ask{opacity:.8;font-weight:400}",
-			".dsh-star-btn{display:inline-flex;align-items:center;gap:4px;flex:none;appearance:none;",
-			"font:inherit;font-size:11px;line-height:1.5;padding:2px 10px;border-radius:999px;",
-			"border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;",
-			"text-decoration:none;opacity:.75}",
-			".dsh-star-btn:hover{opacity:1;text-decoration:none}",
-			".dsh-star-foot-collapsed{display:flex;align-items:center;gap:8px;flex-wrap:wrap;",
-			"font-size:12px;line-height:1.6;color:inherit;opacity:.72;margin-top:10px}",
-			".dsh-star-foot-collapsed .dsh-star-row{display:inline-flex;align-items:center;gap:7px;",
-			"color:inherit;text-decoration:none}",
-			".dsh-star-foot-collapsed a{color:inherit;text-decoration:none}"
-		].join("");
 		//#endregion
-		//#region src/client/CompressionProfileControls.tsx
+		//#region src/client/settings-status-header.tsx
 		/**
-		* CompressionProfileControls: dropdown selector for compression profiles,
-		* plus AutoCompactThresholdControls and CodeSkeletonControls sub-components.
+		* A 组前置：状态头（spec §1）。
 		*
-		* Extracted from CompressionProfileSelector.tsx to reduce god-module size.
+		* Four chips answering "what is in force right now": profile, trigger water
+		* line, net saving, and the sediment mode with its route light. Pure props —
+		* the component never reaches for ctx (bundle chain has no hookContext).
 		*
-		* @module dsh-context-compression-improved/client/CompressionProfileControls
+		* @module dsh-context-compression-improved/client/settings-status-header
 		*/
+		function fmtTokens(tokens) {
+			if (tokens === void 0 || !Number.isFinite(tokens)) return "—";
+			if (Math.abs(tokens) >= 1e6) return `${(tokens / 1e6).toFixed(1)}M`;
+			if (Math.abs(tokens) >= 1e3) return `${(tokens / 1e3).toFixed(1)}K`;
+			return String(Math.round(tokens));
+		}
+		/** The status header: four read-out chips, no controls. */
+		function SettingsStatusHeader({ profileLabel, thresholdPercent, netSavedTokens, mode, routeConfigured, t }) {
+			const chips = [
+				{
+					key: "profile",
+					label: t("statusHeader.profile"),
+					value: profileLabel
+				},
+				{
+					key: "threshold",
+					label: t("statusHeader.threshold"),
+					value: `${thresholdPercent}%`
+				},
+				{
+					key: "net",
+					label: t("statusHeader.netSaved"),
+					value: fmtTokens(netSavedTokens)
+				},
+				{
+					key: "mode",
+					label: t("statusHeader.mode"),
+					value: mode === "llm-first" ? routeConfigured ? t("sediment.llmFirst") : `${t("sediment.llmFirst")} · ${t("statusHeader.routePending")}` : t("sediment.mechanical"),
+					...mode === "llm-first" && !routeConfigured ? { tone: "warn" } : {}
+				}
+			];
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.statusHeader,
+				role: "group",
+				"aria-label": t("statusHeader.title"),
+				children: chips.map((chip) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.statusChip,
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.statusChipLabel,
+						children: chip.label
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						className: chip.tone === "warn" ? _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactRisk : _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.statusChipValue,
+						children: chip.value
+					})]
+				}, chip.key))
+			});
+		}
+		//#endregion
+		//#region src/client/settings-profiles.tsx
 		/**
-		* The authoritative Auto Compact threshold editor for the context-compression
-		* section. A typed number input and its save path are kept deliberately simple;
-		* values outside the recommended 70–85 band warn without blocking.
+		* A 组：档位选择（spec §1）。
+		*
+		* Three groups (4 / 3 / 3) instead of one flat 10-card grid: the everyday
+		* tiers first, the cost-aware tiers next, and the experimental/comparison
+		* tiers behind a collapse so the page's first screen stays decidable.
+		*
+		* @module dsh-context-compression-improved/client/settings-profiles
 		*/
-		function AutoCompactThresholdControls({ value, disabled, save, settle, t }) {
-			const [draft, setDraft] = (0, react.useState)(String(value));
+		/** Group split of the ten profiles, in display order. */
+		const PROFILE_GROUPS = [
+			{
+				key: "main",
+				members: [
+					"off",
+					"native",
+					"balanced",
+					"cache-strict"
+				]
+			},
+			{
+				key: "advanced",
+				members: [
+					"savings",
+					"adaptive",
+					"tokenpilot-inspired"
+				]
+			},
+			{
+				key: "experimental",
+				members: [
+					"ptc",
+					"flash-tuned",
+					"custom"
+				]
+			}
+		];
+		/** The A group: grouped profile cards with a collapsible experimental row. */
+		function SettingsProfiles({ current, disabled, select, t }) {
+			const [showExperimental, setShowExperimental] = (0, react.useState)(false);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: PROFILE_GROUPS.map((group) => {
+				const collapsed = group.key === "experimental" && !showExperimental;
+				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileGroup,
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileGroupHead,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileGroupTitle,
+							children: t(`profileGroup.${group.key}`)
+						}), group.key === "experimental" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.btnChip,
+							"aria-expanded": showExperimental,
+							onClick: () => {
+								setShowExperimental((value) => !value);
+							},
+							children: showExperimental ? t("group.collapse") : t("group.expand")
+						}) : null]
+					}), collapsed ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileGrid,
+						children: group.members.filter((profile) => COMPRESSION_PROFILES.includes(profile)).map((profile) => {
+							const selected = profile === current;
+							return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+								type: "button",
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCard,
+								"aria-pressed": selected,
+								disabled,
+								onClick: () => {
+									select(profile);
+								},
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCardTop,
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCardTitle,
+										children: t(`profile.${profile}`)
+									}), selected ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+										className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCurrent,
+										children: t("profile.current")
+									}) : null]
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCardDetail,
+									children: t(`detail.${profile}`)
+								})]
+							}, profile);
+						})
+					})]
+				}, group.key);
+			}) });
+		}
+		const QUICK_VALUES = [
+			70,
+			80,
+			85
+		];
+		/** The B group: slider + quick presets + effective chip. */
+		function SettingsThreshold({ value, disabled, save, settle, t }) {
+			const [draft, setDraft] = (0, react.useState)(value);
+			const confirmed = (0, react.useRef)(value);
+			const timer = (0, react.useRef)(null);
 			(0, react.useEffect)(() => {
-				setDraft(String(value));
+				setDraft(value);
+				confirmed.current = value;
 			}, [value]);
-			const parsed = Number(draft);
-			const valid = isValidAutoCompactThresholdPercent(parsed);
-			const risk = !valid ? "autoCompact.invalid" : parsed < 70 ? "autoCompact.riskLow" : parsed > 85 ? "autoCompact.riskHigh" : void 0;
+			(0, react.useEffect)(() => () => {
+				if (timer.current !== null) clearTimeout(timer.current);
+			}, []);
+			const commit = (next) => {
+				setDraft(next);
+				if (timer.current !== null) clearTimeout(timer.current);
+				timer.current = setTimeout(() => {
+					if (next === confirmed.current) return;
+					settle(() => save(next).then(() => {
+						confirmed.current = next;
+					}, (error) => {
+						setDraft(confirmed.current);
+						throw error;
+					}));
+				}, 600);
+			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompact,
-				"aria-labelledby": "context-compression-autocompact-title",
+				"aria-labelledby": "context-compression-threshold-title",
 				children: [
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
-						id: "context-compression-autocompact-title",
+						id: "context-compression-threshold-title",
 						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
 						children: t("autoCompact.title")
 					}),
@@ -984,214 +933,179 @@ window.__ModuleLoader__.load({
 						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
 						children: t("autoCompact.description")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("autoCompact.inputLabel") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
-							type: "number",
-							value: draft,
-							min: AUTO_COMPACT_THRESHOLD_LIMITS.min,
-							max: AUTO_COMPACT_THRESHOLD_LIMITS.max,
-							step: AUTO_COMPACT_THRESHOLD_LIMITS.step,
-							disabled,
-							"aria-invalid": !valid,
-							onChange: (event) => {
-								setDraft(event.currentTarget.value);
-							}
-						})]
-					}),
-					risk === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: risk === "autoCompact.invalid" ? _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.error : _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactRisk,
-						role: risk === "autoCompact.invalid" ? "alert" : "note",
-						children: t(risk)
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.thresholdRow,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.thresholdSlider,
+								type: "range",
+								min: AUTO_COMPACT_THRESHOLD_LIMITS.min,
+								max: AUTO_COMPACT_THRESHOLD_LIMITS.max,
+								step: AUTO_COMPACT_THRESHOLD_LIMITS.step,
+								value: draft,
+								disabled,
+								"aria-label": t("autoCompact.sliderLabel"),
+								"aria-valuetext": `${draft}%`,
+								onChange: (event) => {
+									commit(Number(event.currentTarget.value));
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.statusChipValue,
+								children: [draft, "%"]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+								children: [
+									t("autoCompact.effective"),
+									" ",
+									value,
+									"%"
+								]
+							})
+						]
 					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.actions,
-						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						children: QUICK_VALUES.map((quick) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
 							type: "button",
-							disabled: disabled || !valid || parsed === value,
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.btnChip,
+							disabled,
+							"aria-pressed": draft === quick,
 							onClick: () => {
-								settle(() => save(parsed));
+								commit(quick);
 							},
-							children: t("autoCompact.save")
-						})
-					})
+							children: [quick, "%"]
+						}, quick))
+					}),
+					draft >= 85 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactRisk,
+						role: "note",
+						children: t("autoCompact.riskHigh")
+					}) : null
 				]
 			});
 		}
-		/**
-		* The turn-tail intent summary fold gate. Same deliberately minimal shape as
-		* the code-skeleton gate: an on/off select with its own save path; the fold
-		* itself is gated by the growth constants and the per-session /ctx-summary
-		* override, none of which belong in this card.
-		*/
-		function IntentSummaryControls({ value, disabled, save, settle, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompact,
-				"aria-labelledby": "context-compression-intentsummary-title",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
-						id: "context-compression-intentsummary-title",
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
-						children: t("intentSummary.title")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("intentSummary.description")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("intentSummary.enabled") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-							value: value ? "on" : "off",
-							disabled,
-							onChange: (event) => {
-								settle(() => save(event.currentTarget.value === "on"));
-							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "on",
-								children: t("intentSummary.enabled.on")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "off",
-								children: t("intentSummary.enabled.off")
-							})]
-						})]
-					})
-				]
-			});
-		}
-		/**
-		* Visibility switch of the floating compression-monitor panel (FAB). The
-		* panel itself is a body-level overlay driven by the monitor route; this card
-		* only decides whether it mounts.
-		*/
-		function MonitorPanelControls({ value, disabled, save, settle, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompact,
-				"aria-labelledby": "context-compression-monitorpanel-title",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
-						id: "context-compression-monitorpanel-title",
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
-						children: t("monitorPanel.title")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("monitorPanel.description")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("monitorPanel.enabled") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-							value: value ? "on" : "off",
-							disabled,
-							onChange: (event) => {
-								settle(() => save(event.currentTarget.value === "on"));
-							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "on",
-								children: t("monitorPanel.enabled.on")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "off",
-								children: t("monitorPanel.enabled.off")
-							})]
-						})]
-					})
-				]
-			});
-		}
-		function CodeSkeletonControls({ value, disabled, save, settle, t }) {
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompact,
-				"aria-labelledby": "context-compression-codeskeleton-title",
-				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
-						id: "context-compression-codeskeleton-title",
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
-						children: t("codeSkeleton.title")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("codeSkeleton.description")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("codeSkeleton.enabled") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-							value: value ? "on" : "off",
-							disabled,
-							onChange: (event) => {
-								settle(() => save(event.currentTarget.value === "on"));
-							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "on",
-								children: t("codeSkeleton.enabled.on")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "off",
-								children: t("codeSkeleton.enabled.off")
-							})]
-						})]
-					})
-				]
-			});
-		}
-		/**
-		* Turn-tail sedimentation gate (plan cci-sedimentation-triage T3.7): on/off
-		* select with the display-impact disclosure in its description (M13) —
-		* replaced spans leave the transcript view; originals stay in the log.
-		*/
-		function SedimentControls({ value, fold, disabled, save, settle, t }) {
-			const foldLine = (() => {
-				if (fold === void 0) return null;
-				const mode = fold.foldMode ?? "";
-				if (mode === "") return t("llm.route.off");
-				const strata = fold.foldStrataModel?.trim() ?? "";
-				const local35 = fold.foldLocal35Model?.trim() ?? "";
-				if (mode === "direct") {
-					const route = [
-						fold.foldBaseUrl?.trim() ?? "",
-						strata === "" ? "" : `≤2K: ${strata}`,
-						local35 === "" ? "" : `2–8K: ${local35}`
-					].filter((part) => part !== "").join(" · ") || "—";
-					return t("llm.route.direct").replace("{route}", route);
+		//#endregion
+		//#region src/client/settings-capabilities.tsx
+		/** A locked row is only meaningful under the tokenpilot-inspired profile. */
+		const TOKENPILOT_ONLY = "tokenpilot-inspired";
+		function SettingsCapabilities(props) {
+			const { profile, codeSkeleton, sedimentEnabled, sedimentMode, sedimentRouteConfigured, monitorPanel, presetOptions, cardMerge, disabled, saveCodeSkeleton, saveSediment, saveSedimentMode, saveMonitorPanel, savePresetOptions, settle, t } = props;
+			const tokenpilot = profile === TOKENPILOT_ONLY;
+			const lockHint = tokenpilot ? "" : t("capabilities.locked");
+			const switchFor = (id, checked, locked, onChange) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				role: "switch",
+				"aria-checked": checked,
+				"aria-label": t(`capabilities.${id}`),
+				checked,
+				disabled: disabled || locked,
+				onChange: (event) => {
+					settle(() => onChange(event.currentTarget.checked));
 				}
-				const route = [fold.foldStrataProvider ?? "", strata].filter((part) => part !== "").join(" / ") || "—";
-				return t("llm.route.host").replace("{route}", route);
-			})();
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompact,
-				"aria-labelledby": "context-compression-sediment-title",
+			});
+			const row = (id, control, locked, extra) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tr", {
+				"data-row": `capabilities.${id}`,
+				className: locked ? _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.matrixLocked : void 0,
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
-						id: "context-compression-sediment-title",
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
-						children: t("sediment.title")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("sediment.description")
-					}),
-					foldLine === null ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: [
-							t("sediment.enabled"),
-							" — ",
-							foldLine
-						]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("sediment.enabled") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-							value: value ? "on" : "off",
-							disabled,
-							onChange: (event) => {
-								settle(() => save(event.currentTarget.value === "on"));
-							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "on",
-								children: t("sediment.enabled.on")
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-								value: "off",
-								children: t("sediment.enabled.off")
-							})]
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("th", {
+						scope: "row",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t(`capabilities.${id}`) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.capabilityHint,
+							title: t(`capabilities.${id}.hint`),
+							"aria-hidden": "true",
+							children: "?"
 						})]
-					})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t(`capabilities.${id}.impact`)
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("td", { children: [
+						control,
+						locked && lockHint !== "" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+							children: lockHint
+						}) : null,
+						extra
+					] })
+				]
+			}, id);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("table", {
+				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.matrixTable,
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("caption", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.srOnly,
+						children: t("capabilities.title")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tr", { children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", {
+							scope: "col",
+							children: t("capabilities.capability")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", {
+							scope: "col",
+							children: t("capabilities.impact")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", {
+							scope: "col",
+							children: t("capabilities.state")
+						})
+					] }) }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tbody", { children: [
+						row("code-skeleton", switchFor("code-skeleton", codeSkeleton, false, saveCodeSkeleton), false),
+						row("sediment", switchFor("sediment", sedimentEnabled, false, saveSediment), false, /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.matrixModeRow,
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+									children: t("sediment.mode")
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+									"aria-label": t("sediment.mode"),
+									value: sedimentMode,
+									disabled: disabled || !sedimentEnabled,
+									onChange: (event) => {
+										const mode = event.currentTarget.value;
+										settle(() => saveSedimentMode(mode));
+									},
+									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+										value: "mechanical",
+										children: t("sediment.mechanical")
+									}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+										value: "llm-first",
+										children: t("sediment.llmFirst")
+									})]
+								}),
+								sedimentMode === "llm-first" && !sedimentRouteConfigured ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+									className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactRisk,
+									role: "note",
+									children: [
+										t("sediment.modeNeedsRoute"),
+										" ",
+										/* @__PURE__ */ (0, react_jsx_runtime.jsx)("a", {
+											className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.anchorLink,
+											href: "#context-compression-routing",
+											children: t("sediment.goRouting")
+										})
+									]
+								}) : null
+							]
+						})),
+						row("monitor-panel", switchFor("monitor-panel", monitorPanel, false, saveMonitorPanel), false),
+						row("dedupe", switchFor("dedupe", presetOptions?.dedupeToolResults === true, !tokenpilot, (next) => savePresetOptions({ dedupeToolResults: next })), !tokenpilot),
+						row("summary-locator", switchFor("summary-locator", presetOptions?.summaryLocator === true, !tokenpilot, (next) => savePresetOptions({ summaryLocator: next })), !tokenpilot),
+						row("prefix-stabilizer", switchFor("prefix-stabilizer", presetOptions?.prefixStabilizer === true, !tokenpilot, (next) => savePresetOptions({ prefixStabilizer: next })), !tokenpilot),
+						row("read-state", switchFor("read-state", presetOptions?.readState === true, !tokenpilot, (next) => savePresetOptions({ readState: next })), !tokenpilot),
+						row("card-merge", /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+							children: cardMerge?.enabled === true ? t("capabilities.on") : t("capabilities.off")
+						}), true, /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+							children: t("capabilities.cardMergeKnobs").replace("{maxCards}", String(cardMerge?.mergeMaxCards ?? "—")).replace("{minTokens}", String(cardMerge?.mergeMinTokens ?? "—")).replace("{breakEven}", String(cardMerge?.mergeBreakEven ?? "—"))
+						}))
+					] })
 				]
 			});
 		}
@@ -1473,6 +1387,101 @@ window.__ModuleLoader__.load({
 							]
 						})
 					] })
+				]
+			});
+		}
+		//#endregion
+		//#region src/client/settings-routing-labels.ts
+		/** Resolve the turn-tail fold route for display ('' when foldMode is unset). */
+		function foldRouteLabel(sediment, t) {
+			const mode = sediment?.foldMode ?? "";
+			if (mode === "") return {
+				label: t("llm.route.off"),
+				host: false,
+				configured: false
+			};
+			const strata = sediment?.foldStrataModel?.trim() ?? "";
+			const local35 = sediment?.foldLocal35Model?.trim() ?? "";
+			if (mode === "direct") {
+				const route = [
+					sediment?.foldBaseUrl?.trim() ?? "",
+					strata === "" ? "" : `≤2K: ${strata}`,
+					local35 === "" ? "" : `2–8K: ${local35}`
+				].filter((part) => part !== "").join(" · ") || "—";
+				return {
+					label: t("llm.route.direct").replace("{route}", route),
+					host: false,
+					configured: true
+				};
+			}
+			const route = [sediment?.foldStrataProvider?.trim() ?? "", strata].filter((part) => part !== "").join(" / ") || "—";
+			return {
+				label: t("llm.route.host").replace("{route}", route),
+				host: true,
+				configured: true
+			};
+		}
+		//#endregion
+		//#region src/client/settings-routing.tsx
+		/**
+		* D 组：路由与费用（spec §1 / C6 / R6）。
+		*
+		* Everything that can spend money lives here in one place: the estimator
+		* route (unchanged controls, moved), the sediment fold route, the two-route
+		* cost notice, the read-only advisor route and the pricing footnote. The
+		* "route not configured" story for `llm-first` is anchored here.
+		*
+		* @module dsh-context-compression-improved/client/settings-routing
+		*/
+		/** The D group. */
+		function SettingsRouting({ profile, presetOptions, sediment, mode, disabled, savePresetOptions, settle, t }) {
+			const fold = foldRouteLabel(sediment, t);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				id: "context-compression-routing",
+				"aria-labelledby": "context-compression-routing-title",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
+						id: "context-compression-routing-title",
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
+						children: t("routing.title")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("routing.description")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsRow,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+							children: t("routing.foldRoute")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: fold.label })]
+					}),
+					mode === "llm-first" && !fold.configured ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactRisk,
+						role: "note",
+						children: t("routing.foldMissing")
+					}) : null,
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsRow,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+							children: t("routing.estimatorRoute")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("routing.estimatorNote") })]
+					}),
+					profile === "tokenpilot-inspired" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(EstimatorControls, {
+						options: presetOptions ?? {},
+						disabled,
+						save: savePresetOptions,
+						settle,
+						t
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(EstimatorInactiveNotice, {
+						profile: t(`profile.${profile}`),
+						t
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsNote,
+						children: t("routing.costNote")
+					})
 				]
 			});
 		}
@@ -1964,21 +1973,21 @@ window.__ModuleLoader__.load({
 			} catch {}
 		}
 		const GUIDE_CSS = `
-.sgGuide{border:1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.28));background:var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06));border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.sgGuide{border:1px solid var(--dsw-alias-border-l2));background:var(--dsw-alias-bg-layer-2));border-radius:12px;padding:14px 16px;margin:0 0 12px}
 .sgGuideHead{display:flex;align-items:center;gap:8px;margin:0 0 10px}
-.sgGuideTitle{font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary, currentColor)}
-.sgGuideStep{font-size:12px;color:var(--dsw-alias-label-tertiary, rgba(127,127,127,.9));margin-left:auto}
-.sgGuideBody{font-size:13px;line-height:1.6;color:var(--dsw-alias-label-secondary, currentColor);min-height:52px}
-.sgGuideBody b{color:var(--dsw-alias-label-primary, currentColor);font-weight:600}
+.sgGuideTitle{font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.sgGuideStep{font-size:12px;color:var(--dsw-alias-label-tertiary));margin-left:auto}
+.sgGuideBody{font-size:13px;line-height:1.6;color:var(--dsw-alias-label-secondary);min-height:52px}
+.sgGuideBody b{color:var(--dsw-alias-label-primary);font-weight:600}
 .sgGuideDots{display:flex;gap:6px;margin:10px 0 0}
-.sgGuideDot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-border-l2, rgba(127,127,127,.3))}
-.sgGuideDot-on{background:var(--dsw-alias-button-primary-fill, #4d6bfe)}
+.sgGuideDot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-border-l2))}
+.sgGuideDot-on{background:var(--dsw-alias-button-primary-fill)}
 .sgGuideFoot{display:flex;align-items:center;gap:8px;margin:12px 0 0}
-.sgGuideBtn{appearance:none;font:inherit;font-size:12px;padding:5px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.3));background:transparent;color:var(--dsw-alias-label-primary, currentColor);cursor:pointer}
-.sgGuideBtn-primary{background:var(--dsw-alias-button-primary-fill, #4d6bfe);border-color:transparent;color:#fff}
-.sgGuideBtn-skip{margin-right:auto;color:var(--dsw-alias-label-tertiary, rgba(127,127,127,.9));border-color:transparent;text-decoration:underline}
-.sgGuideRestart{appearance:none;font:inherit;font-size:12px;line-height:1.4;padding:4px 12px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.35));background:var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06));color:var(--dsw-alias-label-primary, currentColor);cursor:pointer;text-decoration:none}
-.sgGuideRestart:hover{border-color:var(--dsw-alias-button-primary-fill, #4d6bfe);color:var(--dsw-alias-button-primary-fill, #4d6bfe)}
+.sgGuideBtn{appearance:none;font:inherit;font-size:12px;padding:5px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2));background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.sgGuideBtn-primary{background:var(--dsw-alias-button-primary-fill);border-color:transparent;color:var(--dsw-alias-label-on-color)}
+.sgGuideBtn-skip{margin-right:auto;color:var(--dsw-alias-label-tertiary));border-color:transparent;text-decoration:underline}
+.sgGuideRestart{appearance:none;font:inherit;font-size:12px;line-height:1.4;padding:4px 12px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2));background:var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);cursor:pointer;text-decoration:none}
+.sgGuideRestart:hover{border-color:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-button-primary-fill)}
 `;
 		function injectGuideCss() {
 			try {
@@ -2146,11 +2155,326 @@ window.__ModuleLoader__.load({
 			]
 		};
 		//#endregion
+		//#region src/client/CustomPolicyEditor.tsx
+		function CustomPolicyEditor({ value, disabled, setValue, save, reset, settle, t }) {
+			const valid = isCustomCompressionPolicy(value);
+			const unitStep = value.unit === "tokens" ? 1 : .01;
+			const unitMax = value.unit === "tokens" ? void 0 : 100;
+			const unitBounds = unitMax === void 0 ? {} : { max: unitMax };
+			const setBudget = (stage, patch) => {
+				setValue({
+					...value,
+					[stage]: {
+						...value[stage],
+						...patch
+					}
+				});
+			};
+			const setHistory = (patch) => {
+				setValue({
+					...value,
+					history: {
+						...value.history,
+						...patch
+					}
+				});
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.custom,
+				"aria-labelledby": "context-compression-custom-title",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
+						id: "context-compression-custom-title",
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customTitle,
+						children: t("custom.title")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("custom.sessionScope")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("custom.measurement")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("custom.unit") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+							value: value.unit,
+							disabled,
+							onChange: (event) => {
+								setValue({
+									...value,
+									unit: event.currentTarget.value
+								});
+							},
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "tokens",
+								children: t("custom.unit.tokens")
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "context-percent",
+								children: t("custom.unit.contextPercent")
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StageFields, {
+						t,
+						title: t("custom.fresh.enabled"),
+						enabled: value.fresh.enabled,
+						disabled,
+						onEnabled: (enabled) => {
+							setBudget("fresh", { enabled });
+						},
+						fields: [{
+							label: t("custom.fresh.trigger"),
+							value: value.fresh.trigger,
+							set: (trigger) => {
+								setBudget("fresh", { trigger });
+							},
+							...unitBounds
+						}, {
+							label: t("custom.fresh.target"),
+							value: value.fresh.target,
+							set: (target) => {
+								setBudget("fresh", { target });
+							},
+							...unitBounds
+						}],
+						step: unitStep
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StageFields, {
+						t,
+						title: t("custom.aggregate.enabled"),
+						enabled: value.aggregate.enabled,
+						disabled,
+						onEnabled: (enabled) => {
+							setBudget("aggregate", { enabled });
+						},
+						fields: [{
+							label: t("custom.aggregate.trigger"),
+							value: value.aggregate.trigger,
+							set: (trigger) => {
+								setBudget("aggregate", { trigger });
+							},
+							...unitBounds
+						}, {
+							label: t("custom.aggregate.target"),
+							value: value.aggregate.target,
+							set: (target) => {
+								setBudget("aggregate", { target });
+							},
+							...unitBounds
+						}],
+						step: unitStep
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StageFields, {
+						t,
+						title: t("custom.history.enabled"),
+						enabled: value.history.enabled,
+						disabled,
+						onEnabled: (enabled) => {
+							setHistory({ enabled });
+						},
+						fields: [
+							{
+								label: t("custom.history.trigger"),
+								value: value.history.trigger,
+								set: (trigger) => {
+									setHistory({ trigger });
+								},
+								...unitBounds
+							},
+							{
+								label: t("custom.history.keepRecentToolCalls"),
+								value: value.history.keepRecentToolCalls,
+								set: (keepRecentToolCalls) => {
+									setHistory({ keepRecentToolCalls });
+								},
+								integer: true,
+								allowZero: true
+							},
+							{
+								label: t("custom.history.keepRecentTokens"),
+								value: value.history.keepRecentTokens,
+								set: (keepRecentTokens) => {
+									setHistory({ keepRecentTokens });
+								},
+								allowZero: true,
+								...unitBounds
+							},
+							{
+								label: t("custom.history.minReclaim"),
+								value: value.history.minReclaim,
+								set: (minReclaim) => {
+									setHistory({ minReclaim });
+								},
+								...unitBounds
+							}
+						],
+						step: unitStep,
+						fieldsEnabled: value.history.enabled || value.tailTrim.enabled
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("custom.prefixPolicy") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+							value: value.prefixPolicy,
+							disabled: disabled || !value.history.enabled,
+							onChange: (event) => {
+								setValue({
+									...value,
+									prefixPolicy: event.currentTarget.value
+								});
+							},
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "preserve",
+								children: t("custom.prefixPolicy.preserve")
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "pressure-break",
+								children: t("custom.prefixPolicy.pressureBreak")
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("custom.experimental")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(StageFields, {
+						t,
+						title: t("custom.tailTrim.enabled"),
+						enabled: value.tailTrim.enabled,
+						disabled,
+						onEnabled: (enabled) => {
+							setValue({
+								...value,
+								tailTrim: {
+									...value.tailTrim,
+									enabled
+								}
+							});
+						},
+						fields: [{
+							label: t("custom.tailTrim.trigger"),
+							value: value.tailTrim.trigger,
+							set: (trigger) => {
+								setValue({
+									...value,
+									tailTrim: {
+										...value.tailTrim,
+										trigger
+									}
+								});
+							},
+							...unitBounds
+						}],
+						step: unitStep
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("custom.tailTrim.warning")
+					}),
+					valid ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.error,
+						role: "alert",
+						children: t("custom.invalid")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.actions,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: disabled || !valid,
+							onClick: () => {
+								settle(save);
+							},
+							children: t("custom.save")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled,
+							onClick: () => {
+								settle(reset);
+							},
+							children: t("custom.reset")
+						})]
+					})
+				]
+			});
+		}
+		function StageFields({ title, enabled, disabled, onEnabled, fields, step, fieldsEnabled = enabled, t }) {
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("fieldset", {
+				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.stage,
+				disabled,
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("legend", { children: title }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("custom.enabled") }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+							"aria-label": title,
+							value: enabled ? "on" : "off",
+							onChange: (event) => {
+								onEnabled(event.currentTarget.value === "on");
+							},
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "on",
+								children: t("custom.enabled.on")
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "off",
+								children: t("custom.enabled.off")
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.fieldGrid,
+						children: fields.map((field) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.field,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: field.label }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "number",
+								value: field.value,
+								min: field.allowZero === true ? 0 : field.integer === true ? 1 : step,
+								max: field.max,
+								step: field.integer === true ? 1 : step,
+								disabled: !fieldsEnabled || disabled,
+								onChange: (event) => {
+									field.set(Number(event.currentTarget.value));
+								}
+							})]
+						}, field.label))
+					})
+				]
+			});
+		}
+		/** Convert a legacy custom policy to V3 format. */
+		function editableCustom(value) {
+			if (value.version === 3) return structuredClone(value);
+			return {
+				version: 3,
+				unit: value.unit,
+				fresh: structuredClone(value.fresh),
+				aggregate: structuredClone(value.aggregate),
+				history: {
+					enabled: value.history.enabled,
+					trigger: value.history.trigger,
+					keepRecentToolCalls: 10,
+					keepRecentTokens: value.history.keepRecent,
+					minReclaim: value.history.minReclaim
+				},
+				prefixPolicy: value.prefixPolicy,
+				tailTrim: value.version === 1 ? {
+					enabled: false,
+					trigger: 7e5
+				} : structuredClone(value.tailTrim)
+			};
+		}
+		//#endregion
 		//#region src/client/settings-section.tsx
 		/**
 		* Full-page Settings surface backed by the same durable selector state.
 		*
-		* Extracted from CompressionProfileSelector.tsx to reduce god-module size.
+		* Since v0.20.0 this module is ORCHESTRATION ONLY (spec §1, plan A):
+		*
+		*   status header → A profiles → B threshold → C capabilities → D routing → E advanced
+		*
+		* Every block is its own component fed by props; the section owns the save
+		* plumbing (the `settle` wrapper) and nothing else. The retired
+		* turn-tail intent-summary block is gone — a one-time banner explains where
+		* it went (localStorage `cci.intent-summary-retired.v1`, D4).
 		*
 		* @module dsh-context-compression-improved/client/settings-section
 		*/
@@ -2158,141 +2482,73 @@ window.__ModuleLoader__.load({
 		function ContextCompressionSettingsSection(props) {
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsCompressionProfileControls, { ...props });
 		}
-		/** Estimate the estimator channel route for display ('' when unconfigured). */
-		function estimatorRouteLabel(options, t) {
-			const mode = options?.estimatorMode ?? "";
-			if (mode === "") return {
-				label: t("llm.route.off"),
-				host: false
-			};
-			const provider = options?.estimatorProvider?.trim() ?? "";
-			const model = options?.estimatorModel?.trim() ?? "";
-			if (mode === "direct") {
-				const route = [options?.estimatorBaseUrl?.trim() ?? "", model].filter((part) => part !== "").join(" · ") || "—";
-				return {
-					label: t("llm.route.direct").replace("{route}", route),
-					host: false
-				};
-			}
-			const route = [provider, model].filter((part) => part !== "").join(" / ") || "—";
-			return {
-				label: t("llm.route.host").replace("{route}", route),
-				host: true
-			};
-		}
-		/** Resolve the turn-tail fold route for display ('' when foldMode is unset). */
-		function foldRouteLabel(sediment, t) {
-			const mode = sediment?.foldMode ?? "";
-			if (mode === "") return {
-				label: t("llm.route.off"),
-				host: false
-			};
-			const strata = sediment?.foldStrataModel?.trim() ?? "";
-			const local35 = sediment?.foldLocal35Model?.trim() ?? "";
-			if (mode === "direct") {
-				const route = [
-					sediment?.foldBaseUrl?.trim() ?? "",
-					strata === "" ? "" : `≤2K: ${strata}`,
-					local35 === "" ? "" : `2–8K: ${local35}`
-				].filter((part) => part !== "").join(" · ") || "—";
-				return {
-					label: t("llm.route.direct").replace("{route}", route),
-					host: false
-				};
-			}
-			const route = [sediment?.foldStrataProvider?.trim() ?? "", strata].filter((part) => part !== "").join(" / ") || "—";
-			return {
-				label: t("llm.route.host").replace("{route}", route),
-				host: true
-			};
-		}
+		/** D4 one-time banner key. */
+		const INTENT_RETIRED_FLAG = "cci.intent-summary-retired.v1";
 		/**
-		* 压缩使用 LLM 能力（费用提示 + 本地端点建议）——设置面**第一区块**。
+		* One-time notice for users who had the retired intent-summary gate on.
 		*
-		* 原则：凡用到 LLM 的处理（压缩/轮尾折叠/估计器），费用提示与本地端点建议永远
-		* 排在第一位；样式美化排在其次。停在「宿主模型」时压缩与对话共用 provider/model，
-		* 每轮裁剪都会消耗对话 token 与费用——这一行必须在用户打开面板的第一屏可见。
+		* Not a first-run modal (spec §4): it is a dismissible strip at the top of the
+		* settings section that says what retired, that the automatic migration went
+		* to sediment `llm-first`, and where the endpoint lives now.
 		*/
-		function LlmCapabilityNotice({ presetOptions, sediment, t }) {
-			const estimator = estimatorRouteLabel(presetOptions, t);
-			const fold = foldRouteLabel(sediment, t);
-			const HIDDEN_FLAG = "dsh.llm-notice.cci.hidden.v1";
-			const isEn = typeof document !== "undefined" && (document.documentElement.lang || "").toLowerCase().startsWith("en");
-			const readHidden = () => {
+		function IntentSummaryRetiredNotice({ t }) {
+			const readDismissed = () => {
 				try {
-					return typeof localStorage !== "undefined" && localStorage.getItem(HIDDEN_FLAG) === "1";
+					return typeof localStorage !== "undefined" && localStorage.getItem("cci.intent-summary-retired.v1") === "1";
 				} catch {
 					return false;
 				}
 			};
-			const [hidden, setHidden] = (0, react.useState)(() => readHidden());
-			if (hidden) return null;
+			const [dismissed, setDismissed] = (0, react.useState)(readDismissed);
+			if (dismissed) return null;
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
 				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.llmNotice,
-				"aria-labelledby": "context-compression-llm-title",
+				role: "status",
+				"aria-labelledby": "context-compression-intent-retired-title",
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-						style: {
-							display: "flex",
-							alignItems: "center",
-							gap: 8,
-							flexWrap: "wrap"
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
+						id: "context-compression-intent-retired-title",
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
+						children: t("intentRetired.title")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("intentRetired.description")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("a", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.anchorLink,
+							href: "#context-compression-routing",
+							children: t("intentRetired.goRouting")
+						})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.btnChip,
+						onClick: () => {
+							try {
+								localStorage.setItem(INTENT_RETIRED_FLAG, "1");
+							} catch {}
+							setDismissed(true);
 						},
-						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
-							id: "context-compression-llm-title",
-							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
-							style: { margin: 0 },
-							children: t("llm.title")
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-							style: { marginLeft: "auto" },
-							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.btnChip,
-								onClick: () => {
-									let ok;
-									try {
-										ok = typeof window !== "undefined" && window.confirm(isEn ? "Hide the “LLM usage notice”? Clear the localStorage key dsh.llm-notice.cci.hidden.v1 to restore." : "确定隐藏「LLM 使用提示」？确认后设置页不再展示；清空 localStorage 键 dsh.llm-notice.cci.hidden.v1 可恢复。");
-									} catch {
-										ok = false;
-									}
-									if (!ok) return;
-									try {
-										localStorage.setItem(HIDDEN_FLAG, "1");
-									} catch {}
-									setHidden(true);
-								},
-								children: isEn ? "Got it" : "我已知晓"
-							})
-						})]
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("llm.recommend")
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("llm.status").replace("{estimator}", estimator.label).replace("{fold}", fold.label)
-					}),
-					estimator.host || fold.host ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactRisk,
-						role: "note",
-						children: ["⚠ ", t("llm.hostWarning")]
-					}) : null,
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
-						children: t("llm.foldHint")
+						children: t("intentRetired.dismiss")
 					})
 				]
 			});
 		}
-		function SettingsCompressionProfileControls({ useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, saveAutoCompact, saveCodeSkeleton, saveSediment, saveIntentSummary, saveMonitorPanel, savePresetOptions, t }) {
+		function SettingsCompressionProfileControls({ useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, saveAutoCompact, saveCodeSkeleton, saveSediment, saveSedimentMode, saveMonitorPanel, savePresetOptions, t }) {
 			const state = useCompression((snapshot) => snapshot);
+			const selectorAvailable = true;
 			const [saving, setSaving] = (0, react.useState)(false);
 			const [saveError, setSaveError] = (0, react.useState)(null);
 			const [draft, setDraft] = (0, react.useState)(null);
 			const [ptcDraft, setPtcDraft] = (0, react.useState)(null);
 			const [guideOpen, setGuideOpen] = (0, react.useState)(() => !isGuideSkipped("context-compression"));
 			const current = state.value?.profile ?? "balanced";
+			const sediment = state.value?.sediment;
+			const sedimentMode = sediment?.mode ?? ((sediment?.foldMode ?? "") === "" ? "mechanical" : "llm-first");
+			const sedimentRouteConfigured = (sediment?.foldMode ?? "") !== "";
 			(0, react.useEffect)(() => {
 				const custom = state.value?.custom;
 				setDraft((current === "custom" || current === "tokenpilot-inspired") && custom !== void 0 ? editableCustom(custom) : null);
@@ -2303,8 +2559,9 @@ window.__ModuleLoader__.load({
 			}, [current, state.value?.ptcCustom]);
 			if (state.status === "unavailable") return null;
 			const busy = state.status === "loading" || saving;
+			const writable = state.writable && selectorAvailable;
 			const selectProfile = (profile) => {
-				if (!state.writable || profile === current) return;
+				if (!writable || profile === current) return;
 				setSaveError(null);
 				setSaving(true);
 				select(profile).then(() => {
@@ -2324,6 +2581,8 @@ window.__ModuleLoader__.load({
 					setSaveError(error instanceof Error && error.message !== "" ? error.message : t("status.saveFailed"));
 				});
 			};
+			const threshold = state.value?.autoCompact?.thresholdPercent ?? AUTO_COMPACT_THRESHOLD_LIMITS.default;
+			const cardMerge = state.value?.cardMerge;
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
 				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.settingsSection,
 				children: [
@@ -2335,13 +2594,8 @@ window.__ModuleLoader__.load({
 						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.settingsDescription,
 						children: t("settings.description")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(LlmCapabilityNotice, {
-						presetOptions: state.value?.presetOptions,
-						sediment: state.value?.sediment,
-						t
-					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						style: { margin: "0 0 10px" },
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.guideRestartRow,
 						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(GuideRestartButton, {
 							ns: "context-compression",
 							onOpen: () => {
@@ -2356,103 +2610,108 @@ window.__ModuleLoader__.load({
 							setGuideOpen(false);
 						}
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileGrid,
-						"aria-label": t("label"),
-						children: COMPRESSION_PROFILES.map((profile) => {
-							const selected = profile === current;
-							return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-								type: "button",
-								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCard,
-								"aria-pressed": selected,
-								disabled: busy || !state.writable,
-								onClick: () => {
-									selectProfile(profile);
-								},
-								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-									className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCardTop,
-									children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCardTitle,
-										children: t(`profile.${profile}`)
-									}), selected ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-										className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCurrent,
-										children: t("profile.current")
-									}) : null]
-								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-									className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.profileCardDetail,
-									children: t(`detail.${profile}`)
-								})]
-							}, profile);
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IntentSummaryRetiredNotice, { t }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsStatusHeader, {
+						profileLabel: t(`profile.${current}`),
+						thresholdPercent: threshold,
+						netSavedTokens: void 0,
+						mode: sedimentMode,
+						routeConfigured: sedimentRouteConfigured,
+						t
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsGroup, {
+						title: t("group.profiles"),
+						defaultOpen: true,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsProfiles, {
+							current,
+							disabled: busy || !writable,
+							select: selectProfile,
+							t
 						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(AutoCompactThresholdControls, {
-						value: state.value?.autoCompact?.thresholdPercent ?? AUTO_COMPACT_THRESHOLD_LIMITS.default,
-						disabled: busy || !state.writable || false,
-						save: saveAutoCompact,
-						settle,
-						t
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsGroup, {
+						title: t("group.threshold"),
+						defaultOpen: true,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsThreshold, {
+							value: threshold,
+							disabled: busy || !writable,
+							save: saveAutoCompact,
+							settle,
+							t
+						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CodeSkeletonControls, {
-						value: state.value?.codeSkeleton?.enabled ?? false,
-						disabled: busy || !state.writable || false,
-						save: saveCodeSkeleton,
-						settle,
-						t
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsGroup, {
+						title: t("group.capabilities"),
+						defaultOpen: true,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsCapabilities, {
+							profile: current,
+							codeSkeleton: state.value?.codeSkeleton?.enabled ?? false,
+							sedimentEnabled: sediment?.enabled ?? false,
+							sedimentMode,
+							sedimentRouteConfigured,
+							monitorPanel: state.value?.monitorPanel?.enabled ?? false,
+							presetOptions: state.value?.presetOptions,
+							cardMerge,
+							disabled: busy || !writable,
+							saveCodeSkeleton,
+							saveSediment,
+							saveSedimentMode,
+							saveMonitorPanel,
+							savePresetOptions,
+							settle,
+							t
+						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SedimentControls, {
-						value: state.value?.sediment?.enabled ?? false,
-						fold: state.value?.sediment,
-						disabled: busy || !state.writable || false,
-						save: saveSediment,
-						settle,
-						t
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsGroup, {
+						title: t("group.routing"),
+						defaultOpen: true,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsRouting, {
+							profile: current,
+							presetOptions: state.value?.presetOptions,
+							sediment,
+							mode: sedimentMode,
+							disabled: busy || !writable,
+							savePresetOptions,
+							settle,
+							t
+						})
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(IntentSummaryControls, {
-						value: state.value?.intentSummary?.enabled ?? false,
-						disabled: busy || !state.writable || false,
-						save: saveIntentSummary,
-						settle,
-						t
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(MonitorPanelControls, {
-						value: state.value?.monitorPanel?.enabled ?? false,
-						disabled: busy || !state.writable || false,
-						save: saveMonitorPanel,
-						settle,
-						t
-					}),
-					current !== "tokenpilot-inspired" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(EstimatorInactiveNotice, {
-						profile: t(`profile.${current}`),
-						t
-					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(EstimatorControls, {
-						options: state.value?.presetOptions ?? {},
-						disabled: busy || !state.writable || false,
-						save: savePresetOptions,
-						settle,
-						t
-					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SavingsCard, { t }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.pricing,
-						children: t("pricing.disclosure")
-					}),
-					current !== "custom" && current !== "tokenpilot-inspired" || draft === null || false ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CustomPolicyEditor, {
-						value: draft,
-						disabled: busy || !state.writable,
-						setValue: setDraft,
-						save: () => saveCustom(structuredClone(draft)),
-						reset: resetCustom,
-						settle,
-						t
-					}),
-					current !== "ptc" || ptcDraft === null || false ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CustomPolicyEditor, {
-						value: ptcDraft,
-						disabled: busy || !state.writable,
-						setValue: setPtcDraft,
-						save: () => savePtcCustom(structuredClone(ptcDraft)),
-						reset: resetPtcCustom,
-						settle,
-						t
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(SettingsGroup, {
+						title: t("group.advanced"),
+						defaultOpen: true,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SavingsCard, { t }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.pricing,
+								children: t("pricing.disclosure")
+							}),
+							current !== "custom" && current !== "tokenpilot-inspired" || draft === null || !writable ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CustomPolicyEditor, {
+								value: draft,
+								disabled: busy,
+								setValue: setDraft,
+								save: () => saveCustom(structuredClone(draft)),
+								reset: async () => {
+									let ok = false;
+									try {
+										ok = typeof window !== "undefined" && window.confirm(t("custom.resetConfirm"));
+									} catch {
+										ok = false;
+									}
+									if (ok) resetCustom();
+								},
+								settle,
+								t
+							}),
+							current !== "ptc" || ptcDraft === null || !writable ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CustomPolicyEditor, {
+								value: ptcDraft,
+								disabled: busy,
+								setValue: setPtcDraft,
+								save: () => savePtcCustom(structuredClone(ptcDraft)),
+								reset: resetPtcCustom,
+								settle,
+								t
+							})
+						]
 					}),
 					saveError === null ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.error,
@@ -2462,13 +2721,51 @@ window.__ModuleLoader__.load({
 				]
 			});
 		}
+		[
+			".dsh-star-row{display:flex;align-items:center;gap:7px;font-size:12px;",
+			"line-height:1.5;color:inherit;text-decoration:none;opacity:.72;padding:3px 0;",
+			"margin-top:6px;min-width:0;flex-wrap:wrap}",
+			".dsh-star-row:hover{opacity:1;text-decoration:underline}",
+			".dsh-star-row svg{width:14px;height:14px;flex:none;display:block}",
+			".dsh-star-row .dsh-star-ask{opacity:.85;font-weight:400}"
+		].join("");
+		[
+			".dsh-star-foot{display:flex;flex-direction:column;align-items:flex-start;gap:6px;",
+			"font-size:12px;line-height:1.6;color:inherit;opacity:.85;margin-top:10px}",
+			".dsh-star-foot:hover{opacity:1}",
+			".dsh-star-foot-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}",
+			".dsh-star-foot .dsh-star-ver{opacity:.6;font-variant-numeric:tabular-nums}",
+			".dsh-star-foot .dsh-star-dot{opacity:.4}",
+			".dsh-star-foot .dsh-star-ask{opacity:.8;font-weight:400}",
+			".dsh-star-btn{display:inline-flex;align-items:center;gap:4px;flex:none;appearance:none;",
+			"font:inherit;font-size:11px;line-height:1.5;padding:2px 10px;border-radius:999px;",
+			"border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;",
+			"text-decoration:none;opacity:.75}",
+			".dsh-star-btn:hover{opacity:1;text-decoration:none}",
+			".dsh-star-foot-collapsed{display:flex;align-items:center;gap:8px;flex-wrap:wrap;",
+			"font-size:12px;line-height:1.6;color:inherit;opacity:.72;margin-top:10px}",
+			".dsh-star-foot-collapsed .dsh-star-row{display:inline-flex;align-items:center;gap:7px;",
+			"color:inherit;text-decoration:none}",
+			".dsh-star-foot-collapsed a{color:inherit;text-decoration:none}"
+		].join("");
+		//#endregion
+		//#region src/client/CompressionProfileControls.tsx
+		/**
+		* CompressionProfileControls: dropdown selector for compression profiles,
+		* plus AutoCompactThresholdControls and CodeSkeletonControls sub-components.
+		*
+		* Extracted from CompressionProfileSelector.tsx to reduce god-module size.
+		*
+		* @module dsh-context-compression-improved/client/CompressionProfileControls
+		*/
 		//#endregion
 		//#region src/client/decode.ts
 		/** Browser-safe settings decoding shared by the client entry and node tests. */
 		/**
 		* Decode one stored context-compression settings document with exactly the
-		* runtime schema's strictness: a plain object with only `profile`, `custom`,
-		* `autoCompact`, `codeSkeleton`, and `intentSummary` keys, a supported profile, a valid Custom
+		* runtime schema's strictness: a plain object with only the known top-level keys
+		* (`profile`, `custom`, `ptcCustom`, `autoCompact`, `codeSkeleton`, `monitorPanel`,
+		* `sediment`, `presetOptions`), a supported profile, a valid Custom
 		* document canonicalized to v3 exactly as the runtime resolver would, a
 		* strictly-shaped autoCompact section (absent inherits the 80% default), and
 		* a strictly-shaped codeSkeleton gate (absent inherits off). Anything else
@@ -2484,17 +2781,16 @@ window.__ModuleLoader__.load({
 			const ptcCustom = ptcCustomRaw === void 0 ? DEFAULT_PTC_COMPRESSION_POLICY : isCustomCompressionPolicy(ptcCustomRaw) ? canonicalizeCustomPolicy(ptcCustomRaw) : void 0;
 			const autoCompact = decodeAutoCompactSettings(value.autoCompact);
 			const codeSkeleton = decodeCodeSkeletonSettings(value.codeSkeleton);
-			const intentSummary = decodeIntentSummarySettings(value.intentSummary);
 			const monitorPanel = decodeMonitorPanelSettings(value.monitorPanel);
-			const sediment = decodeSedimentSettings(value.sediment);
+			const decodedSediment = decodeSedimentSettings(value.sediment);
+			const sediment = decodedSediment === void 0 ? void 0 : migrateLegacyIntentSummary(value, decodedSediment);
 			const presetOptions = decodePresetOptionsSettings(value.presetOptions);
-			return typeof profile === "string" && COMPRESSION_PROFILES.includes(profile) && isCustomCompressionPolicy(custom) && ptcCustom !== void 0 && autoCompact !== void 0 && codeSkeleton !== void 0 && intentSummary !== void 0 && monitorPanel !== void 0 && sediment !== void 0 ? {
+			return typeof profile === "string" && COMPRESSION_PROFILES.includes(profile) && isCustomCompressionPolicy(custom) && ptcCustom !== void 0 && autoCompact !== void 0 && codeSkeleton !== void 0 && monitorPanel !== void 0 && sediment !== void 0 ? {
 				profile,
 				custom: canonicalizeCustomPolicy(custom),
 				ptcCustom,
 				autoCompact,
 				codeSkeleton,
-				intentSummary,
 				...monitorPanel === void 0 ? {} : { monitorPanel },
 				sediment,
 				...presetOptions === void 0 ? {} : { presetOptions }
@@ -2582,39 +2878,39 @@ window.__ModuleLoader__.load({
 			style.id = STYLE_ID;
 			style.textContent = `
 #${FAB_ID} { position: fixed; z-index: 9999; width: 42px; height: 42px; border-radius: 50%;
-  background: rgba(30,30,32,.72); backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255,255,255,.14); box-shadow: 0 8px 24px rgba(0,0,0,.4);
-  color: #f5f5f7; font-size: 18px; line-height: 40px; text-align: center; cursor: grab;
+  background: var(--dsw-alias-bg-overlay); backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--dsw-alias-border-l3); box-shadow: 0 8px 24px var(--dsw-alias-bg-mask-2);
+  color: var(--dsw-alias-label-primary); font-size: 18px; line-height: 40px; text-align: center; cursor: grab;
   touch-action: none; user-select: none; display: none; transition: transform .18s; }
 #${FAB_ID}:hover { transform: scale(1.08); }
-#${FAB_ID}.lit { display: block; box-shadow: 0 0 0 5px rgba(255,159,10,.28), 0 8px 24px rgba(0,0,0,.4);
+#${FAB_ID}.lit { display: block; box-shadow: 0 0 0 5px var(--dsw-alias-state-warn-tertiary), 0 8px 24px var(--dsw-alias-bg-mask-2);
   animation: dsh-cci-mon-breathe 2.4s ease-in-out infinite; }
-@keyframes dsh-cci-mon-breathe { 0%,100% { box-shadow: 0 0 0 4px rgba(255,159,10,.18), 0 8px 24px rgba(0,0,0,.4); }
-  50% { box-shadow: 0 0 0 8px rgba(255,159,10,.32), 0 8px 24px rgba(0,0,0,.4); } }
+@keyframes dsh-cci-mon-breathe { 0%,100% { box-shadow: 0 0 0 4px var(--dsw-alias-state-warn-tertiary), 0 8px 24px var(--dsw-alias-bg-mask-2); }
+  50% { box-shadow: 0 0 0 8px var(--dsw-alias-state-warn-tertiary), 0 8px 24px var(--dsw-alias-bg-mask-2); } }
 #${PANEL_ID} { position: fixed; z-index: 9998; width: 336px; border-radius: 14px;
-  background: rgba(28,28,30,.78); backdrop-filter: blur(26px) saturate(180%);
-  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 14px 44px rgba(0,0,0,.55);
-  color: #f5f5f7; font-size: 12.5px; opacity: 0; pointer-events: none;
+  background: var(--dsw-alias-bg-overlay); backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid var(--dsw-alias-border-l2); box-shadow: 0 14px 44px var(--dsw-alias-bg-mask-2);
+  color: var(--dsw-alias-label-primary); font-size: 12.5px; opacity: 0; pointer-events: none;
   transform: translateY(10px) scale(.92); transform-origin: 88% 100%;
   transition: opacity .22s cubic-bezier(.16,.8,.3,1.05), transform .22s cubic-bezier(.16,.8,.3,1.1); }
 #${PANEL_ID}.open { opacity: 1; pointer-events: auto; transform: none; }
 #${PANEL_ID} h4 { margin: 0; padding: 10px 14px 8px; font-size: 13px; cursor: grab;
-  touch-action: none; user-select: none; border-bottom: 1px solid rgba(255,255,255,.09); }
+  touch-action: none; user-select: none; border-bottom: 1px solid var(--dsw-alias-border-l2); }
 #${PANEL_ID} .row { display: flex; align-items: center; gap: 8px; padding: 6px 14px; }
-#${PANEL_ID} .row.label { width: 108px; flex: none; color: rgba(245,245,247,.55); }
-#${PANEL_ID} .muted { color: rgba(245,245,247,.55); }
-#${PANEL_ID} .neg { color: #ff9f0a; }
-#${PANEL_ID} button { font: inherit; border-radius: 8px; border: 1px solid rgba(255,255,255,.18);
-  background: rgba(10,132,255,.85); color: #fff; padding: 4px 10px; cursor: pointer; }
+#${PANEL_ID} .row.label { width: 108px; flex: none; color: var(--dsw-alias-label-tertiary); }
+#${PANEL_ID} .muted { color: var(--dsw-alias-label-tertiary); }
+#${PANEL_ID} .neg { color: var(--dsw-alias-state-warn-label); }
+#${PANEL_ID} button { font: inherit; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-on-color); padding: 4px 10px; cursor: pointer; }
 #${PANEL_ID} button.ghost { background: transparent; }
 #${PANEL_ID} button:disabled { opacity: .45; cursor: default; }
-#${PANEL_ID} .stale { padding: 4px 14px 8px; color: #ffd60a; display: none; }
-#${PANEL_ID} .hint { margin: 0; padding: 8px 14px; color: #ffd60a; display: none;
-  border-bottom: 1px solid rgba(255,255,255,.09); }
+#${PANEL_ID} .stale { padding: 4px 14px 8px; color: var(--dsw-alias-state-warn-primary); display: none; }
+#${PANEL_ID} .hint { margin: 0; padding: 8px 14px; color: var(--dsw-alias-state-warn-primary); display: none;
+  border-bottom: 1px solid var(--dsw-alias-border-l2); }
 #${PANEL_ID} .hint.show { display: block; }
 #${PANEL_ID} .stale.show { display: block; }
 #${PANEL_ID} .recent { max-height: 132px; overflow: auto; padding: 2px 14px 8px;
-  color: rgba(245,245,247,.8); white-space: pre-wrap; }
+  color: var(--dsw-alias-label-secondary); white-space: pre-wrap; }
 `;
 			document.head.appendChild(style);
 			const fab = document.createElement("div");
@@ -2635,11 +2931,6 @@ window.__ModuleLoader__.load({
 <div class="row"><span class="label">${t("monitor.panel.context")}</span><div class="bar"><i data-ctxbar></i></div><span data-ctxpct class="muted">–</span></div>
 <div class="row"><span class="label">${t("monitor.panel.cacheHit")}</span><span data-cache class="muted">–</span></div>
 <div class="row"><span class="label">${t("monitor.panel.cost")}</span><span data-cost class="muted">–</span></div>
-<div class="row"><span class="label">${t("monitor.panel.intent")}</span><span data-intent class="muted">–</span></div>
-<div class="row"><span class="label">${t("monitor.panel.overrideHint")}</span>
-  <button data-overon>${t("monitor.panel.resume")}</button>
-  <button data-overoff class="ghost">${t("monitor.panel.disable")}</button></div>
-<div class="row muted" data-fold style="display:none"></div>
 <div class="row muted" data-sediment style="display:none"></div>
 <div class="stale" data-stale>${t("monitor.panel.stale")}</div>
 <div data-compwrap style="display:none">
@@ -2754,7 +3045,6 @@ window.__ModuleLoader__.load({
 			});
 			makeDrag(panel.querySelector("h4"), "panel");
 			let stale = false;
-			let busyAction = false;
 			const fmtTokens = (n) => num(n).toLocaleString("en-US");
 			const lead = (exact, estimated) => {
 				const ex = num(exact);
@@ -2827,16 +3117,6 @@ window.__ModuleLoader__.load({
 				panel.querySelector("[data-cache]").textContent = typeof hit === "number" ? `${Math.round(hit * 100)}%` : "–";
 				const pricing = snap.pricing;
 				panel.querySelector("[data-cost]").textContent = pricing?.actualCost === void 0 && pricing?.estimatedSavedCost === void 0 ? "–" : `${pricing?.actualCost ?? "–"} / -${pricing?.estimatedSavedCost ?? "–"} ${String(pricing?.currency ?? "")}`.trim();
-				const intentEl = panel.querySelector("[data-intent]");
-				const override = snap.intent?.override;
-				const observed = snap.intent?.observedEnabled;
-				intentEl.textContent = override === "on" || override === "off" ? `${t("monitor.panel.overridePrefix")} ${override === "on" ? t("monitor.panel.stateOn") : t("monitor.panel.stateOff")}` : observed === void 0 ? t("monitor.panel.gateUnknown") : observed ? t("monitor.panel.stateOn") : t("monitor.panel.stateOff");
-				const fold = snap.intent?.lastFold;
-				const foldEl = panel.querySelector("[data-fold]");
-				if (fold !== void 0 && fold !== null && typeof fold === "object") {
-					foldEl.style.display = "";
-					foldEl.textContent = `${t("monitor.panel.lastFold")} turn ${String(fold.turn ?? "–")}, seq ${String(fold.startSeq ?? "–")}..${String(fold.endSeq ?? "–")}`;
-				} else foldEl.style.display = "none";
 				const sediment = snap.sediment;
 				const sedimentEl = panel.querySelector("[data-sediment]");
 				if (sediment !== void 0 && sediment !== null && typeof sediment === "object") {
@@ -2850,7 +3130,6 @@ window.__ModuleLoader__.load({
 					const e = entry;
 					return `${String(e.component ?? "–")}: ${fmtTokens(e.tokens)}`;
 				}).join("\n");
-				for (const [selector, action] of [["[data-overon]", "on"], ["[data-overoff]", "off"]]) panel.querySelector(selector).disabled = busyAction || override === action;
 			};
 			const markStale = (isStale) => {
 				stale = isStale;
@@ -2878,25 +3157,6 @@ window.__ModuleLoader__.load({
 				setTimeout(tick, open ? 2e3 : 5e3);
 			};
 			setTimeout(tick, deps.initialDelayMs ?? 1500);
-			const wireOverride = (selector, action) => {
-				panel.querySelector(selector)?.addEventListener("click", async () => {
-					if (busyAction) return;
-					busyAction = true;
-					try {
-						await deps.applyOverride(deps.sessionIdOf(), action);
-						const sid = deps.sessionIdOf();
-						const snap = await deps.fetchSnapshot(sid);
-						markStale(false);
-						render(snap);
-					} catch {
-						markStale(true);
-					} finally {
-						busyAction = false;
-					}
-				});
-			};
-			wireOverride("[data-overon]", "on");
-			wireOverride("[data-overoff]", "off");
 		}
 		//#endregion
 		//#region src/client/locales.ts
@@ -2982,11 +3242,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "轮尾沉降",
 			"sediment.enabled.on": "开",
 			"sediment.enabled.off": "关（默认）",
-			"intentSummary.title": "回合末意图摘要（转向尾部压缩）",
-			"intentSummary.description": "开启后，回合收尾阶段把本次消费的增量按语义角色折叠为意图摘要块：读类工具结果压成单行目标/规模记录，写类保留骨架头与逐字错误行，于下一次压力回合经既有折叠管线落地；仅当增长门控通过（活跃表面 >45% 且距上次折叠增长 >50K token）才触发。修改只影响新会话；当前会话可用 /ctx-summary off|on|status 临时覆盖。",
-			"intentSummary.enabled": "回合末意图摘要",
-			"intentSummary.enabled.on": "开",
-			"intentSummary.enabled.off": "关（默认）",
 			"monitor.fab.title": "压缩监控",
 			"monitor.panel.title": "压缩监控",
 			"monitor.panel.net": "会话干净节省 Δ",
@@ -3004,15 +3259,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "上下文占用已达 {pct}%——临近灾难性遗忘区，建议压缩或裁剪历史",
 			"monitor.panel.cacheHit": "缓存命中率",
 			"monitor.panel.cost": "成本（实际 / 省估）",
-			"monitor.panel.intent": "意图摘要",
-			"monitor.panel.overrideHint": "会话覆盖",
-			"monitor.panel.overridePrefix": "会话覆盖",
-			"monitor.panel.resume": "恢复",
-			"monitor.panel.disable": "停用",
-			"monitor.panel.stateOn": "开",
-			"monitor.panel.stateOff": "关",
-			"monitor.panel.gateUnknown": "未评估",
-			"monitor.panel.lastFold": "最近折叠",
 			"monitor.panel.sedimentCuts": "沉降刀数",
 			"monitor.panel.sedimentConservative": "沉降：保守模式（净节省负反馈）",
 			"monitor.panel.stale": "快照不可达——显示上次数据",
@@ -3073,7 +3319,73 @@ window.__ModuleLoader__.load({
 			"savings.pagePrev": "上一页",
 			"savings.sessions": "会话账本",
 			"savings.money": "省钱估计(缓存分权)",
-			"savings.cumulative": "累计(按 N 次 call)"
+			"savings.cumulative": "累计(按 N 次 call)",
+			"statusHeader.title": "当前状态",
+			"statusHeader.profile": "生效档位",
+			"statusHeader.threshold": "触发水位",
+			"statusHeader.netSaved": "净节省",
+			"statusHeader.mode": "轮尾沉降",
+			"statusHeader.routePending": "待配端点",
+			"sediment.mode": "模式",
+			"sediment.mechanical": "机械",
+			"sediment.llmFirst": "LLM 优先",
+			"sediment.modeNeedsRoute": "已选「LLM 优先」，但折叠路由没有端点——每回合不会调用模型。",
+			"sediment.goRouting": "去「路由与费用」配端点",
+			"group.profiles": "档位",
+			"group.threshold": "触发水位",
+			"group.capabilities": "能力开关",
+			"group.routing": "路由与费用",
+			"group.advanced": "高级",
+			"group.collapse": "收起",
+			"group.expand": "展开",
+			"profileGroup.main": "主力档位",
+			"profileGroup.advanced": "成本优化",
+			"profileGroup.experimental": "实验与对照",
+			"capabilities.title": "能力开关矩阵",
+			"capabilities.capability": "能力",
+			"capabilities.impact": "影响",
+			"capabilities.state": "状态",
+			"capabilities.locked": "需切到「TokenPilot 启发」档位",
+			"capabilities.on": "开",
+			"capabilities.off": "关",
+			"capabilities.cardMergeKnobs": "只读：最多 {maxCards} 张 / 最小 {minTokens} tok / 回本 {breakEven} 轮",
+			"capabilities.code-skeleton": "代码骨架",
+			"capabilities.code-skeleton.impact": "大段代码保留结构骨架而非全文",
+			"capabilities.code-skeleton.hint": "独立开关，默认开；与档位无关。",
+			"capabilities.sediment": "轮尾沉降",
+			"capabilities.sediment.impact": "整个回合压成一张沉降卡",
+			"capabilities.sediment.hint": "模式可选机械（零 LLM）或 LLM 优先（先调模型，失败退机械）。",
+			"capabilities.monitor-panel": "监控面板",
+			"capabilities.monitor-panel.impact": "显示浮窗，不改变压缩行为",
+			"capabilities.monitor-panel.hint": "只影响可见性。",
+			"capabilities.dedupe": "去重指针",
+			"capabilities.dedupe.impact": "重复工具结果改写成指针",
+			"capabilities.dedupe.hint": "仅在「TokenPilot 启发」档位生效。",
+			"capabilities.summary-locator": "摘要定位",
+			"capabilities.summary-locator.impact": "为摘要补上原文定位",
+			"capabilities.summary-locator.hint": "仅在「TokenPilot 启发」档位生效。",
+			"capabilities.prefix-stabilizer": "前缀稳定",
+			"capabilities.prefix-stabilizer.impact": "减少前缀抖动带来的缓存失效",
+			"capabilities.prefix-stabilizer.hint": "仅在「TokenPilot 启发」档位生效。",
+			"capabilities.read-state": "读取状态",
+			"capabilities.read-state.impact": "压缩读取类结果的重复回读",
+			"capabilities.read-state.hint": "仅在「TokenPilot 启发」档位生效。",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "合并相邻小卡片（实验性）",
+			"capabilities.card-merge.hint": "只读展示三个阈值。",
+			"routing.title": "路由与费用",
+			"routing.description": "所有可能产生模型调用的路径都在这里；没配端点就不会花钱。",
+			"routing.foldRoute": "沉降叙事路由",
+			"routing.estimatorRoute": "估计器路由",
+			"routing.estimatorNote": "仅「TokenPilot 启发」档位使用",
+			"routing.costNote": "宿主模型路由与对话共用 provider/model：每落一次沉降就多一次调用费用。",
+			"routing.foldMissing": "沉降已设为「LLM 优先」但折叠路由为空：运行时按未配置降级为机械（零调用）。",
+			"autoCompact.effective": "生效值",
+			"custom.resetConfirm": "确定重置自定义策略？",
+			"intentRetired.title": "回合末意图摘要已退役",
+			"intentRetired.description": "该能力已并入轮尾沉降。原先开启的用户已自动迁移到「LLM 优先」；迁移只迁开关、不复制端点（零调用即零成本的安全落点）。",
+			"intentRetired.goRouting": "去「路由与费用」配端点",
+			"intentRetired.dismiss": "知道了"
 		};
 		/** English copy matching every simplified Chinese selector key. */
 		const en = {
@@ -3157,11 +3469,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "Turn-tail sedimentation",
 			"sediment.enabled.on": "On",
 			"sediment.enabled.off": "Off (default)",
-			"intentSummary.title": "Turn-tail intent summary",
-			"intentSummary.description": "When on, the turn-boundary postflight folds the consumed increment into intent-summary blocks by semantic role: read-class tool results become one-line target/scale records and write-class keep skeleton heads plus verbatim error lines, landing on the next pressure round through the ordinary fold pipeline. Only fires when the growth gate passes (live surface >45% and >50K tokens grown since the last fold). Applies to new sessions; override the current one with /ctx-summary off|on|status.",
-			"intentSummary.enabled": "Turn-tail intent summary",
-			"intentSummary.enabled.on": "On",
-			"intentSummary.enabled.off": "Off (default)",
 			"monitor.fab.title": "Compression monitor",
 			"monitor.panel.title": "Compression monitor",
 			"monitor.panel.net": "Net Δ",
@@ -3179,15 +3486,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "Context occupancy reached {pct}% — nearing the catastrophic-forgetting zone; consider compressing or trimming history",
 			"monitor.panel.cacheHit": "Cache hit rate",
 			"monitor.panel.cost": "Cost (actual / saved est.)",
-			"monitor.panel.intent": "Intent summary",
-			"monitor.panel.overrideHint": "Session override",
-			"monitor.panel.overridePrefix": "Session override",
-			"monitor.panel.resume": "Resume",
-			"monitor.panel.disable": "Disable",
-			"monitor.panel.stateOn": "on",
-			"monitor.panel.stateOff": "off",
-			"monitor.panel.gateUnknown": "not evaluated yet",
-			"monitor.panel.lastFold": "Last fold",
 			"monitor.panel.sedimentCuts": "Sediment cuts",
 			"monitor.panel.sedimentConservative": "Sediment: conservative mode (net-savings feedback)",
 			"monitor.panel.stale": "Snapshot unreachable — showing last data",
@@ -3248,7 +3546,73 @@ window.__ModuleLoader__.load({
 			"savings.pagePrev": "Prev",
 			"savings.sessions": "Session ledger",
 			"savings.money": "Money saved (cache-weighted)",
-			"savings.cumulative": "Cumulative (across N calls)"
+			"savings.cumulative": "Cumulative (across N calls)",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/locales/de.ts
@@ -3323,11 +3687,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "Wendelsenkung",
 			"sediment.enabled.on": "Ein",
 			"sediment.enabled.off": "Aus (Standard)",
-			"intentSummary.title": "Abschluss-Zusammenfassung (Turn-Tail)",
-			"intentSummary.description": "Aktiviert faltet der Turn-Abschluss den verbrauchten Zuwachs nach semantischen Rollen zu Intent-Zusammenfassungsblöcken: Lese-Tool-Ergebnisse werden zu Einzeilern mit Ziel/Umfang, die Schreibklasse behält Skelettköpfe plus wörtliche Fehlerzeilen; die Landung erfolgt in der nächsten Druckrunde über die gewöhnliche Falt-Pipeline. Zündet nur, wenn die Wachstumsschwelle passiert ist (live Oberfläche >45 % und >50K Token seit der letzten Faltung). Gilt für neue Sitzungen; die aktuelle lässt sich mit /ctx-summary off|on|status übersteuern.",
-			"intentSummary.enabled": "Abschluss-Zusammenfassung",
-			"intentSummary.enabled.on": "Ein",
-			"intentSummary.enabled.off": "Aus (Standard)",
 			"monitor.fab.title": "Komprimierungs-Monitor",
 			"monitor.panel.title": "Komprimierungs-Monitor",
 			"monitor.panel.net": "Sitzung Netto Δ",
@@ -3345,15 +3704,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "Kontextbelegung bei {pct}% — nahe der katastrophalen Vergessenszone; Komprimieren oder Kürzen des Verlaufs empfohlen",
 			"monitor.panel.cacheHit": "Cache-Trefferquote",
 			"monitor.panel.cost": "Kosten (ist / gespart gesch.)",
-			"monitor.panel.intent": "Intent-Zusammenfassung",
-			"monitor.panel.overrideHint": "Sitzungs-Übersteuerung",
-			"monitor.panel.overridePrefix": "Sitzungs-Übersteuerung",
-			"monitor.panel.resume": "Fortsetzen",
-			"monitor.panel.disable": "Deaktivieren",
-			"monitor.panel.stateOn": "ein",
-			"monitor.panel.stateOff": "aus",
-			"monitor.panel.gateUnknown": "noch nicht bewertet",
-			"monitor.panel.lastFold": "Letzte Faltung",
 			"monitor.panel.sedimentCuts": "Sediment-Schnitte",
 			"monitor.panel.sedimentConservative": "Sediment: konservativer Modus (Netto-Spar-Rückkopplung)",
 			"monitor.panel.stale": "Snapshot nicht erreichbar — letzte Daten",
@@ -3425,7 +3775,73 @@ window.__ModuleLoader__.load({
 			"llm.route.direct": "direkter Endpunkt {route} (lokal empfohlen)",
 			"llm.hostWarning": "Ein Kanal läuft noch auf dem Host-Modell: Kompression und Konversation teilen ein provider/model, jeder Schnitt/jede Faltung verbraucht Konversations-Tokens und Kosten.",
 			"llm.foldHint": "Die zwei Faltungsstufen kommen aus der Deployment-Konfiguration: sediment.foldMode: direct mit foldBaseUrl + foldStrata* (≤2K Eingabe) und foldLocal35* (2–8K Eingabe).",
-			"estimator.hostWarning": "Der Host-Kanal teilt provider/model mit der Konversation: Schätzer-Aufrufe verbrauchen Konversations-Tokens und Kosten. Lokalen direkten Endpunkt bevorzugen."
+			"estimator.hostWarning": "Der Host-Kanal teilt provider/model mit der Konversation: Schätzer-Aufrufe verbrauchen Konversations-Tokens und Kosten. Lokalen direkten Endpunkt bevorzugen.",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/locales/es.ts
@@ -3500,11 +3916,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "Sedimentación de fin de turno",
 			"sediment.enabled.on": "Activado",
 			"sediment.enabled.off": "Desactivado (predeterminado)",
-			"intentSummary.title": "Resumen de intención al cierre del turno",
-			"intentSummary.description": "Al activarlo, el postflight de cierre de turno pliega el incremento consumido en bloques de resumen de intención por rol semántico: los resultados de herramientas de lectura se convierten en registros de una línea con objetivo/escala y los de escritura conservan la cabecera de esqueleto más las líneas de error textuales; aterriza en la siguiente ronda de presión por el conducto de plegado normal. Solo se dispara si se supera la puerta de crecimiento (superficie activa >45 % y >50K tokens desde el último plegado). Aplica a sesiones nuevas; la actual se gobierna con /ctx-summary off|on|status.",
-			"intentSummary.enabled": "Resumen de intención al cierre",
-			"intentSummary.enabled.on": "Sí",
-			"intentSummary.enabled.off": "No (predeterminado)",
 			"monitor.fab.title": "Monitor de compresión",
 			"monitor.panel.title": "Monitor de compresión",
 			"monitor.panel.net": "Sesión neto Δ",
@@ -3522,15 +3933,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "La ocupación del contexto alcanzó el {pct} % — cerca de la zona de olvido catastrófico; se recomienda comprimir o recortar el historial",
 			"monitor.panel.cacheHit": "Tasa de acierto de caché",
 			"monitor.panel.cost": "Coste (real / ahorro est.)",
-			"monitor.panel.intent": "Resumen de intención",
-			"monitor.panel.overrideHint": "Invalidación de sesión",
-			"monitor.panel.overridePrefix": "Invalidación de sesión",
-			"monitor.panel.resume": "Reanudar",
-			"monitor.panel.disable": "Desactivar",
-			"monitor.panel.stateOn": "sí",
-			"monitor.panel.stateOff": "no",
-			"monitor.panel.gateUnknown": "aún sin evaluar",
-			"monitor.panel.lastFold": "Último plegado",
 			"monitor.panel.sedimentCuts": "Cortes de sedimento",
 			"monitor.panel.sedimentConservative": "Sedimento: modo conservador (retroalimentación de ahorro neto)",
 			"monitor.panel.stale": "Instantánea inalcanzable — se muestran los últimos datos",
@@ -3602,7 +4004,73 @@ window.__ModuleLoader__.load({
 			"llm.route.direct": "endpoint directo {route} (local recomendado)",
 			"llm.hostWarning": "Algún canal sigue en el modelo anfitrión: compresión y conversación comparten un mismo provider/model, cada recorte/plegado gasta tokens y coste de conversación.",
 			"llm.foldHint": "Los dos niveles de plegado vienen de la configuración de despliegue: sediment.foldMode: direct con foldBaseUrl + foldStrata* (entrada ≤2K) y foldLocal35* (entrada 2–8K).",
-			"estimator.hostWarning": "El canal anfitrión comparte provider/model con la conversación: las llamadas del estimador gastan tokens y coste. Prefiere un endpoint local directo."
+			"estimator.hostWarning": "El canal anfitrión comparte provider/model con la conversación: las llamadas del estimador gastan tokens y coste. Prefiere un endpoint local directo.",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/locales/fr.ts
@@ -3677,11 +4145,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "Sédimentation de fin de tour",
 			"sediment.enabled.on": "Activé",
 			"sediment.enabled.off": "Désactivé (par défaut)",
-			"intentSummary.title": "Résumé d'intention en fin de tour",
-			"intentSummary.description": "Activé, le postflight de fin de tour plie l'incrément consommé en blocs de résumé d'intention par rôle sémantique : les résultats d'outils de lecture deviennent des enregistrements une-ligne objectif/échelle, les écrits gardent la tête de squelette plus les lignes d'erreur verbatim ; l'atterrissage se fait au prochain tour de pression via le pipeline de pliage habituel. Ne se déclenche que si la porte de croissance passe (surface active >45 % et >50K tokens depuis le dernier pliage). S'applique aux nouvelles sessions ; la session courante se pilote avec /ctx-summary off|on|status.",
-			"intentSummary.enabled": "Résumé d'intention en fin de tour",
-			"intentSummary.enabled.on": "Activé",
-			"intentSummary.enabled.off": "Désactivé (par défaut)",
 			"monitor.fab.title": "Monitor de compression",
 			"monitor.panel.title": "Monitor de compression",
 			"monitor.panel.net": "Session net Δ",
@@ -3699,15 +4162,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "Occupation du contexte à {pct} % — zone de perte de contexte imminente ; pensez à lancer une compression ou à réduire les anciens échanges",
 			"monitor.panel.cacheHit": "Taux de réussite du cache",
 			"monitor.panel.cost": "Coût (réel / écon. est.)",
-			"monitor.panel.intent": "Résumé d'intention",
-			"monitor.panel.overrideHint": "Priorité de session",
-			"monitor.panel.overridePrefix": "Priorité de session",
-			"monitor.panel.resume": "Reprendre",
-			"monitor.panel.disable": "Désactiver",
-			"monitor.panel.stateOn": "activé",
-			"monitor.panel.stateOff": "désactivé",
-			"monitor.panel.gateUnknown": "pas encore évalué",
-			"monitor.panel.lastFold": "Dernier pliage",
 			"monitor.panel.sedimentCuts": "Coupes de sédimentation",
 			"monitor.panel.sedimentConservative": "Sédimentation : mode conservateur (rétroaction sur économie nette)",
 			"monitor.panel.stale": "Instantané injoignable — dernières données",
@@ -3779,7 +4233,73 @@ window.__ModuleLoader__.load({
 			"llm.route.direct": "point de terminaison direct {route} (local recommandé)",
 			"llm.hostWarning": "Un canal reste sur le modèle hôte : la compression et la conversation partagent un même provider/model, chaque découpe/pliage dépense des tokens et des frais de conversation.",
 			"llm.foldHint": "Les deux paliers de pliage viennent de la configuration de déploiement : sediment.foldMode: direct avec foldBaseUrl + foldStrata* (≤2K d’entrée) et foldLocal35* (2–8K d’entrée).",
-			"estimator.hostWarning": "Le canal hôte partage provider/model avec la conversation : les appels de l’estimateur dépensent tokens et frais de conversation. Préférez un point de terminaison local direct."
+			"estimator.hostWarning": "Le canal hôte partage provider/model avec la conversation : les appels de l’estimateur dépensent tokens et frais de conversation. Préférez un point de terminaison local direct.",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/locales/it.ts
@@ -3854,11 +4374,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "Sedimentazione di fine turno",
 			"sediment.enabled.on": "Attiva",
 			"sediment.enabled.off": "Disattiva (predefinito)",
-			"intentSummary.title": "Riepilogo di intento a fine turno",
-			"intentSummary.description": "Quando attivo, il postflight di fine turno piega l'incremento consumato in blocchi di riepilogo di intento per ruolo semantico: i risultati degli strumenti di lettura diventano record a riga singola obiettivo/scala, quelli di scrittura mantengono la testa dello scheletro più le righe di errore testuali; atterra al prossimo round di pressione tramite la pipeline di piegatura ordinaria. Si attiva solo se la soglia di crescita passa (superficie attiva >45% e >50K token dall'ultima piegatura). Vale per le nuove sessioni; quella corrente si governa con /ctx-summary off|on|status.",
-			"intentSummary.enabled": "Riepilogo di intento a fine turno",
-			"intentSummary.enabled.on": "On",
-			"intentSummary.enabled.off": "Off (predefinito)",
 			"monitor.fab.title": "Monitor compressione",
 			"monitor.panel.title": "Monitor compressione",
 			"monitor.panel.net": "Sessione netto Δ",
@@ -3876,15 +4391,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "Occupazione del contesto al {pct}% — vicini alla zona di dimenticanza catastrofica; consigliato comprimere o tagliare la cronologia",
 			"monitor.panel.cacheHit": "Tasso di hit della cache",
 			"monitor.panel.cost": "Costo (effettivo / stimo)",
-			"monitor.panel.intent": "Riepilogo di intento",
-			"monitor.panel.overrideHint": "Override di sessione",
-			"monitor.panel.overridePrefix": "Override di sessione",
-			"monitor.panel.resume": "Riprendi",
-			"monitor.panel.disable": "Disattiva",
-			"monitor.panel.stateOn": "on",
-			"monitor.panel.stateOff": "off",
-			"monitor.panel.gateUnknown": "non ancora valutato",
-			"monitor.panel.lastFold": "Ultima piegatura",
 			"monitor.panel.sedimentCuts": "Tagli di sedimentazione",
 			"monitor.panel.sedimentConservative": "Sedimentazione: modalità conservativa (feedback su risparmio netto)",
 			"monitor.panel.stale": "Snapshot non raggiungibile — ultimi dati",
@@ -3956,7 +4462,73 @@ window.__ModuleLoader__.load({
 			"llm.route.direct": "endpoint diretto {route} (locale consigliato)",
 			"llm.hostWarning": "Un canale è ancora sul modello host: compressione e conversazione condividono lo stesso provider/model, ogni taglio/piegatura spende token e costi della conversazione.",
 			"llm.foldHint": "I due livelli di piegatura vengono dalla configurazione di deployment: sediment.foldMode: direct con foldBaseUrl + foldStrata* (input ≤2K) e foldLocal35* (input 2–8K).",
-			"estimator.hostWarning": "Il canale host condivide provider/model con la conversazione: le chiamate dello stimatore spendono token e costi. Preferisci un endpoint locale diretto."
+			"estimator.hostWarning": "Il canale host condivide provider/model con la conversazione: le chiamate dello stimatore spendono token e costi. Preferisci un endpoint locale diretto.",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/locales/ja.ts
@@ -4031,11 +4603,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "ターン末尾沈降",
 			"sediment.enabled.on": "オン",
 			"sediment.enabled.off": "オフ（デフォルト）",
-			"intentSummary.title": "ターン末尾インテント要約",
-			"intentSummary.description": "有効にすると、ターン境界のポストフライトが消費済み増分を意味役割ごとにインテント要約ブロックへ折り畳みます。読み系ツール結果は目標/規模の 1 行レコードに、書き系は骨格ヘッダーと逐語エラー行を保持し、次の圧力ラウンドで通常の折り畳みパイプラインを通じて着地します。成長ゲート（ライブ表面 >45%、前回の折り畳みから >50K トークン増）を通過したときだけ発火します。変更は新セッションに適用され、現セッションは /ctx-summary off|on|status で上書きできます。",
-			"intentSummary.enabled": "ターン末尾インテント要約",
-			"intentSummary.enabled.on": "オン",
-			"intentSummary.enabled.off": "オフ（既定）",
 			"monitor.fab.title": "圧縮モニター",
 			"monitor.panel.title": "圧縮モニター",
 			"monitor.panel.net": "セッション純節約 Δ",
@@ -4053,15 +4620,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "コンテキスト占有が {pct}% に達しました——壊滅的忘却ゾーンに近づいています。圧縮または履歴の削減を推奨",
 			"monitor.panel.cacheHit": "キャッシュ ヒット率",
 			"monitor.panel.cost": "コスト（実績 / 節約概算）",
-			"monitor.panel.intent": "インテント要約",
-			"monitor.panel.overrideHint": "セッション上書き",
-			"monitor.panel.overridePrefix": "セッション上書き",
-			"monitor.panel.resume": "再開",
-			"monitor.panel.disable": "停止",
-			"monitor.panel.stateOn": "オン",
-			"monitor.panel.stateOff": "オフ",
-			"monitor.panel.gateUnknown": "未評価",
-			"monitor.panel.lastFold": "最後の折り畳み",
 			"monitor.panel.sedimentCuts": "沈降カット数",
 			"monitor.panel.sedimentConservative": "沈降：保守モード（正味節約の負帰還）",
 			"monitor.panel.stale": "スナップショット到達不能——前回データを表示",
@@ -4133,7 +4691,73 @@ window.__ModuleLoader__.load({
 			"llm.route.direct": "直接接続エンドポイント {route}（ローカル推奨）",
 			"llm.hostWarning": "宿主モデルのままのチャネルがあります：圧縮と会話が同じ provider/model を共有し、トリム/折り畳みのたびに会話トークンと費用を消費します。",
 			"llm.foldHint": "折り畳みの 2 段エンドポイントはデプロイ設定で指定します：sediment.foldMode: direct + foldBaseUrl + foldStrata*（≤2K 入力）と foldLocal35*（2〜8K 入力）。",
-			"estimator.hostWarning": "宿主チャネルは会話と provider/model を共有します：推定呼び出しが会話トークンと費用を消費します。ローカル直接エンドポイントを推奨します。"
+			"estimator.hostWarning": "宿主チャネルは会話と provider/model を共有します：推定呼び出しが会話トークンと費用を消費します。ローカル直接エンドポイントを推奨します。",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/locales/ko.ts
@@ -4208,11 +4832,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "턴 끝 침전",
 			"sediment.enabled.on": "켜기",
 			"sediment.enabled.off": "끄기(기본)",
-			"intentSummary.title": "턴 말머리 인텐트 요약",
-			"intentSummary.description": "켜면 턴 경계 포스트플라이트가 소비된 증분을 의미 역할별 인텐트 요약 블록으로 접습니다. 읽기 도구 결과는 목표/규모 한 줄 레코드가 되고 쓰기는 골격 헤더와 원문 오류 줄을 유지하며, 다음 압력 라운드에서 기존 접기 파이프라인을 통해 착지합니다. 성장 게이트(라이브 표면 >45%, 마지막 접기 이후 >50K 토큰 증가)를 통과할 때만 발동합니다. 새 세션에 적용되며, 현재 세션은 /ctx-summary off|on|status 로 임시 전환할 수 있습니다.",
-			"intentSummary.enabled": "턴 말머리 인텐트 요약",
-			"intentSummary.enabled.on": "켜기",
-			"intentSummary.enabled.off": "끄기(기본)",
 			"monitor.fab.title": "압축 모니터",
 			"monitor.panel.title": "압축 모니터",
 			"monitor.panel.net": "세션 순절감 Δ",
@@ -4230,15 +4849,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "컨텍스트 점유가 {pct}%에 도달——치명적 망각 구간에 근접, 압축이나 기록 정리를 권장",
 			"monitor.panel.cacheHit": "캐시 적중률",
 			"monitor.panel.cost": "비용 (실제 / 절감 추정)",
-			"monitor.panel.intent": "인텐트 요약",
-			"monitor.panel.overrideHint": "세션 재정의",
-			"monitor.panel.overridePrefix": "세션 재정의",
-			"monitor.panel.resume": "재개",
-			"monitor.panel.disable": "중지",
-			"monitor.panel.stateOn": "켬",
-			"monitor.panel.stateOff": "끔",
-			"monitor.panel.gateUnknown": "아직 평가 안 됨",
-			"monitor.panel.lastFold": "마지막 접기",
 			"monitor.panel.sedimentCuts": "침전 컷 수",
 			"monitor.panel.sedimentConservative": "침전: 보수 모드(순 절약 피드백)",
 			"monitor.panel.stale": "스냅샷 도달 불가——이전 데이터 표시",
@@ -4310,7 +4920,73 @@ window.__ModuleLoader__.load({
 			"llm.route.direct": "직접 엔드포인트 {route}(로컬 권장)",
 			"llm.hostWarning": "아직 호스트 모델을 쓰는 채널이 있습니다: 압축과 대화가 같은 provider/model을 공유하며 트림/접기마다 대화 토큰과 비용을 씁니다.",
 			"llm.foldHint": "접기의 두 계층 엔드포인트는 배포 설정에서 지정합니다: sediment.foldMode: direct + foldBaseUrl + foldStrata*(≤2K 입력)와 foldLocal35*(2~8K 입력).",
-			"estimator.hostWarning": "호스트 채널은 대화와 provider/model을 공유합니다: 추정 호출이 대화 토큰과 비용을 씁니다. 로컬 직접 엔드포인트를 권장합니다."
+			"estimator.hostWarning": "호스트 채널은 대화와 provider/model을 공유합니다: 추정 호출이 대화 토큰과 비용을 씁니다. 로컬 직접 엔드포인트를 권장합니다.",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/locales/ru.ts
@@ -4385,11 +5061,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "Оседание конца хода",
 			"sediment.enabled.on": "Вкл",
 			"sediment.enabled.off": "Выкл (по умолчанию)",
-			"intentSummary.title": "Итог намерения в конце хода",
-			"intentSummary.description": "При включении постфлайт на границе хода сворачивает потреблённый прирост в блоки итогов намерения по семантическим ролям: результаты читающих инструментов становятся однострочными записями цель/масштаб, пишущие сохраняют заголовок скелета и дословные строки ошибок; приземляется в следующем раунде давления через обычный конвейер свёртки. Срабатывает только при прохождении шлюза роста (активная поверхность >45% и >50K токенов с последней свёртки). Действует на новые сессии; текущую можно переключить командой /ctx-summary off|on|status.",
-			"intentSummary.enabled": "Итог намерения в конце хода",
-			"intentSummary.enabled.on": "Вкл",
-			"intentSummary.enabled.off": "Выкл (по умолчанию)",
 			"monitor.fab.title": "Монитор сжатия",
 			"monitor.panel.title": "Монитор сжатия",
 			"monitor.panel.net": "Сессия чистое Δ",
@@ -4407,15 +5078,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "Заполнение контекста достигло {pct}% — близко к зоне катастрофического забывания; рекомендуется сжать или обрезать историю",
 			"monitor.panel.cacheHit": "Процент попаданий кэша",
 			"monitor.panel.cost": "Стоимость (факт / эконом. оценка)",
-			"monitor.panel.intent": "Итог намерения",
-			"monitor.panel.overrideHint": "Приоритет сессии",
-			"monitor.panel.overridePrefix": "Приоритет сессии",
-			"monitor.panel.resume": "Возобновить",
-			"monitor.panel.disable": "Отключить",
-			"monitor.panel.stateOn": "вкл",
-			"monitor.panel.stateOff": "выкл",
-			"monitor.panel.gateUnknown": "ещё не оценено",
-			"monitor.panel.lastFold": "Последняя свёртка",
 			"monitor.panel.sedimentCuts": "Осадочных вырезов",
 			"monitor.panel.sedimentConservative": "Оседание: консервативный режим (обратная связь по чистой экономии)",
 			"monitor.panel.stale": "Снимок недоступен — показаны последние данные",
@@ -4487,7 +5149,73 @@ window.__ModuleLoader__.load({
 			"llm.route.direct": "прямая точка {route} (рекомендуется локальная)",
 			"llm.hostWarning": "Есть канал на хост-модели: сжатие и диалог делят один provider/model, каждая обрезка/свёртка тратит токены и деньги диалога.",
 			"llm.foldHint": "Два уровня свёртки задаются в конфигурации развёртывания: sediment.foldMode: direct с foldBaseUrl + foldStrata* (вход ≤2K) и foldLocal35* (вход 2–8K).",
-			"estimator.hostWarning": "Хост-канал делит provider/model с диалогом: вызовы оценщика тратят токены и деньги диалога. Предпочтите локальную прямую точку."
+			"estimator.hostWarning": "Хост-канал делит provider/model с диалогом: вызовы оценщика тратят токены и деньги диалога. Предпочтите локальную прямую точку.",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/locales/pt.ts
@@ -4562,11 +5290,6 @@ window.__ModuleLoader__.load({
 			"sediment.enabled": "Sedimentação ao fim do turno",
 			"sediment.enabled.on": "Ligado",
 			"sediment.enabled.off": "Desligado (padrão)",
-			"intentSummary.title": "Resumo de intenção ao fim do turno",
-			"intentSummary.description": "Quando ativado, a pós-verificação ao fim do turno dobra o incremento consumido em blocos de resumo de intenção por papel semântico: os resultados de ferramentas de leitura viram registros de alvo/escala em uma linha e os de escrita mantêm cabeças de esqueleto mais linhas de erro verbatim, efetivando-se na próxima rodada de pressão pela pipeline de dobra comum. Só dispara quando o portão de crescimento passa (superfície ativa >45% e crescimento >50K tokens desde a última dobra). Aplica-se a novas sessões; substitua a sessão atual com /ctx-summary off|on|status.",
-			"intentSummary.enabled": "Resumo de intenção ao fim do turno",
-			"intentSummary.enabled.on": "Ligado",
-			"intentSummary.enabled.off": "Desligado (padrão)",
 			"monitor.fab.title": "Monitor de compressão",
 			"monitor.panel.title": "Monitor de compressão",
 			"monitor.panel.net": "Δ líquido",
@@ -4584,15 +5307,6 @@ window.__ModuleLoader__.load({
 			"monitor.panel.suggest": "A ocupação de contexto atingiu {pct}% — perto da zona de esquecimento catastrófico; considere comprimir ou aparar o histórico",
 			"monitor.panel.cacheHit": "Taxa de acerto de cache",
 			"monitor.panel.cost": "Custo (real / economia est.)",
-			"monitor.panel.intent": "Resumo de intenção",
-			"monitor.panel.overrideHint": "Substituição da sessão",
-			"monitor.panel.overridePrefix": "Substituição da sessão",
-			"monitor.panel.resume": "Retomar",
-			"monitor.panel.disable": "Desativar",
-			"monitor.panel.stateOn": "ligado",
-			"monitor.panel.stateOff": "desligado",
-			"monitor.panel.gateUnknown": "ainda não avaliado",
-			"monitor.panel.lastFold": "Última dobra",
 			"monitor.panel.sedimentCuts": "Cortes de sedimento",
 			"monitor.panel.sedimentConservative": "Sedimento: modo conservador (retorno de economia líquida)",
 			"monitor.panel.stale": "Snapshot inacessível — mostrando os últimos dados",
@@ -4664,7 +5378,73 @@ window.__ModuleLoader__.load({
 			"llm.route.direct": "endpoint direto {route} (local recomendado)",
 			"llm.hostWarning": "Ainda há canal no modelo hospedeiro: compressão e conversa compartilham o mesmo provider/model, cada corte/dobra gasta tokens e custo da conversa.",
 			"llm.foldHint": "Os dois níveis de dobra vêm da configuração de implantação: sediment.foldMode: direct com foldBaseUrl + foldStrata* (entrada ≤2K) e foldLocal35* (entrada 2–8K).",
-			"estimator.hostWarning": "O canal hospedeiro compartilha provider/model com a conversa: chamadas do estimador gastam tokens e custo. Prefira um endpoint local direto."
+			"estimator.hostWarning": "O canal hospedeiro compartilha provider/model com a conversa: chamadas do estimador gastam tokens e custo. Prefira um endpoint local direto.",
+			"statusHeader.title": "Current state",
+			"statusHeader.profile": "Active profile",
+			"statusHeader.threshold": "Trigger level",
+			"statusHeader.netSaved": "Net saved",
+			"statusHeader.mode": "Turn-tail sediment",
+			"statusHeader.routePending": "route pending",
+			"sediment.mode": "Mode",
+			"sediment.mechanical": "Mechanical",
+			"sediment.llmFirst": "LLM first",
+			"sediment.modeNeedsRoute": "LLM first is selected but the fold route has no endpoint, so no model call happens.",
+			"sediment.goRouting": "Configure it under Routing and cost",
+			"group.profiles": "Profiles",
+			"group.threshold": "Trigger level",
+			"group.capabilities": "Capabilities",
+			"group.routing": "Routing and cost",
+			"group.advanced": "Advanced",
+			"group.collapse": "Collapse",
+			"group.expand": "Expand",
+			"profileGroup.main": "Everyday",
+			"profileGroup.advanced": "Cost-aware",
+			"profileGroup.experimental": "Experimental",
+			"capabilities.title": "Capability matrix",
+			"capabilities.capability": "Capability",
+			"capabilities.impact": "Impact",
+			"capabilities.state": "State",
+			"capabilities.locked": "Requires the TokenPilot-inspired profile",
+			"capabilities.on": "On",
+			"capabilities.off": "Off",
+			"capabilities.cardMergeKnobs": "Read-only: max {maxCards} cards / min {minTokens} tok / break-even {breakEven} turns",
+			"capabilities.code-skeleton": "Code skeleton",
+			"capabilities.code-skeleton.impact": "Keep a structural skeleton instead of the full body",
+			"capabilities.code-skeleton.hint": "Independent switch, on by default; unrelated to the profile.",
+			"capabilities.sediment": "Turn-tail sediment",
+			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
+			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.monitor-panel": "Monitor panel",
+			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
+			"capabilities.monitor-panel.hint": "Visibility only.",
+			"capabilities.dedupe": "Dedupe pointers",
+			"capabilities.dedupe.impact": "Rewrite duplicate tool results as pointers",
+			"capabilities.dedupe.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.summary-locator": "Summary locator",
+			"capabilities.summary-locator.impact": "Add source locators to summaries",
+			"capabilities.summary-locator.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.prefix-stabilizer": "Prefix stabilizer",
+			"capabilities.prefix-stabilizer.impact": "Fewer cache misses from prefix churn",
+			"capabilities.prefix-stabilizer.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.read-state": "Read state",
+			"capabilities.read-state.impact": "Compress repeated re-reads of read results",
+			"capabilities.read-state.hint": "Only active under the TokenPilot-inspired profile.",
+			"capabilities.card-merge": "CardMerge",
+			"capabilities.card-merge.impact": "Merge adjacent small cards (experimental)",
+			"capabilities.card-merge.hint": "Shows the three thresholds read-only.",
+			"routing.title": "Routing and cost",
+			"routing.description": "Every path that can spend a model call lives here; an unconfigured route costs nothing.",
+			"routing.foldRoute": "Sediment narrative route",
+			"routing.estimatorRoute": "Estimator route",
+			"routing.estimatorNote": "Used only by the TokenPilot-inspired profile",
+			"routing.costNote": "A host-model route shares provider/model with the conversation: every landed sediment adds one call.",
+			"routing.foldMissing": "Sediment is LLM first but the fold route is empty: the runtime degrades to mechanical (zero calls).",
+			"autoCompact.effective": "Effective",
+			"custom.resetConfirm": "Reset the custom policy?",
+			"intentRetired.title": "Turn-tail intent summary retired",
+			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
+			"intentRetired.goRouting": "Configure the endpoint",
+			"intentRetired.dismiss": "Got it"
 		};
 		//#endregion
 		//#region src/client/preset-options.ts
@@ -4961,14 +5741,6 @@ window.__ModuleLoader__.load({
 						const response = await fetch(`/api/dsh-context-compression-improved/monitor${query}`, { headers: { "cache-control": "no-cache" } });
 						if (!response.ok) throw new Error(`monitor snapshot ${response.status}`);
 						return await response.json();
-					},
-					applyOverride: async (sessionId, action) => {
-						const query = sessionId === void 0 ? "" : `?sessionId=${encodeURIComponent(sessionId)}`;
-						await fetch(`/api/dsh-context-compression-improved/monitor${query}`, {
-							method: "POST",
-							headers: { "content-type": "application/json" },
-							body: JSON.stringify({ action })
-						});
 					}
 				});
 			} catch (error) {
@@ -5082,8 +5854,30 @@ window.__ModuleLoader__.load({
 					resetPtcCustom: () => writeAndConfirm(() => scope.set("ptcCustom", structuredClone(DEFAULT_PTC_COMPRESSION_POLICY)), (settings) => isCustomCompressionPolicy(settings.ptcCustom) && sameCustomPolicy(settings.ptcCustom, DEFAULT_PTC_COMPRESSION_POLICY)),
 					saveAutoCompact: (thresholdPercent) => writeAndConfirm(() => scope.set("autoCompact", { thresholdPercent }), (settings) => settings.autoCompact.thresholdPercent === thresholdPercent),
 					saveCodeSkeleton: (enabled) => writeAndConfirm(() => scope.set("codeSkeleton", { enabled }), (settings) => settings.codeSkeleton.enabled === enabled),
-					saveSediment: (enabled) => writeAndConfirm(() => scope.set("sediment", { enabled }), (settings) => settings.sediment?.enabled === enabled),
-					saveIntentSummary: (enabled) => writeAndConfirm(() => scope.set("intentSummary", { enabled }), (settings) => settings.intentSummary.enabled === enabled),
+					saveSediment: (enabled) => {
+						const ops = [{
+							path: ["sediment", "enabled"],
+							op: "set",
+							value: enabled
+						}];
+						const current = scope.getSnapshot().value?.sediment;
+						return writeAndConfirm(() => scope.mutate?.(ops) ?? scope.set("sediment", {
+							...current ?? { enabled: false },
+							enabled
+						}), (settings) => settings.sediment?.enabled === enabled);
+					},
+					saveSedimentMode: (mode) => {
+						const ops = [{
+							path: ["sediment", "mode"],
+							op: "set",
+							value: mode
+						}];
+						const current = scope.getSnapshot().value?.sediment;
+						return writeAndConfirm(() => scope.mutate?.(ops) ?? scope.set("sediment", {
+							...current ?? { enabled: false },
+							mode
+						}), (settings) => settings.sediment?.mode === mode);
+					},
 					saveMonitorPanel: (enabled) => writeAndConfirm(() => scope.set("monitorPanel", { enabled }), (settings) => settings.monitorPanel?.enabled === enabled),
 					savePresetOptions: (options) => {
 						const ops = planPresetOptionsOps(scope.getSnapshot().value?.presetOptions, options);

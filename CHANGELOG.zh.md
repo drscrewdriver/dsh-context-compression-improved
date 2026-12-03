@@ -1,5 +1,37 @@
 # 更新日志（fork 新增条目）
 
+## 0.20.0-rc.1 - 2026-12-03（预发布）
+
+**设置页改版（方案 A）+ 明暗双主题 + 意图摘要退役 + 沉降双模式**（plan settings-ia-consolidation）。
+
+### Breaking
+
+- **删除「回合末意图摘要」整条通道**：设置键 `intentSummary`、控件、`/ctx-summary`（无 alias）、监控 `intent` 块、pruner 的 `postflightIntentFoldPass` / `applyPendingIntentFold` 与五张 WeakMap、`runtime/tokenpilot/intent-{gate,range,fold,input-mask}.ts`、`intent-summary-outcome` 审计记录、10 语 locale 的 `intentSummary.*` 键。
+- **自动迁移**：仍带 `intentSummary.enabled === true` 的文档解码为 `sediment{enabled:true, mode:'llm-first'}`；显式写过 `sediment.enabled` / `sediment.mode` 的文档不迁。推导式、不写盘、幂等；`intentSummary` 进「容忍但忽略」白名单，老文档不报错。
+- **迁移不复制端点**：摘要走 `estimatorMode`，沉降叙事走 `foldMode`；未配折叠路由时 `llm-first` 诚实降级为机械（零调用），设置页显示「llm-first · 待配端点 → D 组」。
+
+### 新增
+
+- **`sediment.mode`**：`mechanical`（默认，零 LLM）/ `llm-first`（每回合先调 LLM，失败退机械）。D2 缺省：显式值优先，否则有 `foldMode` → `llm-first`，无则 `mechanical`（升级不静默回退）。
+- **熔断器** `runtime/sediment-fold-breaker.ts`：连续 3 败开 10 分钟，之后半开一次探测。
+- **`onSkip` 新原因**：`llm-unconfigured` / `fold-timeout` / `fold-empty` / `fold-breaker-open`。
+- **设置页 IA**：状态头 + A（4/3/3）+ B 单滑杆（600ms 防抖、失败回滚）+ C 八行矩阵 + D 路由与费用 + E 高级；一次性退役提示条（localStorage `cci.intent-summary-retired.v1`）。
+- **明暗双主题**：`client/` 全量 token 化，新增静态守卫 `tests/theme-tokens.client.spec.ts`。
+
+### 修复
+
+- **D3**：`foldAvailable=true` 但 fold 返回空文本时不再落成 `tier=fold` 空叙事——只有非空 `foldText` 才进 `fold`。
+- **C1**：`sediment.enabled` / `sediment.mode` 改逐路径写（`['sediment','enabled']` / `['sediment','mode']`），不再整段替换丢掉 foldMode/端点。
+
+### 清理
+
+- 删除死模块 `runtime/presets.ts`、`update-checker.ts`、`watchlist.ts`、`conflict-detect.ts`、`client/CutTimeline.tsx`、`client/FieldTooltip.tsx`。
+
+### 测试
+
+- 新增 `tests/runtime/sediment-mode.spec.ts`（D2 解码 + 五格矩阵 + mechanical 零调用）、`tests/runtime/sediment-fold-breaker.spec.ts`、`tests/settings-threshold.client.spec.tsx`、`tests/settings-capabilities.client.spec.tsx`、`tests/theme-tokens.client.spec.ts`；删除三份 intent spec 并把连带断言改到新契约。
+
+
 ## 0.19.0 - 2026-12-02
 
 **沉降只作用于自然结束的 turn**（plan cci-sediment-natural-turn-gate）。

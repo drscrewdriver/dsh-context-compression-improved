@@ -34,12 +34,6 @@ export interface MonitorSnapshotPayload {
   net?: { exact?: unknown; estimated?: unknown }
   usage?: { requests?: unknown; cacheHitRate?: unknown }
   pricing?: { currency?: unknown; actualCost?: unknown; estimatedSavedCost?: unknown }
-  intent?: {
-    override?: 'on' | 'off' | undefined
-    observedEnabled?: boolean | undefined
-    gate?: { floorFraction?: unknown; growthTokens?: unknown }
-    lastFold?: { turn?: unknown; startSeq?: unknown; endSeq?: unknown } | undefined
-  }
   /** 沉降门状态(plan cci-sedimentation-triage T5.1);未观测时 absent。 */
   sediment?: { conservative?: unknown; reason?: unknown; cuts?: unknown }
   context?: { liveTokens?: unknown; contextWindow?: unknown; pct?: unknown }
@@ -70,7 +64,6 @@ export interface MonitorFabDeps {
   /** bind(NS) 的活性翻译器:漏译回退键名,跟随宿主语言切换。 */
   t: (key: string) => string
   fetchSnapshot: (sessionId: string | undefined) => Promise<MonitorSnapshotPayload>
-  applyOverride: (sessionId: string | undefined, action: MonitorAction) => Promise<void>
   sessionIdOf: () => string | undefined
   enabledOf: () => boolean
   /** 首轮轮询延迟(ms);测试注入 1ms 走真实时钟。 */
@@ -87,39 +80,39 @@ export function initMonitorFab(deps: MonitorFabDeps): void {
   style.id = STYLE_ID;
   style.textContent = `
 #${FAB_ID} { position: fixed; z-index: 9999; width: 42px; height: 42px; border-radius: 50%;
-  background: rgba(30,30,32,.72); backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255,255,255,.14); box-shadow: 0 8px 24px rgba(0,0,0,.4);
-  color: #f5f5f7; font-size: 18px; line-height: 40px; text-align: center; cursor: grab;
+  background: var(--dsw-alias-bg-overlay); backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--dsw-alias-border-l3); box-shadow: 0 8px 24px var(--dsw-alias-bg-mask-2);
+  color: var(--dsw-alias-label-primary); font-size: 18px; line-height: 40px; text-align: center; cursor: grab;
   touch-action: none; user-select: none; display: none; transition: transform .18s; }
 #${FAB_ID}:hover { transform: scale(1.08); }
-#${FAB_ID}.lit { display: block; box-shadow: 0 0 0 5px rgba(255,159,10,.28), 0 8px 24px rgba(0,0,0,.4);
+#${FAB_ID}.lit { display: block; box-shadow: 0 0 0 5px var(--dsw-alias-state-warn-tertiary), 0 8px 24px var(--dsw-alias-bg-mask-2);
   animation: dsh-cci-mon-breathe 2.4s ease-in-out infinite; }
-@keyframes dsh-cci-mon-breathe { 0%,100% { box-shadow: 0 0 0 4px rgba(255,159,10,.18), 0 8px 24px rgba(0,0,0,.4); }
-  50% { box-shadow: 0 0 0 8px rgba(255,159,10,.32), 0 8px 24px rgba(0,0,0,.4); } }
+@keyframes dsh-cci-mon-breathe { 0%,100% { box-shadow: 0 0 0 4px var(--dsw-alias-state-warn-tertiary), 0 8px 24px var(--dsw-alias-bg-mask-2); }
+  50% { box-shadow: 0 0 0 8px var(--dsw-alias-state-warn-tertiary), 0 8px 24px var(--dsw-alias-bg-mask-2); } }
 #${PANEL_ID} { position: fixed; z-index: 9998; width: 336px; border-radius: 14px;
-  background: rgba(28,28,30,.78); backdrop-filter: blur(26px) saturate(180%);
-  border: 1px solid rgba(255,255,255,.12); box-shadow: 0 14px 44px rgba(0,0,0,.55);
-  color: #f5f5f7; font-size: 12.5px; opacity: 0; pointer-events: none;
+  background: var(--dsw-alias-bg-overlay); backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid var(--dsw-alias-border-l2); box-shadow: 0 14px 44px var(--dsw-alias-bg-mask-2);
+  color: var(--dsw-alias-label-primary); font-size: 12.5px; opacity: 0; pointer-events: none;
   transform: translateY(10px) scale(.92); transform-origin: 88% 100%;
   transition: opacity .22s cubic-bezier(.16,.8,.3,1.05), transform .22s cubic-bezier(.16,.8,.3,1.1); }
 #${PANEL_ID}.open { opacity: 1; pointer-events: auto; transform: none; }
 #${PANEL_ID} h4 { margin: 0; padding: 10px 14px 8px; font-size: 13px; cursor: grab;
-  touch-action: none; user-select: none; border-bottom: 1px solid rgba(255,255,255,.09); }
+  touch-action: none; user-select: none; border-bottom: 1px solid var(--dsw-alias-border-l2); }
 #${PANEL_ID} .row { display: flex; align-items: center; gap: 8px; padding: 6px 14px; }
-#${PANEL_ID} .row.label { width: 108px; flex: none; color: rgba(245,245,247,.55); }
-#${PANEL_ID} .muted { color: rgba(245,245,247,.55); }
-#${PANEL_ID} .neg { color: #ff9f0a; }
-#${PANEL_ID} button { font: inherit; border-radius: 8px; border: 1px solid rgba(255,255,255,.18);
-  background: rgba(10,132,255,.85); color: #fff; padding: 4px 10px; cursor: pointer; }
+#${PANEL_ID} .row.label { width: 108px; flex: none; color: var(--dsw-alias-label-tertiary); }
+#${PANEL_ID} .muted { color: var(--dsw-alias-label-tertiary); }
+#${PANEL_ID} .neg { color: var(--dsw-alias-state-warn-label); }
+#${PANEL_ID} button { font: inherit; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-on-color); padding: 4px 10px; cursor: pointer; }
 #${PANEL_ID} button.ghost { background: transparent; }
 #${PANEL_ID} button:disabled { opacity: .45; cursor: default; }
-#${PANEL_ID} .stale { padding: 4px 14px 8px; color: #ffd60a; display: none; }
-#${PANEL_ID} .hint { margin: 0; padding: 8px 14px; color: #ffd60a; display: none;
-  border-bottom: 1px solid rgba(255,255,255,.09); }
+#${PANEL_ID} .stale { padding: 4px 14px 8px; color: var(--dsw-alias-state-warn-primary); display: none; }
+#${PANEL_ID} .hint { margin: 0; padding: 8px 14px; color: var(--dsw-alias-state-warn-primary); display: none;
+  border-bottom: 1px solid var(--dsw-alias-border-l2); }
 #${PANEL_ID} .hint.show { display: block; }
 #${PANEL_ID} .stale.show { display: block; }
 #${PANEL_ID} .recent { max-height: 132px; overflow: auto; padding: 2px 14px 8px;
-  color: rgba(245,245,247,.8); white-space: pre-wrap; }
+  color: var(--dsw-alias-label-secondary); white-space: pre-wrap; }
 `;
   document.head.appendChild(style);
 
@@ -141,11 +134,6 @@ export function initMonitorFab(deps: MonitorFabDeps): void {
 <div class="row"><span class="label">${t('monitor.panel.context')}</span><div class="bar"><i data-ctxbar></i></div><span data-ctxpct class="muted">–</span></div>
 <div class="row"><span class="label">${t('monitor.panel.cacheHit')}</span><span data-cache class="muted">–</span></div>
 <div class="row"><span class="label">${t('monitor.panel.cost')}</span><span data-cost class="muted">–</span></div>
-<div class="row"><span class="label">${t('monitor.panel.intent')}</span><span data-intent class="muted">–</span></div>
-<div class="row"><span class="label">${t('monitor.panel.overrideHint')}</span>
-  <button data-overon>${t('monitor.panel.resume')}</button>
-  <button data-overoff class="ghost">${t('monitor.panel.disable')}</button></div>
-<div class="row muted" data-fold style="display:none"></div>
 <div class="row muted" data-sediment style="display:none"></div>
 <div class="stale" data-stale>${t('monitor.panel.stale')}</div>
 <div data-compwrap style="display:none">
@@ -345,22 +333,6 @@ export function initMonitorFab(deps: MonitorFabDeps): void {
       pricing?.actualCost === undefined && pricing?.estimatedSavedCost === undefined
         ? '–'
         : `${pricing?.actualCost ?? '–'} / -${pricing?.estimatedSavedCost ?? '–'} ${String(pricing?.currency ?? '')}`.trim();
-    const intentEl = panel.querySelector('[data-intent]') as HTMLElement;
-    const override = snap.intent?.override;
-    const observed = snap.intent?.observedEnabled;
-    intentEl.textContent = override === 'on' || override === 'off'
-      ? `${t('monitor.panel.overridePrefix')} ${override === 'on' ? t('monitor.panel.stateOn') : t('monitor.panel.stateOff')}`
-      : observed === undefined
-        ? t('monitor.panel.gateUnknown')
-        : observed ? t('monitor.panel.stateOn') : t('monitor.panel.stateOff');
-    const fold = snap.intent?.lastFold;
-    const foldEl = panel.querySelector('[data-fold]') as HTMLElement;
-    if (fold !== undefined && fold !== null && typeof fold === 'object') {
-      foldEl.style.display = '';
-      foldEl.textContent = `${t('monitor.panel.lastFold')} turn ${String(fold.turn ?? '–')}, seq ${String(fold.startSeq ?? '–')}..${String(fold.endSeq ?? '–')}`;
-    } else {
-      foldEl.style.display = 'none';
-    }
     // 沉降门状态行(T5.1)：未观测隐藏；conservative 态优先展示告警语义。
     const sediment = snap.sediment;
     const sedimentEl = panel.querySelector('[data-sediment]') as HTMLElement;
@@ -385,12 +357,6 @@ export function initMonitorFab(deps: MonitorFabDeps): void {
             return `${String(e.component ?? '–')}: ${fmtTokens(e.tokens)}`;
           })
           .join('\n');
-    }
-    for (const [selector, action] of [
-      ['[data-overon]', 'on'],
-      ['[data-overoff]', 'off'],
-    ] as const) {
-      (panel.querySelector(selector) as HTMLButtonElement).disabled = busyAction || override === action;
     }
   };
 
@@ -423,23 +389,5 @@ export function initMonitorFab(deps: MonitorFabDeps): void {
   };
   setTimeout(tick, deps.initialDelayMs ?? 1500);
 
-  const wireOverride = (selector: string, action: MonitorAction): void => {
-    panel.querySelector(selector)?.addEventListener('click', async () => {
-      if (busyAction) return;
-      busyAction = true;
-      try {
-        await deps.applyOverride(deps.sessionIdOf(), action);
-        const sid = deps.sessionIdOf();
-        const snap = await deps.fetchSnapshot(sid);
-        markStale(false);
-        render(snap);
-      } catch {
-        markStale(true);
-      } finally {
-        busyAction = false;
-      }
-    });
-  };
-  wireOverride('[data-overon]', 'on');
-  wireOverride('[data-overoff]', 'off');
+
 }

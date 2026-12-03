@@ -1,4 +1,5 @@
 import { r as RUNTIME_TOOL_NAMES, t as CODE_MODE_OMNIBUS_TOOL_NAMES } from "./tool-names.js";
+import { p as migrateLegacyIntentSummary } from "./profiles.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -411,21 +412,7 @@ function parseCodeSkeletonSettings(value) {
 	return { enabled };
 }
 /**
-* Strictly parse the persisted intentSummary section. Mirrors the codeSkeleton
-* section semantics: absent inherits the lossless `false` default, while a
-* present-but-invalid section is an explicitly invalid document.
-*/
-function parseIntentSummarySettings(value) {
-	if (value === void 0) return { enabled: false };
-	if (!isPlainRecord(value)) throw new TypeError("Context-compression intentSummary must be a plain object");
-	const keys = Object.keys(value);
-	if (keys.length !== 1 || keys[0] !== "enabled") throw new TypeError(`Context-compression intentSummary: expected exactly "enabled", got "${keys.join("\", \"")}"`);
-	const enabled = value.enabled;
-	if (typeof enabled !== "boolean") throw new TypeError("Context-compression intentSummary.enabled must be a boolean");
-	return { enabled };
-}
-/**
-* Strictly parse the persisted monitorPanel section. Mirrors the intentSummary
+* Strictly parse the persisted monitorPanel section. Mirrors the codeSkeleton
 * section semantics: absent inherits the hidden default, while a
 * present-but-invalid section is an explicitly invalid document.
 */
@@ -465,6 +452,7 @@ const DENOISE_DEFAULTS = Object.freeze({
 /** Off defaults for the sediment gate; mirrored browser-side in profiles.ts DEFAULT_SEDIMENT_SETTINGS. */
 const DEFAULT_SEDIMENT_SETTINGS = {
 	enabled: false,
+	mode: "mechanical",
 	granularity: "turn",
 	minClosingTokens: 120,
 	rewriteGuardRatio: 3,
@@ -491,6 +479,7 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 };
 const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"enabled",
+	"mode",
 	"granularity",
 	"minClosingTokens",
 	"rewriteGuardRatio",
@@ -545,6 +534,7 @@ function parseSedimentSettings(value) {
 	if (unknownKey !== void 0) throw new TypeError(`Context-compression sediment: unknown key "${unknownKey}"`);
 	if (value.enabled !== void 0 && typeof value.enabled !== "boolean") throw new TypeError("Context-compression sediment.enabled must be a boolean");
 	if (value.granularity !== void 0 && value.granularity !== "turn" && value.granularity !== "span") throw new TypeError("Context-compression sediment.granularity must be \"turn\" or \"span\"");
+	if (value.mode !== void 0 && value.mode !== "mechanical" && value.mode !== "llm-first") throw new TypeError("Context-compression sediment.mode must be \"mechanical\" or \"llm-first\"");
 	const bounded = [
 		[
 			"minClosingTokens",
@@ -650,6 +640,7 @@ function parseSedimentSettings(value) {
 	for (const [name, entry, min, max] of denoiseBounded) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`);
 	return {
 		enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
+		mode: value.mode ?? ((value.foldMode ?? "") === "" ? "mechanical" : "llm-first"),
 		granularity: value.granularity ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
 		minClosingTokens: value.minClosingTokens ?? DEFAULT_SEDIMENT_SETTINGS.minClosingTokens,
 		rewriteGuardRatio: value.rewriteGuardRatio ?? DEFAULT_SEDIMENT_SETTINGS.rewriteGuardRatio,
@@ -793,7 +784,6 @@ const DEFAULT_CONTEXT_COMPRESSION_SETTINGS = {
 	ptcCustom: structuredClone(DEFAULT_PTC_COMPRESSION_POLICY),
 	autoCompact: { thresholdPercent: AUTO_COMPACT_THRESHOLD_LIMITS.default },
 	codeSkeleton: { enabled: true },
-	intentSummary: { enabled: false },
 	monitorPanel: { enabled: false },
 	sediment: { ...DEFAULT_SEDIMENT_SETTINGS }
 };
@@ -820,15 +810,13 @@ const ContextCompressionSettingsSchema = z.transform(z.any().required(), (value)
 	assertPresentSection(candidate, "ptcCustom", isUsableCustomDocument);
 	const autoCompact = parseAutoCompactSettings(candidate.autoCompact);
 	const codeSkeleton = parseCodeSkeletonSettings(candidate.codeSkeleton);
-	const intentSummary = parseIntentSummarySettings(candidate.intentSummary);
 	const monitorPanel = parseMonitorPanelSettings(candidate.monitorPanel);
-	const sediment = parseSedimentSettings(candidate.sediment);
+	const sediment = migrateLegacyIntentSummary(candidate, parseSedimentSettings(candidate.sediment));
 	const presetOptions = parsePresetOptionsSettings(candidate.presetOptions);
 	return {
 		...contextCompressionSettingsInputSchema(candidate),
 		autoCompact,
 		codeSkeleton,
-		intentSummary,
 		monitorPanel,
 		sediment,
 		...presetOptions === void 0 ? {} : { presetOptions }
@@ -1284,9 +1272,9 @@ function maskSection(masks) {
 * Exported for the clock module to pre-check without building the card.
 */
 function decideNarrativeTier(input, coverageRatio) {
+	if ((input.foldText ?? "").trim() !== "") return "fold";
 	const floor = input.minClosingTokens ?? DEFAULT_MIN_CLOSING_TOKENS;
 	if (estimateTokens(input.closingText) >= floor) return "closing";
-	if (input.foldAvailable) return "fold";
 	if (coverageRatio >= MECHANICAL_ONLY_MIN_COVERAGE) return "mechanical-only";
 	return "skip";
 }
@@ -4119,4 +4107,4 @@ function digestStoreFor(sessionId) {
 	return store;
 }
 //#endregion
-export { PRUNE_MARKER as $, normalizeToolPath as A, linePool as B, isReadToolName as C, buildShallowFooter as D, skeletonFromRead as E, normalizeTerminalText as F, digestKey as G, buildTurnCard as H, reduceFreshToolResult as I, AUTO_COMPACT_THRESHOLD_LIMITS as J, digestMessagesTokens as K, verifyReduction as L, shallowFingerprint as M, historicalPlaceholder as N, classifyShallowSample as O, looksLikeDocument as P, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Q, classifyToolSource as R, visibleTextOf as S, manifestFromCall as T, estimateTokens as U, mergeExtraPatterns as V, renderTurnCard as W, ContextCompressionSettingsSchema as X, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as Y, DEFAULTS as Z, projectContentText as _, isDigestPaused as a, parseContextCompressionSettings as at, pathFromArgs as b, noteSessionSediment as c, CustomCompressionPolicySchema as ct, sessionSedimentFor as d, assertNever as dt, charsForTokens as et, setDigestForceLive as f, deepFreeze as ft, collectTurnMessages as g, takeDigestForceLive as h, isDigestForceLive as i, isValidAutoCompactThresholdPercent as it, renderCheckpointLine as j, evaluateDiscardGuard as k, recordLastCompaction as l, DEFAULT_CUSTOM_COMPRESSION_POLICY as lt, setGlobalDigestConfig as m, digestConfigFor as n, codePointLength as nt, lastCompactionFor as o, resolveConfig as ot, setDigestPaused as p, COMPRESSION_PROFILES as pt, estimateTextTokens as q, digestConfigFromSettings as r, isCompressionProfile as rt, noteSessionDigestConfig as s, resolvePolicy as st, digestStoreFor as t, charsToTokens as tt, releaseSessionDigestConfig as u, resolveCustomPolicy as ut, computeTurnDelta as v, isWriteToolName as w, readRangeFromArgs as x, hasRichContentBlocks as y, blockFailureVerdict as z };
+export { charsForTokens as $, normalizeToolPath as A, mergeExtraPatterns as B, isReadToolName as C, buildShallowFooter as D, skeletonFromRead as E, normalizeTerminalText as F, digestMessagesTokens as G, estimateTokens as H, reduceFreshToolResult as I, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as J, estimateTextTokens as K, verifyReduction as L, shallowFingerprint as M, historicalPlaceholder as N, classifyShallowSample as O, looksLikeDocument as P, PRUNE_MARKER as Q, blockFailureVerdict as R, visibleTextOf as S, manifestFromCall as T, renderTurnCard as U, buildTurnCard as V, digestKey as W, DEFAULTS as X, ContextCompressionSettingsSchema as Y, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Z, projectContentText as _, isDigestPaused as a, resolveConfig as at, pathFromArgs as b, noteSessionSediment as c, DEFAULT_CUSTOM_COMPRESSION_POLICY as ct, sessionSedimentFor as d, deepFreeze as dt, charsToTokens as et, setDigestForceLive as f, COMPRESSION_PROFILES as ft, collectTurnMessages as g, takeDigestForceLive as h, isDigestForceLive as i, parseContextCompressionSettings as it, renderCheckpointLine as j, evaluateDiscardGuard as k, recordLastCompaction as l, resolveCustomPolicy as lt, setGlobalDigestConfig as m, digestConfigFor as n, isCompressionProfile as nt, lastCompactionFor as o, resolvePolicy as ot, setDigestPaused as p, AUTO_COMPACT_THRESHOLD_LIMITS as q, digestConfigFromSettings as r, isValidAutoCompactThresholdPercent as rt, noteSessionDigestConfig as s, CustomCompressionPolicySchema as st, digestStoreFor as t, codePointLength as tt, releaseSessionDigestConfig as u, assertNever as ut, computeTurnDelta as v, isWriteToolName as w, readRangeFromArgs as x, hasRichContentBlocks as y, linePool as z };

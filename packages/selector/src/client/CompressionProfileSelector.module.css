@@ -153,7 +153,7 @@
 .autoCompact {
   margin-top: 24px;
   padding: 16px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
 }
 
@@ -161,10 +161,10 @@
 .llmNotice {
   margin: 12px 0;
   padding: 14px 16px;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  border-left: 4px solid #d97706;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-left: 4px solid var(--dsw-alias-state-warn-primary);
   border-radius: 8px;
-  background: rgba(217, 119, 6, 0.06);
+  background: var(--dsw-alias-state-warn-tertiary);
 }
 
 .btnChip {
@@ -173,7 +173,7 @@
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 999px;
-  border: 1px solid rgba(128, 128, 128, 0.45);
+  border: 1px solid var(--dsw-alias-border-l3);
   background: transparent;
   cursor: pointer;
   color: inherit;
@@ -194,7 +194,7 @@
 .savingsCard {
   margin-top: 14px;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
@@ -208,14 +208,38 @@
   gap: 12px;
 }
 
-.savingsNetPositive strong { color: #30d158; }
-.savingsNetNegative strong { color: #ff9f0a; }
+.savingsNetPositive strong { color: var(--dsw-alias-state-success-primary); }
+.savingsNetNegative strong { color: var(--dsw-alias-state-warn-primary); }
 .savingsMuted { opacity: 0.66; font-size: 0.92em; }
 
 .savingsBreakdown {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--dsw-alias-border-l2);
   margin-top: 4px;
   padding-top: 4px;
 }
 
 .savingsNote { opacity: 0.5; font-size: 0.85em; margin-top: 4px; }
+
+/* ── v0.20.0 settings IA (status header / groups / matrix) ─────────────── */
+.statusHeader { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.statusChip { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; min-width: 96px; }
+.statusChipLabel { font-size: 0.72em; color: var(--dsw-alias-label-tertiary); }
+.statusChipValue { font-weight: 600; }
+.profileGroup { margin-bottom: 10px; }
+.profileGroupHead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.profileGroupTitle { font-size: 0.85em; color: var(--dsw-alias-label-secondary); }
+.thresholdRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.thresholdSlider { flex: 1; min-width: 160px; }
+.matrixTable { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+.matrixTable th, .matrixTable td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--dsw-alias-border-l2); vertical-align: top; }
+.matrixLocked { opacity: 0.55; }
+.matrixModeRow { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.capabilityHint { margin-left: 4px; color: var(--dsw-alias-label-tertiary); cursor: help; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.anchorLink { color: var(--dsw-alias-button-primary-fill); }
+.guideRestartRow { margin: 0 0 10px; }
+@media (max-width: 560px) {
+  .matrixTable thead { display: none; }
+  .matrixTable tr { display: block; border-bottom: 1px solid var(--dsw-alias-border-l2); padding: 6px 0; }
+  .matrixTable th, .matrixTable td { display: block; border: none; padding: 2px 0; }
+}

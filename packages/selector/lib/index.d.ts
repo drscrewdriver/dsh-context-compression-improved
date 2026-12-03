@@ -4,10 +4,8 @@ import { Context } from "@deepseek-ai/cordis";
 //#region src/index.d.ts
 /**
  * Floating-panel monitor route (`GET|POST .../monitor?sessionId=…`):
- *  - GET → the monitor snapshot (savings aggregate + intent control block +
- *    pricing) — the payload shape the panel polls;
- *  - POST → session override action (`{"action":"on"|"off"|"clear"}`),
- *    driving the exact state machine `/ctx-summary` drives.
+ *  - GET → the monitor snapshot (savings aggregate + context/sediment blocks +
+ *    pricing) — the payload shape the panel polls.
  * Registration mirrors the savings route (webServer gate alone, dual channels,
  * single guarded registration); the handler branches on `req.method` because
  * the registration surface is method-agnostic.

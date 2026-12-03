@@ -50,7 +50,7 @@ export function SettingsGroup({ title, badge, defaultOpen, modifiedCount = 0, ch
         <span>{title}</span>
         {badge ? <span style={{ fontSize: '0.75em', opacity: 0.7, marginLeft: 4 }}>[{badge}]</span> : null}
         {modifiedCount > 0 ? (
-          <span style={{ fontSize: '0.75em', background: 'var(--accent, #5b8def)', color: '#fff', borderRadius: 10, padding: '1px 6px', marginLeft: 6 }}>
+          <span style={{ fontSize: '0.75em', background: 'var(--dsw-alias-button-primary-fill)', color: 'var(--dsw-alias-label-on-color)', borderRadius: 10, padding: '1px 6px', marginLeft: 6 }}>
             {modifiedCount} 项已修改
           </span>
         ) : null}

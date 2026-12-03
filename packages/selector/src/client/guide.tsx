@@ -225,21 +225,21 @@ export function resetGuide(ns: string): void {
 }
 
 const GUIDE_CSS = `
-.sgGuide{border:1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.28));background:var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06));border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.sgGuide{border:1px solid var(--dsw-alias-border-l2));background:var(--dsw-alias-bg-layer-2));border-radius:12px;padding:14px 16px;margin:0 0 12px}
 .sgGuideHead{display:flex;align-items:center;gap:8px;margin:0 0 10px}
-.sgGuideTitle{font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary, currentColor)}
-.sgGuideStep{font-size:12px;color:var(--dsw-alias-label-tertiary, rgba(127,127,127,.9));margin-left:auto}
-.sgGuideBody{font-size:13px;line-height:1.6;color:var(--dsw-alias-label-secondary, currentColor);min-height:52px}
-.sgGuideBody b{color:var(--dsw-alias-label-primary, currentColor);font-weight:600}
+.sgGuideTitle{font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.sgGuideStep{font-size:12px;color:var(--dsw-alias-label-tertiary));margin-left:auto}
+.sgGuideBody{font-size:13px;line-height:1.6;color:var(--dsw-alias-label-secondary);min-height:52px}
+.sgGuideBody b{color:var(--dsw-alias-label-primary);font-weight:600}
 .sgGuideDots{display:flex;gap:6px;margin:10px 0 0}
-.sgGuideDot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-border-l2, rgba(127,127,127,.3))}
-.sgGuideDot-on{background:var(--dsw-alias-button-primary-fill, #4d6bfe)}
+.sgGuideDot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-border-l2))}
+.sgGuideDot-on{background:var(--dsw-alias-button-primary-fill)}
 .sgGuideFoot{display:flex;align-items:center;gap:8px;margin:12px 0 0}
-.sgGuideBtn{appearance:none;font:inherit;font-size:12px;padding:5px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.3));background:transparent;color:var(--dsw-alias-label-primary, currentColor);cursor:pointer}
-.sgGuideBtn-primary{background:var(--dsw-alias-button-primary-fill, #4d6bfe);border-color:transparent;color:#fff}
-.sgGuideBtn-skip{margin-right:auto;color:var(--dsw-alias-label-tertiary, rgba(127,127,127,.9));border-color:transparent;text-decoration:underline}
-.sgGuideRestart{appearance:none;font:inherit;font-size:12px;line-height:1.4;padding:4px 12px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.35));background:var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06));color:var(--dsw-alias-label-primary, currentColor);cursor:pointer;text-decoration:none}
-.sgGuideRestart:hover{border-color:var(--dsw-alias-button-primary-fill, #4d6bfe);color:var(--dsw-alias-button-primary-fill, #4d6bfe)}
+.sgGuideBtn{appearance:none;font:inherit;font-size:12px;padding:5px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2));background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.sgGuideBtn-primary{background:var(--dsw-alias-button-primary-fill);border-color:transparent;color:var(--dsw-alias-label-on-color)}
+.sgGuideBtn-skip{margin-right:auto;color:var(--dsw-alias-label-tertiary));border-color:transparent;text-decoration:underline}
+.sgGuideRestart{appearance:none;font:inherit;font-size:12px;line-height:1.4;padding:4px 12px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2));background:var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);cursor:pointer;text-decoration:none}
+.sgGuideRestart:hover{border-color:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-button-primary-fill)}
 `
 
 function injectGuideCss(): void {

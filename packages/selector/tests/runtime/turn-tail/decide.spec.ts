@@ -8,10 +8,10 @@ import {
 } from '../../../src/runtime/turn-tail/decide.ts'
 
 describe('resolveTurnTailMode', () => {
-  it('sediment wins and turns on the fold narrative only with intentSummary', () => {
-    expect(resolveTurnTailMode({ sediment: { enabled: true }, intentSummary: { enabled: false } }))
+  it('sediment wins and turns on the fold narrative from the sediment MODE', () => {
+    expect(resolveTurnTailMode({ sediment: { enabled: true, mode: 'mechanical' } }))
       .toEqual({ mode: 'turn-card', useFold: false, tailRoundsKept: 0 })
-    expect(resolveTurnTailMode({ sediment: { enabled: true }, intentSummary: { enabled: true } }))
+    expect(resolveTurnTailMode({ sediment: { enabled: true, mode: 'llm-first', foldMode: 'direct' } }))
       .toEqual({ mode: 'turn-card', useFold: true, tailRoundsKept: 0 })
   })
 

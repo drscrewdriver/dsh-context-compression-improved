@@ -1,6 +1,6 @@
-import { A as resumeStatsBackfill, B as closeStatsStore, C as chunkTurnMessages, Ct as INTENT_GATE_GROWTH_TOKENS, Dt as getObservedIntentEnabled, E as getStatsBackfillStatus, Et as getLastIntentFold, H as getStatsStore, I as getStatsActiveSessionId, O as kickStatsBackfillOnRouteHit, Ot as getSummaryOverride, P as flushPendingUsageNow, Pt as setSummaryOverride, Rt as resolveOfficialDeepSeekPrice, St as INTENT_GATE_FLOOR_FRACTION, T as discoverBackfillSessionLogs, Tt as getAdvisorState, U as statsPersistenceState, V as ensureStatsStore, W as resolveStatsDshHome, _t as estimateSavingsPricing, a as readCuts, c as buildDigestAsk, dt as unavailableTokenCount, f as scheduleTurnDigest, ft as decodeSessionLogBytes, gt as drsTotalsFragment, ht as buildMonitorSnapshot, j as cancelPendingUsageFlushes, k as pauseStatsBackfill, l as digestQueueDepth, m as denoiseMessages, mt as applySessionOverride, n as readTurnTailDecisions, o as estimateIntegralMoney, pt as deepSeekV4TokenizerForModel, u as digestSchedulerStats, vt as isSessionOverrideAction, w as configureStatsBackfillTrigger, yt as mergeCompositionByComponent, zt as getSavingsLedger } from "./turntail-index.js";
+import { A as getStatsBackfillStatus, B as getStatsActiveSessionId, C as chunkTurnMessages, Dt as resolveOfficialDeepSeekPrice, F as cancelPendingUsageFlushes, G as ensureStatsStore, J as resolveStatsDshHome, K as getStatsStore, M as kickStatsBackfillOnRouteHit, N as pauseStatsBackfill, O as configureStatsBackfillTrigger, Ot as getSavingsLedger, P as resumeStatsBackfill, R as flushPendingUsageNow, W as closeStatsStore, _t as deepSeekV4TokenizerForModel, a as readCuts, bt as estimateSavingsPricing, c as buildDigestAsk, f as scheduleTurnDigest, gt as decodeSessionLogBytes, ht as unavailableTokenCount, k as discoverBackfillSessionLogs, l as digestQueueDepth, m as denoiseMessages, n as readTurnTailDecisions, o as estimateIntegralMoney, q as statsPersistenceState, u as digestSchedulerStats, vt as buildMonitorSnapshot, w as getAdvisorState, xt as mergeCompositionByComponent, yt as drsTotalsFragment } from "./turntail-index.js";
 import { a as noteResolvedSettingsService, i as detectHostGeneration, r as compatLog, s as sessionEvents } from "./tool-result.js";
-import { K as digestMessagesTokens, Q as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, a as isDigestPaused, d as sessionSedimentFor, f as setDigestForceLive, g as collectTurnMessages, i as isDigestForceLive, m as setGlobalDigestConfig, n as digestConfigFor, o as lastCompactionFor, p as setDigestPaused, r as digestConfigFromSettings, t as digestStoreFor } from "./store.js";
+import { G as digestMessagesTokens, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Y as ContextCompressionSettingsSchema, Z as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, a as isDigestPaused, d as sessionSedimentFor, f as setDigestForceLive, g as collectTurnMessages, i as isDigestForceLive, m as setGlobalDigestConfig, n as digestConfigFor, o as lastCompactionFor, p as setDigestPaused, r as digestConfigFromSettings, t as digestStoreFor } from "./store.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -492,96 +492,6 @@ function formatVerifyReport(report) {
 /** 面板命令入口:解析 + 执行 + 文本化。 */
 function verifySessionSavingsLines(input = {}) {
 	return formatVerifyReport(verifySessionSavings(input));
-}
-//#endregion
-//#region src/runtime/summary-command.ts
-const SUMMARY_COMMAND_NAME = "ctx-summary";
-const USAGE$1 = "Usage: /ctx-summary off|on|status";
-/** Parse the raw argument string; `undefined` = unrecognized (usage error). */
-function parseSummaryCommandArgs(rawInput) {
-	const token = rawInput.trim().toLowerCase();
-	if (token === "off" || token === "on" || token === "status") return token;
-}
-function describeFold(sessionId) {
-	const fold = getLastIntentFold(sessionId);
-	if (fold === void 0) return "none";
-	return `turn ${fold.turn}, seq ${fold.startSeq}..${fold.endSeq}`;
-}
-/** Human-facing status line; observability only, never a decision input. */
-function formatSummaryStatus(sessionId) {
-	const override = getSummaryOverride(sessionId);
-	const enabled = getObservedIntentEnabled(sessionId);
-	const enabledText = enabled === void 0 ? "unknown (gate not evaluated yet)" : enabled ? "yes" : "no";
-	return [
-		`ctx-summary status:`,
-		`  override: ${override ?? "default (settings-driven)"}`,
-		`  intentSummary enabled (settings): ${enabledText}`,
-		`  gate: floor >${Math.round(INTENT_GATE_FLOOR_FRACTION * 100)}% of window AND growth >${INTENT_GATE_GROWTH_TOKENS} tokens since last fold`,
-		`  last fold: ${describeFold(sessionId)}`
-	].join("\n");
-}
-/** Resolve the invoking agent's session id (`''` when the host exposes none). */
-function sessionIdOf(agent) {
-	const session = agent?.session;
-	if (session === void 0 || session.id === void 0 || session.id === null) return "";
-	return String(session.id);
-}
-/** Best-effort `CommandDefinitionId` brand; `undefined` on stripped hosts (registered without it). */
-async function loadCommandDefinitionId$1() {
-	try {
-		return (await import("@deepseek-ai/dsh-commands")).CommandDefinitionId;
-	} catch {
-		return;
-	}
-}
-/**
-* Mount `/ctx-summary` for every composed human-command adapter. Never
-* throws: the command is a convenience surface, and a host without the
-* commands service (or with an incompatible registry shape) simply runs
-* without it.
-*/
-function registerSummaryCommand(ctx) {
-	ctx.inject(["commands"], (injected) => {
-		const commands = injected.commands;
-		if (commands === void 0 || typeof commands.register !== "function") return;
-		(async () => {
-			try {
-				const definitionId = await loadCommandDefinitionId$1();
-				await commands.register({
-					name: SUMMARY_COMMAND_NAME,
-					description: "Turn-tail intent summary: temporarily disable/resume or inspect status",
-					...definitionId === void 0 ? {} : { definitionId: definitionId("dsh-context-compression-improved/ctx-summary") },
-					handler: async (invocation) => {
-						const args = parseSummaryCommandArgs(typeof invocation.rawInput === "string" ? invocation.rawInput : "");
-						if (args === void 0) return {
-							kind: "error",
-							text: USAGE$1
-						};
-						const sessionId = sessionIdOf(invocation.agent);
-						if (args === "status") {
-							if (sessionId === "") return {
-								kind: "error",
-								text: "ctx-summary: no session is attached to this invocation"
-							};
-							return {
-								kind: "success",
-								text: formatSummaryStatus(sessionId)
-							};
-						}
-						if (sessionId === "") return {
-							kind: "error",
-							text: "ctx-summary: no session is attached to this invocation"
-						};
-						setSummaryOverride(sessionId, args);
-						return {
-							kind: "success",
-							text: args === "off" ? "ctx-summary: turn-tail intent summary paused for this session (until process restart or `/ctx-summary on`)" : "ctx-summary: turn-tail intent summary resumed for this session (numeric gates still apply)"
-						};
-					}
-				});
-			} catch {}
-		})();
-	});
 }
 //#endregion
 //#region src/runtime/digest/command-port.ts
@@ -2469,10 +2379,8 @@ function monitorStatsBlock(viewSessionId) {
 }
 /**
 * Floating-panel monitor route (`GET|POST .../monitor?sessionId=…`):
-*  - GET → the monitor snapshot (savings aggregate + intent control block +
-*    pricing) — the payload shape the panel polls;
-*  - POST → session override action (`{"action":"on"|"off"|"clear"}`),
-*    driving the exact state machine `/ctx-summary` drives.
+*  - GET → the monitor snapshot (savings aggregate + context/sediment blocks +
+*    pricing) — the payload shape the panel polls.
 * Registration mirrors the savings route (webServer gate alone, dual channels,
 * single guarded registration); the handler branches on `req.method` because
 * the registration surface is method-agnostic.
@@ -2501,58 +2409,6 @@ function registerMonitorRoute(ctx) {
 				const raw = new URL(String(req?.url ?? "/"), "http://localhost").searchParams.get("sessionId");
 				if (typeof raw === "string" && raw.length > 0 && raw.length <= 512) sessionId = raw;
 			} catch {}
-			if (String(req?.method ?? "GET").toUpperCase() === "POST") {
-				const chunks = [];
-				let size = 0;
-				let done = false;
-				const respond = (status, body) => {
-					if (done) return;
-					done = true;
-					resTyped.writeHead(status, {
-						"content-type": "application/json; charset=utf-8",
-						"cache-control": "no-cache"
-					});
-					resTyped.end(JSON.stringify(body));
-				};
-				const reqTyped = req;
-				if (typeof reqTyped?.on !== "function") {
-					respond(400, {
-						ok: false,
-						error: "unreadable request body"
-					});
-					return;
-				}
-				reqTyped.on("data", (chunk) => {
-					size += chunk?.length ?? 0;
-					if (size <= 4096) chunks.push(Buffer.from(chunk ?? /* @__PURE__ */ new Uint8Array()));
-				});
-				reqTyped.on("end", () => {
-					let action;
-					try {
-						action = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}").action;
-					} catch {
-						respond(400, {
-							ok: false,
-							error: "monitor override action must be JSON"
-						});
-						return;
-					}
-					if (!isSessionOverrideAction(action)) {
-						respond(400, {
-							ok: false,
-							error: "monitor override action must be \"on\" | \"off\" | \"clear\""
-						});
-						return;
-					}
-					const { override } = applySessionOverride(sessionId ?? "", action);
-					respond(200, {
-						ok: true,
-						override: override ?? null,
-						sessionScope: sessionId ?? null
-					});
-				});
-				return;
-			}
 			const snapshot = buildMonitorSnapshot(sessionId);
 			const pricing = estimateSavingsPricing(readService, snapshot);
 			resTyped.writeHead(200, {
@@ -2804,7 +2660,6 @@ function apply(ctx, config = {}) {
 		} });
 		wireSettingsBridge(ctx);
 		if (config.advisorReportRoute === true) registerAdvisorReportRoute(ctx);
-		registerSummaryCommand(ctx);
 		setGlobalDigestConfig(digestConfigFromSettings(readCompressionDoc(config)?.sediment));
 		registerCompactCommand(ctx);
 		registerDigestCommand(ctx);

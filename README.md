@@ -79,6 +79,39 @@ Per-seam decisions (landed / skipped + reason + span + tokens before/after + noi
 
 ![Context Compression Selector settings UI](docs/assets/context-compression-selector-settings.png)
 
+
+## Settings page structure (v0.20.0, plan A)
+
+The settings surface is six blocks: status header → A profiles → B trigger level → C capabilities → D routing and cost → E advanced.
+
+- **Status header**: active profile / trigger level / net saved / sediment mode ("route pending" when `llm-first` has no endpoint).
+- **A profiles**: ten profiles in three groups (everyday 4 / cost-aware 3 / experimental 3); experimental is collapsed by default.
+- **B trigger level**: one slider (50–90, presets 70/80/85) plus an effective-value chip; 600 ms debounce and rollback on failure.
+- **C capabilities**: an eight-row table (code skeleton / turn-tail sediment / monitor panel / dedupe pointers / summary locator / prefix stabilizer / read state / CardMerge). The last four are locked unless the TokenPilot-inspired profile is active. The sediment row carries its mode inline.
+- **D routing and cost**: estimator route, sediment fold route, the LLM cost notice, the read-only advisor route and the pricing footnote.
+- **E advanced**: savings card, the Custom/PTC editors and a confirmed "reset custom policy".
+
+Light and dark themes: no colour literal remains under `client/` — everything goes through `--dsw-alias-*`, guarded by `tests/theme-tokens.client.spec.ts`.
+
+### The intent summary is retired (breaking)
+
+The turn-tail intent-summary channel (settings key, controls, `/ctx-summary`, monitor block, pruner postflight and state) is gone in 0.20.0.
+
+- Migration is **derived**: a document that still says `intentSummary.enabled === true` decodes as `sediment{enabled:true, mode:'llm-first'}`; a document that states `sediment.enabled` / `sediment.mode` explicitly is not migrated. Never written back, idempotent.
+- Migration **does not copy endpoints**: the intent summary used `estimatorMode`, the sediment narrative uses `foldMode`; moving the switch alone costs nothing until a route exists, and the page says "llm-first · route pending".
+- Old documents keep decoding: `intentSummary` is tolerated and ignored.
+
+### Sediment has two modes
+
+`sediment.mode` (default rule: explicit value wins, otherwise `llm-first` when `foldMode` is set and `mechanical` when it is not):
+
+| Mode | Behaviour |
+|------|-----------|
+| `mechanical` (default) | Pure mechanical, **zero LLM calls**: qualifying closing → `closing`, else coverage decides `mechanical-only` / `skip` |
+| `llm-first` | **Always asks the LLM first** (not length-gated); failure / timeout / unconfigured / no residual narrative / open breaker → mechanical tiers |
+
+Only three skips: empty `foldMode`, no residual narrative span, or an open breaker. The breaker opens ten minutes after three consecutive failures, then admits one half-open probe (`runtime/sediment-fold-breaker.ts`).
+
 ## Monitoring UI
 
 While compression runs, the plugin gives you a live view of what it saves: a **compression monitor** panel — net/gross savings, offsets, context usage, cache-hit rate, cost estimate, and the turn-tail intent-summary state, with a per-session resume/disable override right in the panel — next to the session's context trend chart.

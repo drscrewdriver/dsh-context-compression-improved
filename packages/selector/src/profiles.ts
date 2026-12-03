@@ -127,14 +127,6 @@ export interface CodeSkeletonSettings {
   enabled: boolean
 }
 
-/**
- * Orthogonal turn-tail intent-summary gate, mirrored browser-safe from the
- * runtime: independent of every profile, default off.
- */
-export interface IntentSummarySettings {
-  enabled: boolean
-}
-
 /** Floating compression-monitor panel (FAB); visibility switch. */
 export interface MonitorPanelSettings {
   enabled: boolean
@@ -147,8 +139,22 @@ export interface MonitorPanelSettings {
  * the off defaults exactly like `monitorPanel`. Session-frozen like every
  * selector setting: edits affect newly observed sessions only.
  */
+/**
+ * Turn-tail sediment narrative mode (R4): `mechanical` is pure mechanical
+ * (zero LLM calls); `llm-first` always asks the LLM first and only falls back
+ * to the mechanical tiers when the route is unconfigured, there is no residual
+ * narrative, the call fails, or the per-session breaker is open.
+ */
+export type SedimentMode = 'mechanical' | 'llm-first'
+
 export interface SedimentSettings {
   enabled: boolean
+  /**
+   * Narrative mode (D2 default): the document value when present, otherwise
+   * `llm-first` if a fold route (`foldMode`) is configured and `mechanical`
+   * when it is not — upgrading never silently downgrades an existing LLM user.
+   */
+  mode?: SedimentMode
   /** Replacement granularity; `span` also serves as the cache-strict fallback. */
   granularity: 'turn' | 'span'
   /** Closing-summary qualification floor (tokens); below it the three-tier narrative fallback engages (R13). */
@@ -224,6 +230,7 @@ const DENOISE_FALLBACKS = Object.freeze({
 /** Off-defaults mirrored browser-safe from the runtime sediment section. */
 export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   enabled: false,
+  mode: 'mechanical',
   granularity: 'turn',
   minClosingTokens: 120,
   rewriteGuardRatio: 3,
@@ -257,10 +264,11 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 export function decodeSedimentSettings(value: unknown): SedimentSettings | undefined {
   if (value === undefined) return { ...DEFAULT_SEDIMENT_SETTINGS }
   if (!isPlainRecord(value)) return undefined
-  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens'])
+  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'mode', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens'])
   if (Object.keys(value).some(key => !allowed.has(key))) return undefined
   if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return undefined
   if (value.granularity !== undefined && value.granularity !== 'turn' && value.granularity !== 'span') return undefined
+  if (value.mode !== undefined && value.mode !== 'mechanical' && value.mode !== 'llm-first') return undefined
   if (value.foldMode !== undefined && value.foldMode !== '' && value.foldMode !== 'host' && value.foldMode !== 'direct') return undefined
   for (const key of ['foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model'] as const) {
     if (value[key] !== undefined && typeof value[key] !== 'string') return undefined
@@ -332,6 +340,10 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     ...value.extraSignalPatterns === undefined
       ? {}
       : { extraSignalPatterns: [...value.extraSignalPatterns as string[]] },
+    // D2: an explicit document value wins; otherwise a configured fold route
+    // implies llm-first, so an existing LLM user never silently degrades.
+    mode: (value.mode as SedimentMode | undefined)
+      ?? (((value.foldMode as string | undefined) ?? '') === '' ? 'mechanical' : 'llm-first'),
     ...(value.foldMode === undefined ? {} : { foldMode: value.foldMode as '' | 'host' | 'direct' }),
     ...(value.foldBaseUrl === undefined ? {} : { foldBaseUrl: value.foldBaseUrl as string }),
     ...(value.foldBaseUrlKey === undefined ? {} : { foldBaseUrlKey: value.foldBaseUrlKey as string }),
@@ -362,6 +374,44 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
   }
 }
 
+/**
+ * D4 legacy migration, shared by BOTH decoders (browser `client/decode.ts` and
+ * the Host `runtime/config.ts` import this one pure function so the two sides
+ * cannot drift):
+ *
+ * a settings document that still carries `intentSummary.enabled === true` — the
+ * retired turn-tail intent-summary gate — is treated as `sediment.enabled =
+ * true, mode = 'llm-first'`, unless the document already states `sediment.enabled`
+ * or `sediment.mode` explicitly (an explicit value always wins: once the user
+ * touched sediment, migration is over).
+ *
+ * Derivation only: nothing here writes the settings document, and the function
+ * is idempotent — decoding the same document twice yields the same result, and
+ * the first sediment write the user performs materialises the migration so it
+ * naturally retires.
+ *
+ * Known gap (announced in the UI/CHANGELOG): intent-summary ran on the
+ * ESTIMATOR route (`estimatorMode`), the sediment narrative runs on the FOLD
+ * route (`foldMode`); migrating the switch does not copy endpoints, so a
+ * migrated `llm-first` on a machine without `foldMode` honestly runs mechanical
+ * (zero cost) and the settings page points at the routing group.
+ */
+export function migrateLegacyIntentSummary(
+  doc: Record<string, unknown>,
+  sediment: SedimentSettings,
+): SedimentSettings {
+  const raw = doc.sediment
+  const explicitEnabled = isPlainRecord(raw) && typeof raw.enabled === 'boolean'
+  const explicitMode = isPlainRecord(raw) && (raw.mode === 'mechanical' || raw.mode === 'llm-first')
+  const legacy = isPlainRecord(doc.intentSummary) && doc.intentSummary.enabled === true
+  if (!legacy) return sediment
+  return {
+    ...sediment,
+    enabled: explicitEnabled ? sediment.enabled : true,
+    mode: explicitMode ? (sediment.mode ?? 'llm-first') : 'llm-first',
+  }
+}
+
 /** Accept only parseable, length-bounded patterns; caps keep one scan linear. */
 function isSafeSignalPattern(entry: string): boolean {
   if (entry.length === 0 || entry.length > 200) return false
@@ -381,16 +431,6 @@ function isSafeSignalPattern(entry: string): boolean {
  */
 export function decodeCodeSkeletonSettings(value: unknown): CodeSkeletonSettings | undefined {
   if (value === undefined) return { enabled: true } // F4: default ON since v0.13.2
-  if (!isPlainRecord(value)) return undefined
-  const keys = Object.keys(value)
-  if (keys.length !== 1 || keys[0] !== 'enabled') return undefined
-  const enabled = (value as Record<string, unknown>).enabled
-  return typeof enabled === 'boolean' ? { enabled } : undefined
-}
-
-/** Browser-safe mirror of the runtime intentSummary section (absent inherits off). */
-export function decodeIntentSummarySettings(value: unknown): IntentSummarySettings | undefined {
-  if (value === undefined) return { enabled: false }
   if (!isPlainRecord(value)) return undefined
   const keys = Object.keys(value)
   if (keys.length !== 1 || keys[0] !== 'enabled') return undefined
@@ -576,8 +616,6 @@ export interface ContextCompressionSettings {
   autoCompact: AutoCompactSettings
   /** Code-skeleton reducer gate captured independently of `profile`. */
   codeSkeleton: CodeSkeletonSettings
-  /** Turn-tail intent-summary gate captured independently of `profile`. */
-  intentSummary: IntentSummarySettings
   /** Floating compression-monitor panel (FAB); absent inherits hidden. */
   monitorPanel?: MonitorPanelSettings
   /** Turn-tail sedimentation gate (plan cci-sedimentation-triage); absent inherits the off defaults. */

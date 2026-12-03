@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.20.0-rc.1 (pre-release, 2026-12-03)
+
+**Settings redesign (plan A) + light/dark tokens + intent-summary retirement + two sediment modes** (plan settings-ia-consolidation).
+
+### Breaking
+
+- **The whole turn-tail intent-summary channel is gone**: the `intentSummary` settings key, its controls, `/ctx-summary` (no alias), the monitor `intent` block, the pruner's `postflightIntentFoldPass` / `applyPendingIntentFold` and its five WeakMaps, the four `runtime/tokenpilot/intent-*.ts` modules, the `intent-summary-outcome` audit record and every `intentSummary.*` locale key in all ten languages.
+- **Automatic migration**: a document that still says `intentSummary.enabled === true` decodes as `sediment{enabled:true, mode:'llm-first'}`; documents that state `sediment.enabled` / `sediment.mode` explicitly are not migrated. Derived, never written back, idempotent; `intentSummary` is tolerated and ignored so old documents keep decoding.
+- **Migration does not copy endpoints**: the summary used `estimatorMode`, the sediment narrative uses `foldMode`; without a fold route `llm-first` honestly degrades to mechanical (zero calls) and the page says "llm-first · route pending → group D".
+
+### Added
+
+- **`sediment.mode`**: `mechanical` (default, zero LLM) / `llm-first` (ask the LLM first every turn, fall back on failure). D2 default: explicit value wins, otherwise `foldMode` set → `llm-first`, else `mechanical`.
+- **Breaker** `runtime/sediment-fold-breaker.ts`: three consecutive failures open it for ten minutes, then one half-open probe.
+- **New `onSkip` reasons**: `llm-unconfigured` / `fold-timeout` / `fold-empty` / `fold-breaker-open`.
+- **Settings IA**: status header + A (4/3/3) + B one slider (600 ms debounce, rollback) + C eight-row matrix + D routing and cost + E advanced; one-time retirement notice (localStorage `cci.intent-summary-retired.v1`).
+- **Light/dark**: the whole `client/` surface is tokenised and guarded by `tests/theme-tokens.client.spec.ts`.
+
+### Fixed
+
+- **D3**: an empty fold result no longer lands as `tier=fold` with no narrative — only a non-empty `foldText` enters the fold tier.
+- **C1**: `sediment.enabled` / `sediment.mode` are written path-addressed (`['sediment','enabled']` / `['sediment','mode']`) instead of replacing the section and erasing foldMode/endpoints.
+
+### Removed
+
+- Dead modules `runtime/presets.ts`, `update-checker.ts`, `watchlist.ts`, `conflict-detect.ts`, `client/CutTimeline.tsx`, `client/FieldTooltip.tsx`.
+
+### Tests
+
+- New `tests/runtime/sediment-mode.spec.ts` (D2 decode + five-cell matrix + mechanical zero-call), `tests/runtime/sediment-fold-breaker.spec.ts`, `tests/settings-threshold.client.spec.tsx`, `tests/settings-capabilities.client.spec.tsx`, `tests/theme-tokens.client.spec.ts`; three intent specs deleted with their assertions moved to the new contract.
+
+
 ## 0.19.0 (2026-12-02)
 
 **Turn-tail sedimentation only runs for a naturally-ended turn** (plan `cci-sediment-natural-turn-gate`).

@@ -1,7 +1,7 @@
-import { $ as emptyResult, At as observeIntentEnabled, D as kickStatsBackfillOnDispose, F as flushUsageOnDispose, Ft as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, G as projectSessionSavings, It as decimalRateNanoUnits, J as dedupePlaceholder, K as DedupeTable, L as reclaimFromTailTrim, Lt as priceOfficialDeepSeekUsage, M as claimFromLand, Mt as recordRecertified, N as claimOffset, Nt as recordScore, Ot as getSummaryOverride, Q as countToolContent, R as scheduleUsageFlush, Rt as resolveOfficialDeepSeekPrice, S as atomicUnits, Tt as getAdvisorState, X as measureForCompaction, Y as flattenPlainText, Z as officialRequestUsage, _ as supersededReadRule, at as sameProviderMeasurementKey, b as foldTier, bt as observeContextUsage, c as buildDigestAsk, ct as CAPACITY_PRESSURE_RATIO, d as releaseSessionDigests, et as nativePruneContent, f as scheduleTurnDigest, g as progressNoticeRule, h as collectNoise, i as countSedimentCuts, it as recoveryMarker, jt as recordIntentFold, kt as invalidateOnTaskChange, lt as countOmittedLines, nt as onlyTextBlocks, ot as summarize, p as dedupeSameTurn, pt as deepSeekV4TokenizerForModel, q as dedupeHash, r as appendCut, rt as pressureCost, s as sampleIntegralBoundary, st as unavailableCount, t as appendTurnTailDecision, tt as onlyTextBlock, ut as countExactCanonicalTextFields, v as FoldRouter, wt as evaluateIntentGate, x as SideChannel, xt as setSedimentObservation, y as buildFoldPrompt, z as setStatsLivePathBusy, zt as getSavingsLedger } from "./turntail-index.js";
+import { $ as flattenPlainText, Ct as setSedimentObservation, D as recordScore, Dt as resolveOfficialDeepSeekPrice, E as recordRecertified, Et as priceOfficialDeepSeekUsage, H as scheduleUsageFlush, I as claimFromLand, L as claimOffset, Ot as getSavingsLedger, Q as dedupePlaceholder, S as atomicUnits, St as observeContextUsage, T as invalidateOnTaskChange, Tt as decimalRateNanoUnits, U as setStatsLivePathBusy, V as reclaimFromTailTrim, X as DedupeTable, Y as projectSessionSavings, Z as dedupeHash, _ as supersededReadRule, _t as deepSeekV4TokenizerForModel, at as onlyTextBlock, b as foldTier, c as buildDigestAsk, ct as recoveryMarker, d as releaseSessionDigests, dt as unavailableCount, et as measureForCompaction, f as scheduleTurnDigest, ft as CAPACITY_PRESSURE_RATIO, g as progressNoticeRule, h as collectNoise, i as countSedimentCuts, it as nativePruneContent, j as kickStatsBackfillOnDispose, lt as sameProviderMeasurementKey, mt as countExactCanonicalTextFields, nt as countToolContent, ot as onlyTextBlocks, p as dedupeSameTurn, pt as countOmittedLines, r as appendCut, rt as emptyResult, s as sampleIntegralBoundary, st as pressureCost, t as appendTurnTailDecision, tt as officialRequestUsage, ut as summarize, v as FoldRouter, w as getAdvisorState, wt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, x as SideChannel, y as buildFoldPrompt, z as flushUsageOnDispose } from "./turntail-index.js";
 import { n as viewToolResult, o as eventBySeq, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
 import { n as PTC_BINDING_NOTE, r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
-import { $ as PRUNE_MARKER, A as normalizeToolPath, B as linePool, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as buildTurnCard, I as reduceFreshToolResult, J as AUTO_COMPACT_THRESHOLD_LIMITS, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, R as classifyToolSource, S as visibleTextOf, T as manifestFromCall, U as estimateTokens, V as mergeExtraPatterns, W as renderTurnCard, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Z as DEFAULTS, a as isDigestPaused, at as parseContextCompressionSettings, c as noteSessionSediment, ct as CustomCompressionPolicySchema, dt as assertNever, et as charsForTokens, ft as deepFreeze, g as collectTurnMessages, it as isValidAutoCompactThresholdPercent, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as DEFAULT_CUSTOM_COMPRESSION_POLICY, nt as codePointLength, ot as resolveConfig, pt as COMPRESSION_PROFILES, q as estimateTextTokens, r as digestConfigFromSettings, rt as isCompressionProfile, s as noteSessionDigestConfig, st as resolvePolicy, tt as charsToTokens, u as releaseSessionDigestConfig, ut as resolveCustomPolicy, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as blockFailureVerdict } from "./store.js";
+import { $ as charsForTokens, A as normalizeToolPath, B as mergeExtraPatterns, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as estimateTokens, I as reduceFreshToolResult, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, K as estimateTextTokens, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, Q as PRUNE_MARKER, R as blockFailureVerdict, S as visibleTextOf, T as manifestFromCall, U as renderTurnCard, V as buildTurnCard, X as DEFAULTS, Y as ContextCompressionSettingsSchema, a as isDigestPaused, at as resolveConfig, c as noteSessionSediment, ct as DEFAULT_CUSTOM_COMPRESSION_POLICY, dt as deepFreeze, et as charsToTokens, ft as COMPRESSION_PROFILES, g as collectTurnMessages, it as parseContextCompressionSettings, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as resolveCustomPolicy, nt as isCompressionProfile, ot as resolvePolicy, q as AUTO_COMPACT_THRESHOLD_LIMITS, r as digestConfigFromSettings, rt as isValidAutoCompactThresholdPercent, s as noteSessionDigestConfig, st as CustomCompressionPolicySchema, tt as codePointLength, u as releaseSessionDigestConfig, ut as assertNever, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as linePool } from "./store.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
 import z from "@deepseek-ai/schemastery";
 import path from "node:path";
@@ -1001,6 +1001,48 @@ var SedimentClock = class {
 		});
 	}
 };
+/** How long an open circuit stays closed to traffic (ms). */
+const FOLD_BREAKER_OPEN_MS = 6e5;
+var SedimentFoldBreaker = class {
+	/** Per-session state; sessions are few and this lives on one pruner instance. */
+	states = /* @__PURE__ */ new Map();
+	/**
+	* Whether the fold channel must NOT be called for this session right now.
+	* Reaching the end of an open window flips the state to half-open: one probe
+	* call is admitted immediately (returning false once), and the following
+	* `note` decides whether the circuit closes or re-opens.
+	*/
+	isOpen(sessionId, now = Date.now()) {
+		const state = this.states.get(sessionId);
+		if (state === void 0 || state.openUntil === 0) return false;
+		if (now < state.openUntil) return true;
+		state.openUntil = 0;
+		state.failures = 2;
+		return false;
+	}
+	/** Record one fold attempt outcome (`ok` = the call returned usable text). */
+	note(sessionId, ok, now = Date.now()) {
+		let state = this.states.get(sessionId);
+		if (state === void 0) {
+			state = {
+				failures: 0,
+				openUntil: 0
+			};
+			this.states.set(sessionId, state);
+		}
+		if (ok) {
+			state.failures = 0;
+			state.openUntil = 0;
+			return;
+		}
+		state.failures += 1;
+		if (state.failures >= 3) state.openUntil = now + FOLD_BREAKER_OPEN_MS;
+	}
+	/** Test/diagnostics helper: current failure count for one session. */
+	failures(sessionId) {
+		return this.states.get(sessionId)?.failures ?? 0;
+	}
+};
 //#endregion
 //#region src/runtime/sediment.ts
 /**
@@ -1030,8 +1072,10 @@ function rulesFor(settings) {
 var SedimentOrchestrator = class {
 	options;
 	clocks = /* @__PURE__ */ new Map();
-	constructor(options) {
+	breaker;
+	constructor(options, breaker = new SedimentFoldBreaker()) {
 		this.options = options;
+		this.breaker = breaker;
 	}
 	clockFor(sessionId) {
 		let clock = this.clocks.get(sessionId);
@@ -1106,21 +1150,37 @@ var SedimentOrchestrator = class {
 			};
 		}
 		const triage = triageSpanBlocks(plan, rulesFor(settings));
-		const foldAvailable = this.options.fold !== void 0;
+		const mode = settings.mode ?? "mechanical";
+		const routeConfigured = (settings.foldMode ?? "") !== "";
+		const breakerOpen = mode === "llm-first" && routeConfigured && this.breaker.isOpen(sessionId);
+		const foldReady = mode === "llm-first" && routeConfigured && this.options.fold !== void 0 && !breakerOpen;
 		let foldText;
-		if (this.options.fold !== void 0 && estimateTokens(plan.closingText) < (settings.minClosingTokens ?? 120)) {
-			const spans = triage.flatMap((result) => result.residualNarrative);
-			const protectedLines = triage.flatMap((result) => result.poolLines);
-			const masks = triage.map((result) => result.mask).filter((mask) => mask !== void 0);
-			const prompt = buildFoldPrompt(spans, protectedLines, masks);
-			if (prompt !== null) foldText = await this.options.fold.run(sessionId, prompt, AbortSignal.timeout(2e4));
+		if (mode === "llm-first") {
+			if (!routeConfigured || this.options.fold === void 0) this.options.onSkip?.(sessionId, "llm-unconfigured");
+			else if (breakerOpen) this.options.onSkip?.(sessionId, "fold-breaker-open");
+			else {
+				const spans = triage.flatMap((result) => result.residualNarrative);
+				const masks = triage.map((result) => result.mask).filter((mask) => mask !== void 0);
+				const prompt = spans.length === 0 ? null : buildFoldPrompt(spans, triage.flatMap((result) => result.poolLines), masks);
+				if (prompt === null) this.options.onSkip?.(sessionId, "fold-empty");
+				else {
+					try {
+						foldText = await this.options.fold.run(sessionId, prompt, AbortSignal.timeout(2e4));
+					} catch {
+						foldText = void 0;
+						this.options.onSkip?.(sessionId, "fold-timeout");
+					}
+					if (foldText === void 0 || foldText.trim() === "") foldText = void 0;
+					this.breaker.note(sessionId, foldText !== void 0);
+				}
+			}
 		}
 		const draft = buildTurnCard({
 			startSeq: plan.startSeq,
 			endSeq: plan.endSeq,
 			triage,
 			closingText: plan.closingText,
-			foldAvailable,
+			foldAvailable: foldReady,
 			...foldText === void 0 ? {} : { foldText },
 			minClosingTokens: settings.minClosingTokens
 		});
@@ -1347,7 +1407,7 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId) {
 function resolveTurnTailMode(settings) {
 	if (settings?.sediment?.enabled === true) return {
 		mode: "turn-card",
-		useFold: settings.intentSummary?.enabled === true,
+		useFold: (settings.sediment.mode ?? ((settings.sediment.foldMode ?? "") === "" ? "mechanical" : "llm-first")) === "llm-first",
 		tailRoundsKept: Math.min(3, Math.max(0, settings.sediment.tailRoundsKept ?? 0))
 	};
 	if (settings?.tailTrim?.enabled === true) return {
@@ -2932,42 +2992,6 @@ function parseAdvisorScores(text, validSeqs) {
 	}
 	return scores.size > 0 ? scores : void 0;
 }
-/** Hard character cap for one intent-summary answer (summary segment only). */
-const INTENT_SUMMARY_CHAR_CAP = 1600;
-/**
-* Intent-summary writer prompts (task_2.3). Input records are already
-* semantic-role-masked by intent-input-mask.ts: read-class candidates are
-* one-line "read X" records, keep-class candidates carry skeleton heads and
-* VERBATIM error lines. The model writes ONLY the summary segment — it never
-* revoices error lines, and its answer must stay inside the char cap.
-*/
-function buildIntentSummarySystemPrompt() {
-	return [
-		"You write one concise intent summary of folded tool results for a coding agent session.",
-		"Input: the session task (todolist) and per-tool slimmed records (read lines, or skeleton heads with verbatim error lines).",
-		`Write ONLY what the agent DID and LEARNED in this span, as flowing prose under ${INTENT_SUMMARY_CHAR_CAP} characters.`,
-		"Mention which files/areas were consulted and what changed, so a later turn can continue without the originals.",
-		"Never invent files, commands, or outcomes absent from the records. Never revoice error lines; they are preserved verbatim elsewhere.",
-		"Answer with ONLY one JSON object: {\"summary\":\"<prose>\"}. Never add commentary."
-	].join(" ");
-}
-function buildIntentSummaryUserPrompt(taskText, records, tailText) {
-	const nl = String.fromCharCode(10);
-	return [
-		`task: ${taskText.replace(/\s+/gu, " ").slice(0, 600)}`,
-		records.length > 0 ? `records:${nl}${records.join(nl)}` : "records: (none)",
-		tailText.trim().length > 0 ? `recent tail:${nl}${tailText.trim().slice(0, 1200)}` : "recent tail: (none)"
-	].join("\n\n");
-}
-/** Fail-open parse of one intent-summary answer; `undefined` on any malformed shape. */
-function parseIntentSummaryAnswer(text) {
-	const parsed = firstJsonObject(text);
-	if (parsed === void 0) return void 0;
-	const summary = parsed.summary;
-	if (typeof summary !== "string" || summary.trim().length === 0) return void 0;
-	if (summary.length > 3200) return void 0;
-	return { summary: summary.trim().slice(0, INTENT_SUMMARY_CHAR_CAP) };
-}
 //#endregion
 //#region src/runtime/tokenpilot/advisor.ts
 /** Character cap for the recent-text fallback and the tail-text summary input. */
@@ -3267,162 +3291,6 @@ async function runSessionAdvisorPass(session, channel, emit, input) {
 	} finally {
 		state.inFlight = false;
 	}
-}
-//#endregion
-//#region src/runtime/tokenpilot/intent-input-mask.ts
-/**
-* Semantic-role input masking for the intent-summary writer (task_2.2).
-*
-* The intent summary records historical TASK semantics — for read-class tools
-* the semantics are "read X", never the file body, so the body is masked to a
-* one-line record before it can reach the summary prompt. Write-class results
-* (edits) ARE task semantics and keep their skeleton + verbatim error lines.
-*
-* Classification REUSES `classifyToolSource()` (reducers.ts routes on the
-* same classes): hand-rolling a name→role map here would regress its fixed
-* misclassification edges (mcp→generic, web_search/memory_search not being
-* content search, glob being path-listing, execute_sql not being shell).
-* Only the write class is layered on top — `ToolClass` has no write member.
-*/
-/** Exact-token write layer, same tokenization discipline as toolclass. */
-const WRITE_NAMES = /* @__PURE__ */ new Set([
-	"apply_patch",
-	"multi_edit",
-	"create_file",
-	"write_to_file",
-	"str_replace_editor"
-]);
-const WRITE_TOKENS = /* @__PURE__ */ new Set([
-	"write",
-	"edit",
-	"patch"
-]);
-function hasWriteToken(name) {
-	const lowered = name.toLowerCase();
-	if (WRITE_NAMES.has(lowered)) return true;
-	return lowered.split(/[-_/]+/).some((token) => WRITE_TOKENS.has(token));
-}
-/**
-* Role for one candidate. The write layer is consulted first; everything
-* else defers to the shared classifier. `shell`/`generic` stay conservative
-* (skeleton + error lines, never a blind mask) — a bash result can be a
-* mutation even when its name says nothing.
-*/
-function classifyIntentRole(toolName, command, text) {
-	if (hasWriteToken(toolName)) return "write-keep";
-	const toolClass = classifyToolSource(toolName, command, text);
-	if (toolClass === "read" || toolClass === "search" || toolClass === "path-listing") return "read-mask";
-	return "conservative";
-}
-const ERROR_LINE_PATTERN = /\b(error|failed|failure|exception|panic|fatal|traceback|unreachable|denied)\b/i;
-const KEEP_HEAD_LINES = 40;
-const KEEP_HEAD_CHARS = 2e3;
-/** Verbatim error/warn lines kept out of the LLM's hands and into the intent block. */
-function extractErrorLines(text) {
-	return text.split("\n").filter((line) => ERROR_LINE_PATTERN.test(line)).slice(0, 10);
-}
-/** Count lines and code points for the read-mask record tail. */
-function scaleOf(text) {
-	return {
-		lines: text.length === 0 ? 0 : text.split("\n").length,
-		chars: text.length
-	};
-}
-/**
-* Build the prompt face for one candidate. Read-mask output contains NONE of
-* the original body — only the tool name, the call's target argument, and
-* the dropped scale — so a hostile body can never leak into the summary.
-*/
-function maskCandidateForSummary(seq, toolName, argumentsText, text) {
-	const role = classifyIntentRole(toolName, extractCommand(argumentsText), text);
-	if (role === "read-mask") {
-		const { lines, chars } = scaleOf(text);
-		return {
-			seq,
-			role,
-			record: `${toolName} ${extractTarget(argumentsText)} -> masked (${lines} lines / ${chars} chars)`
-		};
-	}
-	const head = text.split("\n", KEEP_HEAD_LINES).join("\n").slice(0, KEEP_HEAD_CHARS);
-	const errorLines = extractErrorLines(text);
-	return {
-		seq,
-		role,
-		record: `${toolName} (seq ${seq})\n${head}${errorLines.length > 0 ? `\nerror lines (verbatim):\n${errorLines.join("\n")}` : ""}`
-	};
-}
-/** Extract a short command head from a tool-call arguments JSON string. */
-function extractCommand(argumentsText) {
-	try {
-		const parsed = JSON.parse(argumentsText);
-		if (parsed !== null && typeof parsed === "object") {
-			const command = parsed.command;
-			if (typeof command === "string") return command.slice(0, 200);
-		}
-	} catch {}
-	return "";
-}
-/** Extract the most target-like string argument (path/query/url) for read-mask records. */
-function extractTarget(argumentsText) {
-	try {
-		const parsed = JSON.parse(argumentsText);
-		if (parsed !== null && typeof parsed === "object") {
-			const record = parsed;
-			const target = [
-				record.path,
-				record.file_path,
-				record.query,
-				record.url,
-				record.pattern,
-				record.glob
-			].find((candidate) => typeof candidate === "string" && candidate.trim().length > 0);
-			if (typeof target === "string") return target.slice(0, 160);
-			const first = Object.values(record).find((value) => typeof value === "string");
-			if (typeof first === "string") return first.slice(0, 160);
-		}
-	} catch {}
-	return "(unparsed target)";
-}
-//#endregion
-//#region src/runtime/tokenpilot/intent-range.ts
-/**
-* Oldest-first selection of foldable candidates. Excludes the protected
-* working set and already-folded seqs; caps the batch size.
-*/
-function computeIntentRange(input) {
-	const unprotected = input.candidates.filter((candidate) => !input.protectedSeqs.has(candidate.seq));
-	const skippedProtected = input.candidates.length - unprotected.length;
-	const eligible = unprotected.filter((candidate) => !input.foldedSeqs.has(candidate.seq));
-	const skippedFolded = unprotected.length - eligible.length;
-	return {
-		seqs: [...eligible].sort((a, b) => a.seq - b.seq).slice(0, Math.max(0, input.maxCandidates)).map((candidate) => candidate.seq),
-		skippedProtected,
-		skippedFolded
-	};
-}
-//#endregion
-//#region src/runtime/tokenpilot/intent-fold.ts
-/** Marker written into every folded block; its presence makes a seq unfoldable again (fold-once). */
-const INTENT_FOLD_MARKER = "[Intent summary";
-/** Render the replacement text for one folded candidate. Pure. */
-function renderIntentFoldBlock(pending, seq) {
-	const start = pending.startSeq;
-	const end = pending.endSeq;
-	if (seq === start) {
-		const readLines = pending.records.filter((record) => record.role === "read-mask").map((record) => record.line);
-		const consulted = readLines.length > 0 ? `Consulted: ${readLines.join("; ")}` : "";
-		const errorBlock = pending.errorLines.length > 0 ? `\nError lines (verbatim):\n${pending.errorLines.join("\n")}` : "";
-		return [
-			`${INTENT_FOLD_MARKER} of folded tool results seq ${start}..${end}]`,
-			pending.summary,
-			consulted,
-			errorBlock,
-			"[Original content remains in the session log at the listed seq values.]"
-		].filter((part) => part.length > 0).join("\n");
-	}
-	const record = pending.records.find((entry) => entry.seq === seq);
-	const face = record === void 0 ? `${seq}` : record.role === "read-mask" ? record.line : `${record.toolName} result folded into the batch intent summary`;
-	return `${INTENT_FOLD_MARKER} folded into the batch summary above (seq ${start}..${end})] ${face}`;
 }
 /**
 * Check whether a candidate cut has sufficient net gain to be published.
@@ -3781,12 +3649,8 @@ var ToolResultPruner = class extends Service {
 			turnClocks: /* @__PURE__ */ new WeakMap(),
 			estimatorRemainingTurns: /* @__PURE__ */ new WeakMap(),
 			advisorChannels: /* @__PURE__ */ new WeakMap(),
-			intentChannels: /* @__PURE__ */ new WeakMap(),
+			turnTailBaselines: /* @__PURE__ */ new WeakMap(),
 			projectedSavings: /* @__PURE__ */ new WeakSet(),
-			pendingIntentFolds: /* @__PURE__ */ new WeakMap(),
-			intentFoldTexts: /* @__PURE__ */ new WeakMap(),
-			intentFoldedSeqs: /* @__PURE__ */ new WeakMap(),
-			intentBaselines: /* @__PURE__ */ new WeakMap(),
 			callsCache: /* @__PURE__ */ new WeakMap()
 		};
 		try {
@@ -3892,7 +3756,6 @@ var ToolResultPruner = class extends Service {
 			} catch {}
 			this.postflightEstimatorPass(agent.session, signal).catch(() => void 0);
 			this.postflightAdvisorPass(agent.session, turn, signal).catch(() => void 0);
-			this.postflightIntentFoldPass(agent.session, turn, signal).catch(() => void 0);
 		});
 	}
 	/**
@@ -4270,7 +4133,7 @@ var ToolResultPruner = class extends Service {
 			scan: this.turnTailNoiseScan(session, events, callInfo),
 			compactionProbes: this.turnTailCompactionProbes(events),
 			liveTokens: view.totalTokens,
-			baselineTokens: this.state.intentBaselines.get(session) ?? 0,
+			baselineTokens: this.state.turnTailBaselines.get(session) ?? 0,
 			contextWindow,
 			noise: {
 				progressNotice: sediment?.noiseProgressNotice !== false,
@@ -4278,11 +4141,10 @@ var ToolResultPruner = class extends Service {
 				keepRecent: sediment?.noiseKeepRecentNotices ?? 1
 			},
 			rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
-			...this.state.intentFoldTexts.has(session) ? { foldNarrative: () => this.state.intentFoldTexts.get(session) } : {},
 			record: (entry) => appendTurnTailDecision(entry),
 			onLanded: (savedTokens, card, replacementSeq) => {
 				this.sedimentCuts.set(String(session.id), this.sedimentCutsFor(String(session.id)) + 1);
-				this.state.intentBaselines.set(session, view.totalTokens);
+				this.state.turnTailBaselines.set(session, view.totalTokens);
 				const shadowed = [.../* @__PURE__ */ new Set([card.startSeq, card.endSeq])].filter((seq) => seq > 0);
 				const originalText = shadowed.map((seq) => sedimentEventText(eventBySeq(events, seq))).filter((text) => text !== "").join("\n");
 				recordSedimentSaving({
@@ -4825,197 +4687,6 @@ var ToolResultPruner = class extends Service {
 		try {
 			ledger.seedProjected(String(session.id), projectSessionSavings(this.ctx, session));
 		} catch {}
-	}
-	/**
-	* Fire-and-forget postflight: evaluate the growth gate, and only when it
-	* passes, select the consumed increment OUTSIDE the protected working set,
-	* mask it to semantic-role records, and spend ONE summary-writer call. The
-	* verdict stages as a pending fold that the NEXT pressure round lands via
-	* the ordinary plan/apply machinery — the synchronous decision path never
-	* waits on an LLM.
-	*/
-	async postflightIntentFoldPass(session, turn, signal) {
-		const started = Date.now();
-		const sessionId = String(session.id);
-		const policy = this.activePolicy(session);
-		const settings = this.activeSettings(session);
-		const intentEnabled = settings.intentSummary.enabled;
-		const override = getSummaryOverride(sessionId);
-		observeIntentEnabled(sessionId, intentEnabled);
-		if (policy === void 0) return;
-		if (this.state.pendingIntentFolds.has(session)) return;
-		const advisorState = getAdvisorState(session);
-		if (advisorState.inFlight) return;
-		if (isCoolingDown(advisorState.failures, Date.now())) return;
-		const view = measureForCompaction(this.ctx, session);
-		const thresholdPercent = settings.autoCompact.thresholdPercent;
-		const contextWindow = policy.autoCompactTokens !== void 0 && thresholdPercent > 0 ? Math.round(policy.autoCompactTokens / (thresholdPercent / 100)) : void 0;
-		if (!evaluateIntentGate({
-			enabled: intentEnabled,
-			override,
-			liveTokens: view.totalTokens,
-			contextWindow,
-			baselineTokens: this.state.intentBaselines.get(session) ?? 0
-		}).decision) return;
-		const settingsPreset = settings.presetOptions;
-		if (settingsPreset === void 0) return;
-		const estimatorMode = settingsPreset.estimatorMode ?? "";
-		if (estimatorMode !== "host" && estimatorMode !== "direct") {
-			emitCompressionAudit(this.ctx.logger, {
-				schemaVersion: 1,
-				kind: "intent-summary-outcome",
-				sessionId,
-				ok: false,
-				reason: "no-estimator-channel",
-				turnIndex: turn,
-				latencyMs: Date.now() - started
-			});
-			return;
-		}
-		if (estimatorMode === "direct" && (settingsPreset.estimatorBaseUrl === void 0 || settingsPreset.estimatorBaseUrl.length === 0 || settingsPreset.estimatorModel === void 0 || settingsPreset.estimatorModel.length === 0)) {
-			emitCompressionAudit(this.ctx.logger, {
-				schemaVersion: 1,
-				kind: "intent-summary-outcome",
-				sessionId,
-				ok: false,
-				reason: "no-direct-endpoint",
-				turnIndex: turn,
-				latencyMs: Date.now() - started
-			});
-			return;
-		}
-		const candidates = this.snapshot(session, view).filter((candidate) => !this.isRecoveryExempt(session, candidate));
-		const range = computeIntentRange({
-			candidates,
-			protectedSeqs: this.protectedHistoryCandidateSeqs(candidates, policy),
-			foldedSeqs: this.state.intentFoldedSeqs.get(session) ?? /* @__PURE__ */ new Set(),
-			maxCandidates: 20
-		});
-		if (range.seqs.length === 0) return;
-		const bySeq = new Map(candidates.map((candidate) => [candidate.seq, candidate]));
-		const records = [];
-		const errorLines = /* @__PURE__ */ new Set();
-		for (const seq of range.seqs) {
-			const candidate = bySeq.get(seq);
-			if (candidate === void 0) continue;
-			const text = onlyTextBlock(viewToolResult(candidate.event.data.message).blocks)?.text ?? "";
-			const masked = maskCandidateForSummary(seq, candidate.call.name, candidate.call.arguments, text);
-			records.push({
-				seq,
-				role: masked.role,
-				toolName: candidate.call.name,
-				line: masked.record
-			});
-			for (const line of extractErrorLines(text)) errorLines.add(line);
-		}
-		if (records.length === 0) return;
-		const events = sessionEvents(session);
-		const task = collectTaskSemantics(events);
-		let channel = this.state.intentChannels.get(session);
-		if (channel === void 0) {
-			channel = new SideChannel(this.ctx, settingsPreset, {
-				mode: estimatorMode,
-				timeoutMs: 3e4,
-				maxTokens: 512
-			});
-			this.state.intentChannels.set(session, channel);
-		}
-		const answer = await channel.ask({
-			system: buildIntentSummarySystemPrompt(),
-			user: buildIntentSummaryUserPrompt(task?.taskText ?? "(no task semantics yet)", records.map((record) => record.line), collectTailText(events)),
-			signal
-		});
-		const summaryCallChars = answer?.length ?? 0;
-		const parsed = answer === void 0 ? void 0 : parseIntentSummaryAnswer(answer);
-		if (parsed === void 0) {
-			const failures = (advisorState.failures?.failures ?? 0) + 1;
-			advisorState.failures = {
-				failures,
-				cooldownUntil: Date.now() + backoffCooldownMs(failures)
-			};
-			emitCompressionAudit(this.ctx.logger, {
-				schemaVersion: 1,
-				kind: "intent-summary-outcome",
-				sessionId,
-				ok: false,
-				reason: answer === void 0 ? "ask-failed" : "parse-failed",
-				turnIndex: turn,
-				foldedCount: records.length,
-				summaryCallChars,
-				latencyMs: Date.now() - started
-			});
-			return;
-		}
-		this.state.intentFoldTexts.set(session, parsed.summary);
-		this.state.pendingIntentFolds.set(session, {
-			createdAt: Date.now(),
-			turn,
-			startSeq: range.seqs[0],
-			endSeq: range.seqs[range.seqs.length - 1],
-			summary: parsed.summary,
-			errorLines: [...errorLines],
-			records,
-			summaryCallChars
-		});
-		emitCompressionAudit(this.ctx.logger, {
-			schemaVersion: 1,
-			kind: "intent-summary-outcome",
-			sessionId,
-			ok: true,
-			reason: "staged",
-			turnIndex: turn,
-			foldedCount: records.length,
-			summaryCallChars,
-			latencyMs: Date.now() - started
-		});
-	}
-	/**
-	* Convert a staged pending fold into per-candidate planned replacements
-	* (reducer `intent-summary`). Fail-open: a candidate that would grow, is
-	* rich-content, or no longer exists keeps its original text. Returns
-	* `undefined` when there is nothing (or no longer anything) to fold.
-	*/
-	applyPendingIntentFold(session, policy, view, eligible) {
-		const pending = this.state.pendingIntentFolds.get(session);
-		if (pending === void 0) return void 0;
-		const bySeq = new Map(eligible.map((candidate) => [candidate.seq, candidate]));
-		const foldable = pending.records.map((record) => record.seq).filter((seq) => bySeq.has(seq)).sort((a, b) => a - b);
-		if (foldable.length === 0) {
-			this.state.pendingIntentFolds.delete(session);
-			return;
-		}
-		const plans = [];
-		const foldedSeqs = /* @__PURE__ */ new Set();
-		let reclaim = 0;
-		let charsBefore = 0;
-		let charsAfter = 0;
-		for (const seq of foldable) {
-			const candidate = bySeq.get(seq);
-			const block = onlyTextBlock(viewToolResult(candidate.event.data.message).blocks);
-			if (block === null) continue;
-			const text = renderIntentFoldBlock(pending, seq);
-			const plan = this.plan(candidate, [{
-				...block,
-				text
-			}], rootToolResultSeq(session, candidate.seq), "intent-summary", "pressure", "history", policy.historyMode, view);
-			if (plan === null || plan.charsAfter >= plan.charsBefore) continue;
-			plans.push(plan);
-			foldedSeqs.add(seq);
-			reclaim += plan.charsBefore - plan.charsAfter;
-			charsBefore += plan.charsBefore;
-			charsAfter += plan.charsAfter;
-		}
-		if (plans.length === 0) return void 0;
-		this.state.intentFoldedSeqs.get(session)?.forEach((seq) => foldedSeqs.add(seq));
-		return {
-			plans,
-			reclaim,
-			foldedSeqs,
-			charsBefore,
-			charsAfter,
-			turn: pending.turn,
-			summaryCallChars: pending.summaryCallChars
-		};
 	}
 	/**
 	* Monotonic per-session turn clock for advisory records. Bumped by the agent
@@ -5641,41 +5312,13 @@ var ToolResultPruner = class extends Service {
 		const protectedSeqs = this.protectedHistoryCandidateSeqs(candidates, policy);
 		const isUnsafe = (candidate) => {
 			if (this.isRecoveryExempt(session, candidate)) return true;
-			const block = onlyTextBlock(viewToolResult(candidate.event.data.message).blocks);
-			if (block?.text.includes("[Intent summary") === true) return true;
-			return block?.text.includes("[Old tool result content cleared from active context]") === true;
+			return onlyTextBlock(viewToolResult(candidate.event.data.message).blocks)?.text.includes("[Old tool result content cleared from active context]") === true;
 		};
 		const safe = candidates.filter((candidate) => !isUnsafe(candidate));
 		const eligible = safe.filter((candidate) => !protectedSeqs.has(candidate.seq));
 		if (eligible.length === 0) return safe.length === 0 ? { kind: "no-safe-candidates" } : { kind: "protected-working-set" };
 		const planned = [];
 		let reclaim = 0;
-		const intentApplied = this.applyPendingIntentFold(session, policy, view, eligible);
-		if (intentApplied !== void 0) {
-			planned.push(...intentApplied.plans);
-			reclaim += intentApplied.reclaim;
-			this.state.intentFoldedSeqs.set(session, intentApplied.foldedSeqs);
-			this.state.pendingIntentFolds.delete(session);
-			this.state.intentBaselines.set(session, view.totalTokens);
-			recordIntentFold(String(session.id), {
-				turn: intentApplied.turn,
-				startSeq: intentApplied.foldedSeqs.size > 0 ? Math.min(...intentApplied.foldedSeqs) : 0,
-				endSeq: intentApplied.foldedSeqs.size > 0 ? Math.max(...intentApplied.foldedSeqs) : 0,
-				liveTokensBefore: view.totalTokens,
-				at: Date.now()
-			});
-			emitCompressionAudit(this.ctx.logger, {
-				schemaVersion: 1,
-				kind: "intent-summary-outcome",
-				sessionId: String(session.id),
-				ok: true,
-				reason: "landed",
-				foldedCount: intentApplied.plans.length,
-				...intentApplied.charsBefore > 0 ? { retentionRatio: intentApplied.charsAfter / intentApplied.charsBefore } : {},
-				summaryCallChars: intentApplied.summaryCallChars
-			});
-			for (let index = eligible.length - 1; index >= 0; index -= 1) if (intentApplied.foldedSeqs.has(eligible[index].seq)) eligible.splice(index, 1);
-		}
 		const minReclaimChars = charsForTokens(policy.historyMinReclaimTokens);
 		const microTarget = deadline === void 0 ? void 0 : Math.max(0, charsForTokens(deadline) - minReclaimChars);
 		const required = Math.max(minReclaimChars, total - trigger, ...microTarget === void 0 ? [] : [charsForTokens(view.totalTokens) - microTarget]);

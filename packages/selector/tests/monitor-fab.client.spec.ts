@@ -26,7 +26,6 @@ function snapshotPatch(patch: Partial<MonitorSnapshotPayload> = {}): MonitorSnap
     sessionTotals: totals,
     usage: { requests: 5, cacheHitRate: 0.812 },
     pricing: { currency: 'USD', actualCost: '0.12', estimatedSavedCost: '1.30' },
-    intent: { override: undefined, observedEnabled: false, gate: { floorFraction: 0.45, growthTokens: 50_000 }, lastFold: undefined },
     recentOffsets: [{ component: 'fresh', tokens: 1_200 }],
     sessionScope: null,
     ...patch,
@@ -35,21 +34,15 @@ function snapshotPatch(patch: Partial<MonitorSnapshotPayload> = {}): MonitorSnap
 
 function makeDeps(patch: Partial<MonitorFabDeps> & { snapshots?: MonitorSnapshotPayload[] } = {}): MonitorFabDeps & {
   snapshots: MonitorSnapshotPayload[]
-  overrides: Array<{ sessionId: string | undefined, action: 'on' | 'off' | 'clear' }>
 } {
   const deps: MonitorFabDeps & {
     snapshots: MonitorSnapshotPayload[]
-    overrides: Array<{ sessionId: string | undefined, action: 'on' | 'off' | 'clear' }>
   } = {
     t: (key: string) => key,
     sessionIdOf: () => undefined,
     enabledOf: () => true,
     fetchSnapshot: vi.fn(async () => deps.snapshots[deps.snapshots.length - 1]!),
-    applyOverride: vi.fn(async (_sessionId: string | undefined, action: 'on' | 'off' | 'clear') => {
-      deps.overrides.push({ sessionId: undefined, action })
-    }),
     snapshots: [snapshotPatch()],
-    overrides: [],
     initialDelayMs: 1,
   }
   return Object.assign(deps, patch)
@@ -114,16 +107,6 @@ describe('monitor fab (body-level overlay)', () => {
   it('fetch failure flips the stale marker without throwing', async () => {
     initMonitorFab(makeDeps({ fetchSnapshot: vi.fn(async () => { throw new Error('down') }) }))
     await waitFor(() => document.querySelector('[data-stale]')?.classList.contains('show') === true)
-  })
-
-  it('override buttons drive applyOverride then refetch', async () => {
-    const deps = makeDeps()
-    initMonitorFab(deps)
-    await waitFor(() => (document.querySelector('[data-overoff]') as HTMLButtonElement)?.disabled === false)
-    ;(document.querySelector('[data-overoff]') as HTMLButtonElement).click()
-    await waitFor(() => deps.overrides.length === 1)
-    expect(deps.overrides).toEqual([{ sessionId: undefined, action: 'off' }])
-    await waitFor(() => (deps.fetchSnapshot as ReturnType<typeof vi.fn>).mock.calls.length >= 2)
   })
 
   it('灾难性遗忘区建议:点亮悬浮球并展示提示行', async () => {

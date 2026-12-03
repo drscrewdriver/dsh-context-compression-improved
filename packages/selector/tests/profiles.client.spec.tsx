@@ -146,7 +146,6 @@ function renderReady(
       custom: structuredClone(DEFAULT_CUSTOM),
       autoCompact: { thresholdPercent: 80 },
       codeSkeleton: { enabled: false },
-      intentSummary: { enabled: false },
     },
     base: undefined,
     user: undefined,
@@ -330,7 +329,7 @@ describe('context compression profiles', () => {
     const saveCustom = vi.fn(() => Promise.resolve())
     const resetCustom = vi.fn(() => Promise.resolve())
     renderReady(vi.fn(() => Promise.resolve()), true, key => COPY[key] ?? key, {
-      value: { profile: 'custom', custom, autoCompact: { thresholdPercent: 80 }, codeSkeleton: { enabled: false }, intentSummary: { enabled: false } },
+      value: { profile: 'custom', custom, autoCompact: { thresholdPercent: 80 }, codeSkeleton: { enabled: false } },
       saveCustom,
       resetCustom,
       settingsSection: true,
@@ -355,8 +354,12 @@ describe('context compression profiles', () => {
       }))
     })
 
+    // v0.20.0: the E-group reset asks once (RiskConfirmation behaviour via
+    // window.confirm); jsdom's confirm returns false, so stub it to accept.
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: 'Reset Custom policy' }))
     await waitFor(() => { expect(resetCustom).toHaveBeenCalledOnce() })
+    confirmSpy.mockRestore()
   })
 
   it('applies percent bounds only to measured windows and keeps tool-call counts unbounded', () => {
@@ -365,7 +368,6 @@ describe('context compression profiles', () => {
         profile: 'custom',
         autoCompact: { thresholdPercent: 80 },
         codeSkeleton: { enabled: false },
-        intentSummary: { enabled: false },
         custom: {
           version: 1,
           unit: 'context-percent',
@@ -412,7 +414,7 @@ describe('context compression profiles', () => {
 
   it('keeps Custom parameters out of the compact sidebar surface', () => {
     renderReady(vi.fn(() => Promise.resolve()), true, key => COPY[key] ?? key, {
-      value: { profile: 'custom', custom: structuredClone(DEFAULT_CUSTOM), autoCompact: { thresholdPercent: 80 }, codeSkeleton: { enabled: false }, intentSummary: { enabled: false } },
+      value: { profile: 'custom', custom: structuredClone(DEFAULT_CUSTOM), autoCompact: { thresholdPercent: 80 }, codeSkeleton: { enabled: false } },
     })
 
     expect(screen.queryByRole('heading', { name: 'Custom policy' })).toBeNull()

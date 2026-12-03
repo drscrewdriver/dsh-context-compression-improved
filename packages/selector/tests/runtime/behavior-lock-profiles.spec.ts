@@ -16,7 +16,6 @@ import {
   DEFAULT_PTC_COMPRESSION_POLICY,
   DEFAULT_SEDIMENT_SETTINGS,
   decodeCodeSkeletonSettings,
-  decodeIntentSummarySettings,
   decodeMonitorPanelSettings,
   decodeAutoCompactSettings,
   type CompressionProfile,
@@ -62,12 +61,6 @@ describe('behavior-lock: codeSkeleton default (BREAKING CHANGE v0.13.2: OFF→ON
   })
 })
 
-describe('behavior-lock: intentSummary default (v0.12.1 baseline)', () => {
-  it('decode(undefined) returns enabled=false', () => {
-    expect(decodeIntentSummarySettings(undefined)).toEqual({ enabled: false })
-  })
-})
-
 describe('behavior-lock: monitorPanel default (v0.12.1 baseline)', () => {
   it('decode(undefined) returns enabled=false', () => {
     expect(decodeMonitorPanelSettings(undefined)).toEqual({ enabled: false })
@@ -78,6 +71,9 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
   it('DEFAULT_SEDIMENT_SETTINGS is disabled with known parameters', () => {
     expect(DEFAULT_SEDIMENT_SETTINGS).toEqual({
       enabled: false,
+      // v0.20.0 D2: no fold route configured with the default document, so the
+      // narrative starts in the zero-LLM mechanical mode.
+      mode: 'mechanical',
       granularity: 'turn',
       minClosingTokens: 120,
       rewriteGuardRatio: 3,
