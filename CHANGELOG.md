@@ -2,6 +2,8 @@
 
 ## 0.20.0-rc.1 (pre-release, 2026-12-03)
 
+> Release record: npm `dsh-context-compression-improved@0.20.0-rc.1` (dist-tag `rc`; `latest` intentionally stays at `0.19.0`) · git tag `v0.20.0-rc.1`. The final `0.20.0` ships separately after acceptance.
+
 **Settings redesign (plan A) + light/dark tokens + intent-summary retirement + two sediment modes** (plan settings-ia-consolidation).
 
 ### Breaking

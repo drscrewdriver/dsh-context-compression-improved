@@ -2,6 +2,8 @@
 
 ## 0.20.0-rc.1 - 2026-12-03（预发布）
 
+> 发布记录：npm `dsh-context-compression-improved@0.20.0-rc.1`（dist-tag `rc`；`latest` 有意留在 `0.19.0`）· git tag `v0.20.0-rc.1`。正式版 `0.20.0` 待验收后另发。
+
 **设置页改版（方案 A）+ 明暗双主题 + 意图摘要退役 + 沉降双模式**（plan settings-ia-consolidation）。
 
 ### Breaking
