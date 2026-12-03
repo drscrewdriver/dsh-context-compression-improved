@@ -1,8 +1,31 @@
 # Changelog
 
+## 0.20.0 (2026-12-03)
+
+> Release record: npm `dsh-context-compression-improved@0.20.0` (dist-tag `latest`, promoted from `0.19.0`) · git tag `v0.20.0` · GitHub Release carries the **Latest** badge.
+
+**Settings IA redesign + light/dark tokens + intent-summary retirement + two sediment modes** (plan settings-ia-consolidation). Content is the accepted `0.20.0-rc.2` build with **no code delta** — promotion only.
+
+### Highlights
+
+- **Settings IA**: status header + sections A (4/3/3) / B one threshold slider (600 ms debounce, rollback on reject) / C eight-row capability matrix / D routing and cost / E advanced, with a one-time retirement notice (`cci.intent-summary-retired.v1`).
+- **Sediment modes**: `sediment.mode` = `mechanical` (default, zero LLM calls) or `llm-first` (ask the fold route every turn, fall back on failure). D2 resolution: explicit value wins, else `foldMode` set → `llm-first`, else `mechanical`. Breaker `runtime/sediment-fold-breaker.ts`: three consecutive failures open it for ten minutes, then one half-open probe.
+- **Intent-summary channel retired**: the `intentSummary` key, `/ctx-summary`, the monitor `intent` block, the pruner fold pass and the four `runtime/tokenpilot/intent-*.ts` modules are gone across all ten languages. Old documents still decode — `intentSummary.enabled === true` maps to `sediment{enabled:true, mode:'llm-first'}` on read, derived and never written back, idempotent. Without a fold route `llm-first` honestly degrades to mechanical and the page says so.
+- **Light/dark**: the whole `client/` surface is tokenised and guarded by `tests/theme-tokens.client.spec.ts`.
+- **Behaviour fixes**: an empty fold result no longer lands as `tier=fold` with no narrative (D3); `sediment.enabled` / `sediment.mode` are written path-addressed so saving one field no longer erases `foldMode` and endpoints (C1).
+- **Release channel**: per-host `dsh-*` line tags are no longer bumped by CI — `engines.dsh` is a single range (`>=0.1.0-rc.2 <0.3.0-0`), so one publish covers 0.1.x through 0.2.x hosts.
+
+### Tests
+
+- `tests/runtime/sediment-mode.spec.ts` (D2 decode + five-cell matrix + mechanical zero-call), `tests/runtime/sediment-fold-breaker.spec.ts`, `tests/settings-threshold.client.spec.tsx`, `tests/settings-capabilities.client.spec.tsx`, `tests/theme-tokens.client.spec.ts`; three intent specs deleted with their assertions moved to the new contract.
+
+### Supersedes
+
+- `0.20.0-rc.2` (same tarball content) and `0.20.0-rc.1` (published before two release-gate lint fixes landed). Both rc sections are kept below for history.
+
 ## 0.20.0-rc.2 (pre-release, 2026-12-03)
 
-> Release record: npm `dsh-context-compression-improved@0.20.0-rc.2` (dist-tag `rc`; `latest` intentionally stays at `0.19.0`) · git tag `v0.20.0-rc.2`. Supersedes `0.20.0-rc.1`, published from the same source before the two release-gate lint fixes landed — the rc.2 tarball is byte-aligned with the tagged commit. The final `0.20.0` ships separately after acceptance.
+> Release record: npm `dsh-context-compression-improved@0.20.0-rc.2` (dist-tag `rc`; `latest` intentionally stays at `0.19.0`) · git tag `v0.20.0-rc.2`. Supersedes `0.20.0-rc.1`, published from the same source before the two release-gate lint fixes landed — the rc.2 tarball is byte-aligned with the tagged commit. The final `0.20.0` ships separately after acceptance **(done: superseded by the 0.20.0 section above)**. If you read this section from an rc-era cached document, note that the statements about `latest` describe the pre-promotion state.
 
 **Settings redesign (plan A) + light/dark tokens + intent-summary retirement + two sediment modes** (plan settings-ia-consolidation).
 

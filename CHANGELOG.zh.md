@@ -1,8 +1,27 @@
 # 更新日志（fork 新增条目）
 
+## 0.20.0 - 2026-12-03
+
+> 发布记录：npm `dsh-context-compression-improved@0.20.0`（dist-tag `latest`，由 `0.19.0` 抬高）· git tag `v0.20.0` · GitHub Release 带 **Latest** 徽章。
+
+**设置页改版（方案 A）+ 明暗双主题 + 意图摘要退役 + 沉降双模式**（plan settings-ia-consolidation）。内容与已验收的 `0.20.0-rc.2` **零差异**，仅做转正。
+
+### 要点
+
+- **设置页 IA**：状态页头 + A（4/3/3）/ B 单阈值滑块（600 ms 防抖、拒绝回滚）/ C 八行能力矩阵 / D 路由与成本 / E 高级；一次性退役告知（`cci.intent-summary-retired.v1`）。
+- **沉降双模式**：`sediment.mode` = `mechanical`（缺省，零 LLM 调用）/ `llm-first`（每轮先问 fold 路由，失败回退）。D2 定档：显式值优先，否则 `foldMode` 已设 → `llm-first`，其余 `mechanical`。熔断器 `runtime/sediment-fold-breaker.ts`：连续三次失败则熔断十分钟，之后一次半开探测。
+- **意图摘要通道退役**：`intentSummary` 键、`/ctx-summary`、监控 `intent` 块、pruner 折叠 pass 与四个 `runtime/tokenpilot/intent-*.ts` 模块全部移除，十语同步。旧文档仍可解码——`intentSummary.enabled === true` 读时映射为 `sediment{enabled:true, mode:'llm-first'}`，只推导不回写、幂等。无 fold 路由时 `llm-first` 诚实降级为 mechanical，页面会写明。
+- **明暗双主题**：`client/` 全表面令牌化，由 `tests/theme-tokens.client.spec.ts` 守住。
+- **行为修复**：空折叠结果不再以 `tier=fold` 且无叙述入库（D3）；`sediment.enabled` / `sediment.mode` 按路径寻址写入，保存单字段不再抹掉 `foldMode` 与端点（C1）。
+- **发布通道**：CI 不再批量抬 `dsh-*` 分线标签——`engines.dsh` 已是单区间（`>=0.1.0-rc.2 <0.3.0-0`），一次发布覆盖 0.1.x 到 0.2.x 宿主。
+
+### 取代
+
+- `0.20.0-rc.2`（产物同源）与 `0.20.0-rc.1`（发布时两处门禁 lint 修正未落地）。两个 rc 节保留在下作历史记录。
+
 ## 0.20.0-rc.2 - 2026-12-03（预发布）
 
-> 发布记录：npm `dsh-context-compression-improved@0.20.0-rc.2`（dist-tag `rc`；`latest` 有意留在 `0.19.0`）· git tag `v0.20.0-rc.2`。取代 `0.20.0-rc.1`——rc.1 发布时两处发布门禁 lint 修正尚未落地，rc.2 的 tarball 与 tag 指向的提交逐字节对齐。正式版 `0.20.0` 待验收后另发。
+> 发布记录：npm `dsh-context-compression-improved@0.20.0-rc.2`（dist-tag `rc`；`latest` 有意留在 `0.19.0`）· git tag `v0.20.0-rc.2`。取代 `0.20.0-rc.1`——rc.1 发布时两处发布门禁 lint 修正尚未落地，rc.2 的 tarball 与 tag 指向的提交逐字节对齐。正式版 `0.20.0` 待验收后另发（**已完成：被上方 0.20.0 节取代**，本段关于 `latest` 的描述为转正前的历史状态）。
 
 **设置页改版（方案 A）+ 明暗双主题 + 意图摘要退役 + 沉降双模式**（plan settings-ia-consolidation）。
 
