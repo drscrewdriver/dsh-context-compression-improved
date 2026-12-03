@@ -1,5 +1,31 @@
 # 更新日志（fork 新增条目）
 
+## Unreleased（面向 0.21.0）
+
+**压缩以后续任务为参考 + 沉降质量追溯日志**（plan cci-forward-task-reference）。装有 `dsh-progress-union` 的活板时，压缩第一次能看到「接下来要做什么」，而不只是「过去做了什么」。
+
+### 新增
+
+- **前瞻读取层** `runtime/forward/forward-plan.ts`：`readForwardPlan(ctx, sid)` 同步读 `progressAnchor` 服务（只读、`version === 1`、`board.enabled === true`），`buildForwardPlan(anchor, handoff)` 产出 `pending`（≤4）/ `nextSteps`（≤3）/ `files`（≤8）/ `promptText`（≤280 字单行，按条目边界裁剪）/ `cardLines`（≤4 行，去重）；`sanitizePath` 拒绝表覆盖真实归档里实测到的 12 个注入字符（计划原列 10 项，实测后补 glob `*` `?`）与四种非文件形状。
+- **卡片新段** `后续任务（参考，非新指令）:`（`FORWARD_HEADING`），插在错误特征后、语义要点前，计入 `retainedTokens`；`cardSectionsOf()` 导出实际段序。
+- **提示词注入**：`SegmentDenoiser` 新增 `upcoming(turn)` 选项，经 `buildDenoisePrompt` 的 `Expected next (progress board, do not summarize):` 段进入 user 体；`pruner` 侧 memo 抽为 `createForwardPromptMemo`（键 `sessionId:turn`），一个回合的多个段共享同一次服务读取与同一份前瞻块——按 revision 做键既跳不过读取（revision 只有读完才知道），又会让公共前缀在回合内抖动。`DENOISE_SYSTEM` 与 `DENOISE_PROMPT_VERSION`（仍为 2）零改动。
+- **回灌硬闸** `echoesForeign(text, foreign, minShingle = 24)`：空白归一后 24 字 shingle 命中即判 `foreign-echo`，该段直接退化机械行、不重试。
+- **逐段追溯** `runtime/denoise/segment-trace.ts`：`segments-<sid>.jsonl`（上限 4000 行）八个终态各一行（`ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted`），只记计数与长度。
+- **汇总读者** `runtime/sediment-quality.ts`：`summarizeQuality(sid, { turns })` 合并两份日志给出 `landed` / `skippedReasons` / `segments.byReason` / `forward.usageRate` / `avgRetainedRatio`。
+- **决策行新字段**：`turntail-<sid>.jsonl` 增 `forward`（来源与条数）与 `cardSections`，均为可选，旧行仍照旧解析。
+
+### 不兼容与降级
+
+- 未装 `dsh-progress-union`、宿主 `progressAnchor` 不是 v1、或活板未开：卡片与提示词逐字等于 0.20.0，追溯行只多一个 `forward.skipped` 枚举。
+- **有意不用 `handoff.objective`**：实测它在目标缺省时会退化为首个已完成条目的标题（rev 172 样本），把它当预期写进提示词恰好会造成本计划要消除的「未来被写成过去」。
+- `prompt.ts` 本轮未动（`upcoming` 槽位已由 cci-segment-denoise 预埋），`git diff --name-only` 可证。
+
+### 测试
+
+- 新增 `tests/runtime/forward/forward-plan.spec.ts`（29，脏值形状逐字取自两份真实归档，但机器根目录 / 插件名 / 会话 id 已按 CONTRIBUTING 第 5 条换为虚构值）、`tests/runtime/turn-tail/forward-section.spec.ts`（6）、`tests/runtime/denoise/upcoming.spec.ts`（11）、`tests/runtime/denoise/segment-trace.spec.ts`（6）、`tests/runtime/sediment-quality.spec.ts`（5）。
+- 追溯日志体积实测（100 回合 × 4 段）：段日志 136 KiB / 400 行，回合日志 49 KiB / 100 行；上限处最坏 ≈1.36 MiB，已写进 README。
+- 全量门禁：`pnpm typecheck` / `pnpm test`（127 文件 1219 用例）/ `pnpm lint` / `pnpm verify:release` 均绿；turn-tail 与 validate 既有快照零变化。
+
 ## 0.20.0 - 2026-12-03
 
 > 发布记录：npm `dsh-context-compression-improved@0.20.0`（dist-tag `latest`，由 `0.19.0` 抬高）· git tag `v0.20.0` · GitHub Release 带 **Latest** 徽章。

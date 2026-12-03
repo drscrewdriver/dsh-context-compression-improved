@@ -20,7 +20,8 @@
  *
  * @module runtime/turn-tail
  */
-import { buildTurnTailCard, type TurnTailCard } from './card.ts'
+import { buildTurnTailCard, cardSectionsOf, type TurnTailCard } from './card.ts'
+import type { ForwardPlan, ForwardProvenance } from '../forward/forward-plan.ts'
 import { computeTurnDelta, type TurnDelta, type TurnDeltaEvent } from './delta.ts'
 import {
   collectNoise,
@@ -78,6 +79,16 @@ export interface TurnTailDeps {
    * keeps the card byte-identical to the mechanical one.
    */
   readonly semantics?: string
+  /**
+   * Forward view of the progress board (plan cci-forward-task-reference). Null /
+   * undefined means no board: the card stays byte-identical to the mechanical one.
+   */
+  readonly forward?: ForwardPlan | null
+  /**
+   * Recorded when `forward` produced nothing, so "why is there no 后续任务 段"
+   * stays answerable from the decision line alone (plan task_5.1).
+   */
+  readonly forwardSkipped?: ForwardProvenance
   /** Extra decision-record counters (denoise tier), optional. */
   readonly denoiseStats?: {
     readonly semanticMs?: number
@@ -108,6 +119,19 @@ function noiseRules(settings: TurnTailNoiseSettings): NoiseRule[] {
 
 /** Max noise runs folded per seam: bounds the append burst, never the pass. */
 const MAX_NOISE_RUNS = 16
+
+/**
+ * The forward block of one decision line (plan cci-forward-task-reference
+ * task_5.2): the produced provenance when there is a view, the recorded skip
+ * reason when there is none, and nothing at all when the caller never looked.
+ * @param deps - the seam deps.
+ * @returns fields to spread into a {@link TurnTailDecision}.
+ */
+function forwardFieldsOf(deps: TurnTailDeps): { forward?: ForwardProvenance } {
+  if (deps.forward !== undefined && deps.forward !== null) return { forward: deps.forward.provenance }
+  if (deps.forwardSkipped === undefined) return {}
+  return { forward: deps.forwardSkipped }
+}
 
 /** Everything one plan carries beyond the outcome (landing needs the span). */
 export interface TurnTailPlan {
@@ -177,12 +201,14 @@ export function planTurnTail(
         ...(deps.denoiseStats.waitedMs === undefined ? {} : { waitedMs: deps.denoiseStats.waitedMs }),
         ...(deps.denoiseStats.failedSegments === undefined ? {} : { failedSegments: deps.denoiseStats.failedSegments }),
       }
+  const forwardFields = forwardFieldsOf(deps)
   const record = (entry: Omit<TurnTailDecision, 'ts' | 'sessionId' | 'floor' | 'liveTokens' | 'contextWindow'>): void => {
     try {
       deps.record?.({
         ts: new Date().toISOString(),
         sessionId: String(session.id),
         ...entry,
+        ...forwardFields,
         ...denoiseFields,
         floor: Number.isFinite(floor) ? floor : null,
         liveTokens: deps.liveTokens,
@@ -290,7 +316,7 @@ export function planTurnTail(
   const cardable = deps.projectedEvents.filter(event => !excluded.has(event.seq))
   const delta = computeTurnDelta(cardable, turn)
   const narrative = mode.useFold ? deps.foldNarrative?.(delta) : undefined
-  const card = buildTurnTailCard(delta, narrative, deps.semantics, String(session.id))
+  const card = buildTurnTailCard(delta, narrative, deps.semantics, String(session.id), deps.forward)
   if (card === null) {
     return skip(
       delta.hasRichBlocks ? 'rich-blocks' : 'empty-delta',
@@ -312,6 +338,7 @@ export function planTurnTail(
       tokensAfter: card.retainedTokens,
       errorLinesCount: delta.errorLines.length,
       redundantCount: delta.redundantSeqs.length,
+      cardSections: cardSectionsOf(card),
       noise: noiseLanded,
     })
     return {
@@ -330,6 +357,7 @@ export function planTurnTail(
       tokensAfter: card.retainedTokens,
       errorLinesCount: delta.errorLines.length,
       redundantCount: delta.redundantSeqs.length,
+      cardSections: cardSectionsOf(card),
       noise: noiseLanded,
     })
     return {
@@ -435,6 +463,8 @@ export function landTurnTail(
       errorLinesCount: landing.errorLinesCount,
       redundantCount: landing.redundantCount,
       noise: landing.noise,
+      ...forwardFieldsOf(deps),
+      cardSections: cardSectionsOf(landing.card),
       ...denoiseFields,
       floor,
       liveTokens: deps.liveTokens,

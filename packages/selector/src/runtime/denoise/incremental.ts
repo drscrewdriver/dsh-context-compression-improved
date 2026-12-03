@@ -18,9 +18,10 @@
 import type { DigestAsk } from '../digest/summarize.ts'
 import type { DigestStore } from '../digest/store.ts'
 import { estimateTextTokens } from '../digest/types.ts'
-import { buildDenoisePrompt } from './prompt.ts'
+import { buildDenoisePrompt, CONCLUSIONS_HEADING, FACTS_HEADING } from './prompt.ts'
 import { ruleLineForSegment, type TurnSegment } from './segment.ts'
-import { missingNegativeFact, validateDenoiseAnswer } from './validate.ts'
+import type { SegmentTraceDraft, SegmentTraceReason, SegmentVerdict } from './segment-trace.ts'
+import { echoesForeign, missingNegativeFact, validateDenoiseAnswer } from './validate.ts'
 
 /** One finished segment. */
 export interface SegmentResult {
@@ -57,7 +58,23 @@ export interface DenoiserOptions {
   readonly upcoming?: (turn: number) => string | undefined
   /** Immutable per-segment cache (restart reuse). */
   readonly store?: DigestStore
+  /**
+   * One line per segment terminal state (plan cci-forward-task-reference task_5.4). The
+   * draft omits id/timestamp so the wiring site owns them; a throwing sink is
+   * swallowed here — tracing must never cost a segment its summary.
+   */
+  readonly trace?: (entry: SegmentTraceDraft) => void
   readonly now?: () => number
+}
+
+/** Bullet lines of one section of an accepted answer. */
+function sectionLines(text: string, heading: string): number {
+  const from = text.indexOf(heading)
+  if (from < 0) return 0
+  const rest = text.slice(from + heading.length)
+  const next = heading === FACTS_HEADING ? rest.indexOf(CONCLUSIONS_HEADING) : -1
+  const body = next >= 0 ? rest.slice(0, next) : rest
+  return body.split('\n').filter(line => line.trim().startsWith('-')).length
 }
 
 /** Per-chunk call timeout (plan §三.4). */
@@ -171,20 +188,82 @@ export class SegmentDenoiser {
     }
   }
 
+  /**
+   * Emit one trace line. Never throws: a broken sink must not cost a segment
+   * its summary, and it must not surface at the seam either.
+   */
+  private traceOf(
+    segment: TurnSegment,
+    startedAt: number,
+    verdict: SegmentVerdict,
+    reason: SegmentTraceReason,
+    extra: {
+      readonly promptChars?: number
+      readonly upcomingChars?: number
+      readonly upcomingUsed?: boolean
+      readonly factsLines?: number
+      readonly conclusionsLines?: number
+      readonly retried?: boolean
+    } = {},
+  ): void {
+    const sink = this.options.trace
+    if (sink === undefined) return
+    try {
+      sink({
+        turn: segment.turn,
+        key: segment.key,
+        unitIndex: segment.unitIndex,
+        verdict,
+        reason,
+        ms: this.now() - startedAt,
+        upcomingUsed: extra.upcomingUsed === true,
+        promptChars: extra.promptChars ?? 0,
+        upcomingChars: extra.upcomingChars ?? 0,
+        factsLines: extra.factsLines ?? 0,
+        conclusionsLines: extra.conclusionsLines ?? 0,
+        literalCount: segment.literal.length,
+        retried: extra.retried === true,
+        startSeq: segment.startSeq,
+        endSeq: segment.endSeq,
+      })
+    } catch {
+      // tracing is fire-and-forget by contract
+    }
+  }
+
   private async run(segment: TurnSegment, startedAt: number): Promise<SegmentResult> {
     const ask = this.options.ask
-    if (ask === undefined) return this.mechanical(segment, this.now() - startedAt)
-    const prompt = buildDenoisePrompt(segment, this.options.upcoming?.(segment.turn))
+    if (ask === undefined) {
+      this.traceOf(segment, startedAt, 'mechanical', 'ask-absent')
+      return this.mechanical(segment, this.now() - startedAt)
+    }
+    const upcoming = this.options.upcoming?.(segment.turn) ?? ''
+    const prompt = buildDenoisePrompt(segment, upcoming === '' ? undefined : upcoming)
+    const size = {
+      promptChars: prompt.user.length,
+      upcomingChars: upcoming.length,
+      upcomingUsed: upcoming !== '',
+    }
     const signal = withTimeout(this.controller.signal, this.options.timeoutMs ?? DENOISE_CHUNK_TIMEOUT_MS)
     let answer: string | undefined
+    let threw = false
     try {
       answer = await ask(prompt, signal)
     } catch {
       answer = undefined
+      threw = true
     }
     const ms = this.now() - startedAt
-    if (typeof answer !== 'string' || answer.trim() === '') return this.mechanical(segment, ms)
+    if (typeof answer !== 'string' || answer.trim() === '') {
+      this.traceOf(segment, startedAt, 'mechanical', threw ? 'timeout' : 'empty', size)
+      return this.mechanical(segment, ms)
+    }
     let verdict = validateDenoiseAnswer(answer, segment.literal)
+    if (!verdict.ok && verdict.reason === 'missing-sections') {
+      this.traceOf(segment, startedAt, 'mechanical', 'invalid-section', size)
+    } else if (!verdict.ok) {
+      this.traceOf(segment, startedAt, 'mechanical', 'literal-missing', size)
+    }
     // task_5b.3: one retry when a negative fact was dropped, then mechanical.
     if (verdict.ok && missingNegativeFact(segment.body, verdict.text) !== undefined) {
       let retried: string | undefined
@@ -199,10 +278,21 @@ export class SegmentDenoiser {
       const stillMissing = retryVerdict.ok
         ? missingNegativeFact(segment.body, retryVerdict.text)
         : undefined
-      if (!retryVerdict.ok || stillMissing !== undefined) return this.mechanical(segment, ms)
+      if (!retryVerdict.ok || stillMissing !== undefined) {
+        this.traceOf(segment, startedAt, 'mechanical', 'negative-missing', { ...size, retried: true })
+        return this.mechanical(segment, ms)
+      }
       verdict = retryVerdict
     }
     if (!verdict.ok) return this.mechanical(segment, ms)
+    // Phase 4 gate: an answer that recycles the forward board as history is
+    // worse than the mechanical line, because the next turn will read the
+    // plan as a log. Degrade immediately — a retry would only re-roll the
+    // same hallucination and cost the seam another round trip.
+    if (upcoming !== '' && echoesForeign(verdict.text, upcoming)) {
+      this.traceOf(segment, startedAt, 'mechanical', 'foreign-echo', size)
+      return this.mechanical(segment, ms)
+    }
     this.options.store?.putImmutable({
       key: segment.key,
       turn: segment.turn,
@@ -214,6 +304,11 @@ export class SegmentDenoiser {
       createdAt: this.now(),
       startSeq: segment.startSeq,
       endSeq: segment.endSeq,
+    })
+    this.traceOf(segment, startedAt, 'accepted', 'accepted', {
+      ...size,
+      factsLines: sectionLines(verdict.text, FACTS_HEADING),
+      conclusionsLines: sectionLines(verdict.text, CONCLUSIONS_HEADING),
     })
     return {
       key: segment.key,

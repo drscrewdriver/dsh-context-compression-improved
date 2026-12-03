@@ -500,10 +500,25 @@ declare class ToolResultPruner extends Service {
   private activeSettings;
   private readonly denoisers;
   private readonly denoiseSegments;
+  /** Single-slot memo for the forward prompt block, keyed `sessionId:turn`. */
+  private forwardMemo;
   /** Resolved denoise knobs for a session (cheap; off is the default). */
   private denoiseConfig;
   /** The (lazily created) denoiser of one session; undefined when off. */
   private denoiserFor;
+  /**
+   * The forward board text for one segment prompt.
+   *
+   * Reads the anchor synchronously and memoises by `sessionId:turn`, so a turn
+   * that splits into six segments costs one board walk and one identical block —
+   * the segments of a turn must not disagree inside a prefix-cached prompt. Empty
+   * string means "inject nothing", which is what every pre-0.21 prompt looked
+   * like and what `buildDenoisePrompt` already handles.
+   * @param session - the owning session.
+   * @param turn - the segment's turn number (the cache key).
+   * @returns the single-line expectation block, or ''.
+   */
+  private forwardPrompt;
   /**
    * Dispatch this turn's segments for one durable tool/result.
    *

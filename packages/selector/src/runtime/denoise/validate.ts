@@ -96,7 +96,38 @@ export interface DenoiseVerdict {
   readonly ok: boolean
   readonly text: string
   readonly missing: readonly string[]
-  readonly reason?: 'missing-sections' | 'missing-literal'
+  readonly reason?: 'missing-sections' | 'missing-literal' | 'foreign-echo'
+}
+
+/** Collapse whitespace so a re-wrapped copy still matches. */
+function flatten(text: string): string {
+  return text.replace(/\s+/gu, '')
+}
+
+/**
+ * Whether the answer reproduces the FORWARD board text as if it were history
+ * (plan cci-forward-task-reference Phase 4).
+ *
+ * `upcoming` is an expectation, and a model asked to summarise a turn that
+ * mentions it will happily write "下一步是 X" into 【结论】 — after which X reads
+ * as done. Telling the model not to do that is not a control: this is. A run of
+ * `minShingle` characters lifted verbatim out of the expectation cannot occur by
+ * chance in an honest summary, so the match is deterministic and cheap.
+ * @param text - the produced answer (or either section of it).
+ * @param foreign - the `upcoming` block that was injected into the prompt.
+ * @param minShingle - run length treated as a copy; shorter blocks match whole.
+ * @returns true when the answer echoes the foreign block.
+ */
+export function echoesForeign(text: string, foreign: string, minShingle = 24): boolean {
+  const needle = flatten(foreign)
+  if (needle === '') return false
+  const haystack = flatten(text)
+  if (haystack === '') return false
+  if (needle.length < minShingle) return haystack.includes(needle)
+  for (let start = 0; start + minShingle <= needle.length; start += 1) {
+    if (haystack.includes(needle.slice(start, start + minShingle))) return true
+  }
+  return false
 }
 
 /**

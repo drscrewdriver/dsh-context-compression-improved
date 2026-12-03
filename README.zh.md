@@ -121,6 +121,57 @@
 
 `/ccip` 命令提供面板实时控制：`rows stock|total|money on|off`（行开关）、`mode compact|full`、`session <id|latest|off>`（聚焦会话）、`flush`（强制落库）、`backfill pause|resume|status`（回填开关）。
 
+## 后续任务为参考（可选，需 progress-union 活板）
+
+当会话装有 `dsh-progress-union`（`progressAnchor` 服务，`version === 1`）且活板开启时，压缩会读取该会话的**前瞻面**——还没做完的任务标题与 `next` 步骤——并把它用在两处：
+
+- **回合卡**新增一段 `后续任务（参考，非新指令）:`，插在错误特征之后、语义要点之前，最多 4 行；
+- **去噪提示词**的 `Expected next (progress board, do not summarize):` 段注入同一条单行块（≤280 字，按条目边界裁剪），让模型知道「接下来要做什么」，从而不会把未来写成过去。
+
+供方契约只读，且有三条硬边界：**不用 `handoff.objective`**（目标缺省时它会退化为首个已完成条目的标题，正是本功能要防的假叙事）；`filesTouched` 过 `sanitizePath` 清洗（反斜杠连写压平、`/c/…`→`C:\…`、拒绝 `` ` `` `,` `$` `{` `}` `|` `<` `>` 换行 `[object ` `*` `?`、basename 必须含非首导点、长度 ≤260）；**回灌拦截**——若答案把前瞻块逐字抄进【事实】/【结论】（空白归一后 24 字 shingle 命中），该段直接判 `foreign-echo` 退化为机械行，不重试。
+
+任一前置不满足即整段缺席、卡片与提示词逐字退回旧形状（fail-open）：服务未装、`version !== 1`、骨架缺字段、`board.enabled !== true`、或清洗后没有任何可说的前瞻。`turn/end` 是同步缝，因此这次读取绝不等待。
+
+### 沉降追溯日志
+
+两个 JSONL 都在 `~/.dsh/storages/dsh-context-compression/` 下，**内容无关**：只记枚举、计数、长度与耗时，从不写摘要正文、文件内容或前瞻标题。写失败只 warn，永不阻塞压缩；删文件即可完全重置。
+
+`turntail-<sessionId>.jsonl`（每回合一条，上限 2000 行）本次新增两个可选字段，旧行照旧可解析：
+
+| 字段 | 含义 |
+| --- | --- |
+| `forward.source` | `handoff`（读到交接件）或 `anchor-only`（只有锚点骨架） |
+| `forward.revision` | 读取时的锚点修订号 |
+| `forward.pending` / `nextSteps` / `files` | 三类前瞻条数 |
+| `forward.promptChars` | 注入提示词的字符数 |
+| `forward.skipped` | 没有视图时的原因：`service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` |
+| `cardSections` | 该卡实际落地的段：`head` / `errors` / `forward` / `semantics` / `segments` / `narrative` / `redundancy` |
+
+`segments-<sessionId>.jsonl`（每段一条，上限 4000 行，超限保留较新的一半）回答「哪一段降级了、为什么」：
+
+| 字段 | 含义 |
+| --- | --- |
+| `turn` / `key` / `unitIndex` / `startSeq` / `endSeq` | 段定位（`key` 同去噪缓存键） |
+| `verdict` | `accepted` 或 `mechanical` |
+| `reason` | `ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted` |
+| `ms` | 该段去噪耗时 |
+| `upcomingUsed` / `upcomingChars` / `promptChars` | 前瞻是否进入本次提示词及其规模 |
+| `factsLines` / `conclusionsLines` / `literalCount` | 答案结构与逐字锚点计数 |
+| `retried` | 是否因丢失否定事实重试过一次 |
+
+只想看结论时用汇总读者 `summarizeQuality(sessionId, { turns })`（纯读，`runtime/sediment-quality.ts`）：它合并两份日志，给出 `landed`、`skippedReasons`、`segments.{accepted,mechanical,byReason}`、`forward.{observed,used,usageRate,skipReasons}` 与 `avgRetainedRatio`。手工查询用 jq：
+
+```bash
+# 本回合为什么没落卡
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+# 去噪终态分布：foreign-echo 变多说明模型在抄前瞻，negative-missing 变多说明 fold 路由偏弱
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+# 前瞻实际被用上的比例
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+```
+
+体积已实测（100 回合 × 每回合 4 段）：`segments-*.jsonl` 400 行 / 136 KiB（约 347 B/行），`turntail-*.jsonl` 100 行 / 49 KiB（约 499 B/行），合计约 184 KiB。两条上限把最坏情况钉死：段日志写满 4000 行约 1.36 MiB 后裁掉较旧一半，回合日志 2000 行约 1 MiB。日志只有元数据，嫌大直接删文件即可。
+
 ## 安装
 
 从源码构建并安装 —— 本 fork 亦已发布到 npm，包名为 `dsh-context-compression-improved`（单版本覆盖全部支持线：`latest` 携带 17 个 rc 的完整枚举 0.1.0-rc.2 → 0.2.1-rc.2，分线代码路径由运行时自行选择）；内部包名有意保持与上游一致：

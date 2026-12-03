@@ -19,6 +19,7 @@
  * @module runtime/turn-tail/card
  */
 import { estimateTokens } from '../sediment-card.ts'
+import type { ForwardPlan } from '../forward/forward-plan.ts'
 import type { TurnDelta } from './delta.ts'
 import { compressSegments, type SegmentOut } from './segments.ts'
 
@@ -28,6 +29,11 @@ export interface TurnTailCard {
   readonly endSeq: number
   readonly head: string
   readonly errorLines: readonly string[]
+  /**
+   * Forward-task bullets (plan cci-forward-task-reference); empty when there is
+   * no usable progress-board view. READ-ONLY echo of the card section.
+   */
+  readonly forwardLines: readonly string[]
   /** LLM-denoised bullets; empty when the denoise tier is off or all failed. */
   readonly semanticLines: readonly string[]
   readonly segmentLines: readonly string[]
@@ -41,6 +47,12 @@ export interface TurnTailCard {
 
 const HEAD = 'CCI turn 尾卡'
 const ERROR_HEADING = '错误特征（逐字）:'
+/**
+ * Forward tasks heading (plan cci-forward-task-reference task_2.1). The wording
+ * is load-bearing: the section is an EXPECTATION, and without the qualifier a
+ * reader (or the model, next turn) would file it under what already happened.
+ */
+export const FORWARD_HEADING = '后续任务（参考，非新指令）:'
 /** Semantic (LLM) bullets. Absent section = byte-identical mechanical card. */
 export const SEMANTIC_HEADING = '语义要点（LLM）:'
 const SEGMENT_HEADING = '分段:'
@@ -83,6 +95,9 @@ function cardSpan(delta: TurnDelta): { start: number; end: number } {
  * @param delta - this turn's mechanical delta.
  * @param narrativeText - legacy closing narrative (intentSummary tier).
  * @param semantics - LLM denoise bullets; undefined/empty keeps the section out.
+ * @param sessionId - owning session id, used for the recall pointer.
+ * @param forward - forward view from the progress board; null/undefined keeps
+ *   the card byte-identical to the mechanical one.
  * @returns the card, or null when the turn must not be carded.
  */
 export function buildTurnTailCard(
@@ -90,6 +105,7 @@ export function buildTurnTailCard(
   narrativeText?: string,
   semantics?: string,
   sessionId?: string,
+  forward?: ForwardPlan | null,
 ): TurnTailCard | null {
   if (delta.hasRichBlocks) return null
   const segments: SegmentOut[] | null = compressSegments(delta)
@@ -105,10 +121,12 @@ export function buildTurnTailCard(
     : ` 原文: session://${sessionId}/event/${String(span.start)}`
   const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。${pointer}`
   const errorLines = delta.errorLines.map(entry => `- ${entry.line}`)
+  const forwardLines = (forward?.cardLines ?? []).map(line => `- ${line}`)
   const segmentLines = segments.map(segment => segment.line)
   const redundancy = redundancyLine(delta)
   const narrative = narrativeText?.trim() ?? ''
   const body = [head, ...(errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines]),
+    ...(forwardLines.length === 0 ? [] : [FORWARD_HEADING, ...forwardLines]),
     ...(semanticLines.length === 0 ? [] : [SEMANTIC_HEADING, ...semanticLines]),
     ...(segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines]),
     ...(narrative === '' ? [] : [NARRATIVE_HEADING, narrative]),
@@ -124,6 +142,7 @@ export function buildTurnTailCard(
     endSeq: span.end,
     head,
     errorLines,
+    forwardLines,
     semanticLines,
     segmentLines,
     redundancyLine: redundancy,
@@ -138,4 +157,23 @@ export function buildTurnTailCard(
 /** Render the card to its single replacement message body. */
 export function renderTurnTailCard(card: TurnTailCard): string {
   return card.text
+}
+
+/**
+ * Which sections actually made it into this card (plan cci-forward-task-reference
+ * task_5.1). Recorded in the decision index so "why does the card look thin" is
+ * answerable from the log alone, without the card text.
+ * @param card - a built card.
+ * @returns the present section names, in render order.
+ */
+export function cardSectionsOf(card: TurnTailCard): string[] {
+  return [
+    'head',
+    ...(card.errorLines.length === 0 ? [] : ['errors']),
+    ...(card.forwardLines.length === 0 ? [] : ['forward']),
+    ...(card.semanticLines.length === 0 ? [] : ['semantics']),
+    ...(card.segmentLines.length === 0 ? [] : ['segments']),
+    ...(card.narrative === '' ? [] : ['narrative']),
+    ...(card.redundancyLine === '' ? [] : ['redundancy']),
+  ]
 }

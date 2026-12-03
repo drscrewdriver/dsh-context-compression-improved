@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased (targeting 0.21.0)
+
+**Compression now reads the upcoming tasks as reference, plus a sediment quality trace log** (plan cci-forward-task-reference). With the `dsh-progress-union` live board installed, compression sees "what is about to happen" for the first time instead of only "what already happened".
+
+### Added
+
+- **Forward reader** `runtime/forward/forward-plan.ts`: `readForwardPlan(ctx, sid)` reads the `progressAnchor` service synchronously (read-only, `version === 1`, `board.enabled === true`); `buildForwardPlan(anchor, handoff)` yields `pending` (≤4) / `nextSteps` (≤3) / `files` (≤8) / `promptText` (one ≤280-char line, trimmed on item boundaries) / `cardLines` (≤4, deduped). `sanitizePath` covers the 12 injection characters and four non-file shapes observed in real archives (the plan listed 10; the glob pair `*` `?` was added because a real archive carries a wildcard path).
+- **New card section** `后续任务（参考，非新指令）:` (`FORWARD_HEADING`), placed after the error block and before the semantic block, counted in `retainedTokens`; `cardSectionsOf()` exports the section order that actually landed.
+- **Prompt slot**: `SegmentDenoiser` gains an `upcoming(turn)` option that reaches the user body through the `Expected next (progress board, do not summarize):` section of `buildDenoisePrompt`; the pruner memo is now the unit-testable `createForwardPromptMemo`, keyed `sessionId:turn`, so every segment of one turn shares a single service read and a single identical block — keying on the revision could never skip the read (the revision is only known after it) and would let the shared prompt prefix churn mid-turn. `DENOISE_SYSTEM` and `DENOISE_PROMPT_VERSION` (still 2) are untouched.
+- **Echo gate** `echoesForeign(text, foreign, minShingle = 24)`: after whitespace folding, a 24-character shingle hit marks the segment `foreign-echo` and degrades it to the mechanical line immediately, with no retry.
+- **Per-segment trace** `runtime/denoise/segment-trace.ts`: `segments-<sid>.jsonl` (cap 4000 lines) writes one line per terminal state (`ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted`) carrying counts and lengths only.
+- **Quality reader** `runtime/sediment-quality.ts`: `summarizeQuality(sid, { turns })` joins both logs into `landed` / `skippedReasons` / `segments.byReason` / `forward.usageRate` / `avgRetainedRatio`.
+- **New decision-line fields**: `turntail-<sid>.jsonl` gains `forward` (origin and counts) and `cardSections`, both optional, so every pre-existing line still parses.
+
+### Compatibility and degradation
+
+- Without `dsh-progress-union`, with a non-v1 `progressAnchor`, or with the board switched off: the card and the prompt are byte-identical to 0.20.0 and the only extra observation is a `forward.skipped` enum.
+- **`handoff.objective` is deliberately unused**: measured on a rev-172 archive, it degrades to the title of the first *done* item when no goal is set, and injecting that as an expectation manufactures exactly the "future written as past" failure this feature exists to remove.
+- `prompt.ts` needed no edit in this plan (the `upcoming` slot was pre-built by cci-segment-denoise); `git diff --name-only` proves it.
+
+### Tests
+
+- New `tests/runtime/forward/forward-plan.spec.ts` (29, dirty-value shapes lifted verbatim from two real archives, with the machine root, plugin names and session ids replaced by fictional ones per CONTRIBUTING rule 5), `tests/runtime/turn-tail/forward-section.spec.ts` (6), `tests/runtime/denoise/upcoming.spec.ts` (11), `tests/runtime/denoise/segment-trace.spec.ts` (6), `tests/runtime/sediment-quality.spec.ts` (5).
+- Measured trace volume for a 100-turn × 4-segment session: 136 KiB / 400 segment lines and 49 KiB / 100 turn lines; the worst case at the caps is ≈1.36 MiB, now stated in the README.
+- Full gates: `pnpm typecheck`, `pnpm test` (127 files, 1219 tests), `pnpm lint` and `pnpm verify:release` all green; the existing turn-tail and validate snapshots are unchanged.
+
 ## 0.20.0 (2026-12-03)
 
 > Release record: npm `dsh-context-compression-improved@0.20.0` (dist-tag `latest`, promoted from `0.19.0`) · git tag `v0.20.0` · GitHub Release carries the **Latest** badge.

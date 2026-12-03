@@ -134,6 +134,57 @@ Stats persist in SQLite (`~/.dsh/storages/dsh-context-compression/stats.sqlite`)
 
 The `/ccip` command drives the panel in real time: `rows stock|total|money on|off`, `mode compact|full`, `session <id|latest|off>`, `flush`, `backfill pause|resume|status`.
 
+## Upcoming tasks as reference (opt-in, needs the progress-union live board)
+
+When the session has `dsh-progress-union` installed (the `progressAnchor` service, `version === 1`) and the live board is enabled, compression reads that session's **forward view** — the titles still open and their `next` steps — and uses it in two places:
+
+- the turn-tail card gains a `后续任务（参考，非新指令）:` section ("upcoming tasks, reference not new instructions"), inserted after the error block and before the semantic block, capped at 4 lines;
+- the denoise prompt's `Expected next (progress board, do not summarize):` section carries the same single-line block (≤280 chars, trimmed on item boundaries) so the model knows what comes next and cannot write the future as the past.
+
+The provider contract is read-only, with three hard edges: **`handoff.objective` is never used** (when no goal is set it degrades to the title of the first *done* item — precisely the false narrative this feature must not manufacture); `filesTouched` passes `sanitizePath` (collapsed backslashes, `/c/…` → `C:\…`, a reject table for `` ` `` `,` `$` `{` `}` `|` `<` `>` newline `[object ` `*` `?`, a basename that must carry a non-leading dot, length ≤260); and the **echo gate** — an answer that reproduces the expectation block verbatim (24-character shingle hit after whitespace folding) degrades that segment to its mechanical line as `foreign-echo`, without retrying.
+
+If any precondition fails, the section is simply absent and the card and prompt stay byte-for-byte what they were: service not installed, `version !== 1`, a missing skeleton field, `board.enabled !== true`, or nothing left to say after cleaning. `turn/end` is a synchronous seam, so this read never waits.
+
+### Sediment trace logs
+
+Both JSONL files live under `~/.dsh/storages/dsh-context-compression/` and are **content-free**: enums, counts, lengths and durations only — never the summary text, file contents or board titles. A write failure warns and never blocks compression; delete the file to reset.
+
+`turntail-<sessionId>.jsonl` (one line per turn, cap 2000) gains two optional fields; older lines still parse:
+
+| Field | Meaning |
+| --- | --- |
+| `forward.source` | `handoff` (an archive handoff was read) or `anchor-only` |
+| `forward.revision` | anchor revision at read time |
+| `forward.pending` / `nextSteps` / `files` | item counts of the three groups |
+| `forward.promptChars` | characters injected into the prompt |
+| `forward.skipped` | why there was no view: `service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` |
+| `cardSections` | the sections that actually landed: `head` / `errors` / `forward` / `semantics` / `segments` / `narrative` / `redundancy` |
+
+`segments-<sessionId>.jsonl` (one line per segment, cap 4000, newest half kept) answers "which segment degraded and why":
+
+| Field | Meaning |
+| --- | --- |
+| `turn` / `key` / `unitIndex` / `startSeq` / `endSeq` | segment location (`key` is the denoise cache key) |
+| `verdict` | `accepted` or `mechanical` |
+| `reason` | `ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted` |
+| `ms` | how long this segment took to denoise |
+| `upcomingUsed` / `upcomingChars` / `promptChars` | whether the board reached this prompt, and how big it was |
+| `factsLines` / `conclusionsLines` / `literalCount` | answer structure and verbatim-anchor counts |
+| `retried` | whether a dropped negative fact triggered the one retry |
+
+For the conclusion rather than the rows, `summarizeQuality(sessionId, { turns })` (`runtime/sediment-quality.ts`, pure read) merges both logs into `landed`, `skippedReasons`, `segments.{accepted,mechanical,byReason}`, `forward.{observed,used,usageRate,skipReasons}` and `avgRetainedRatio`. Ad-hoc queries with jq:
+
+```bash
+# why this turn produced no card
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+# terminal-state mix: rising foreign-echo means the model copies the board, rising negative-missing means the fold route is weak
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+# how often the board was actually usable
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+```
+
+Measured size (100 turns × 4 segments per turn): `segments-*.jsonl` = 400 lines / 136 KiB (≈347 B per line) and `turntail-*.jsonl` = 100 lines / 49 KiB (≈499 B per line) — ≈184 KiB together. The two caps bound the worst case: a full 4000-line segment log is ≈1.36 MiB before it trims to the newer half, and 2000 turn lines ≈1 MiB. The files carry metadata only; delete them to reset.
+
 ## Install
 
 **Recommended: install from npm.** One version covers every supported Harness line — `latest` carries the full 17-rc enum (0.1.0-rc.2 → 0.2.1-rc.2); the runtime picks per-line code paths on its own.

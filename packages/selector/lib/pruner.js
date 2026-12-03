@@ -4,7 +4,8 @@ import { n as PTC_BINDING_NOTE, r as RUNTIME_TOOL_NAMES } from "./tool-names.js"
 import { $ as charsForTokens, A as normalizeToolPath, B as mergeExtraPatterns, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as estimateTokens, I as reduceFreshToolResult, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, K as estimateTextTokens, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, Q as PRUNE_MARKER, R as blockFailureVerdict, S as visibleTextOf, T as manifestFromCall, U as renderTurnCard, V as buildTurnCard, X as DEFAULTS, Y as ContextCompressionSettingsSchema, a as isDigestPaused, at as resolveConfig, c as noteSessionSediment, ct as DEFAULT_CUSTOM_COMPRESSION_POLICY, dt as deepFreeze, et as charsToTokens, ft as COMPRESSION_PROFILES, g as collectTurnMessages, it as parseContextCompressionSettings, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as resolveCustomPolicy, nt as isCompressionProfile, ot as resolvePolicy, q as AUTO_COMPACT_THRESHOLD_LIMITS, r as digestConfigFromSettings, rt as isValidAutoCompactThresholdPercent, s as noteSessionDigestConfig, st as CustomCompressionPolicySchema, tt as codePointLength, u as releaseSessionDigestConfig, ut as assertNever, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as linePool } from "./store.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
 import z from "@deepseek-ai/schemastery";
-import path from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path, { join } from "node:path";
 import * as dshSessionNamespace from "@deepseek-ai/dsh-session";
 import fs from "node:fs/promises";
 import { Service } from "@deepseek-ai/cordis";
@@ -1319,6 +1320,12 @@ function compressSegments(delta) {
 */
 const HEAD = "CCI turn 尾卡";
 const ERROR_HEADING = "错误特征（逐字）:";
+/**
+* Forward tasks heading (plan cci-forward-task-reference task_2.1). The wording
+* is load-bearing: the section is an EXPECTATION, and without the qualifier a
+* reader (or the model, next turn) would file it under what already happened.
+*/
+const FORWARD_HEADING = "后续任务（参考，非新指令）:";
 /** Semantic (LLM) bullets. Absent section = byte-identical mechanical card. */
 const SEMANTIC_HEADING = "语义要点（LLM）:";
 const SEGMENT_HEADING = "分段:";
@@ -1360,9 +1367,12 @@ function cardSpan(delta) {
 * @param delta - this turn's mechanical delta.
 * @param narrativeText - legacy closing narrative (intentSummary tier).
 * @param semantics - LLM denoise bullets; undefined/empty keeps the section out.
+* @param sessionId - owning session id, used for the recall pointer.
+* @param forward - forward view from the progress board; null/undefined keeps
+*   the card byte-identical to the mechanical one.
 * @returns the card, or null when the turn must not be carded.
 */
-function buildTurnTailCard(delta, narrativeText, semantics, sessionId) {
+function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) {
 	if (delta.hasRichBlocks) return null;
 	const segments = compressSegments(delta);
 	if (segments === null) return null;
@@ -1372,12 +1382,14 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId) {
 	const pointer = sessionId === void 0 || span.start <= 0 ? "" : ` 原文: session://${sessionId}/event/${String(span.start)}`;
 	const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。${pointer}`;
 	const errorLines = delta.errorLines.map((entry) => `- ${entry.line}`);
+	const forwardLines = (forward?.cardLines ?? []).map((line) => `- ${line}`);
 	const segmentLines = segments.map((segment) => segment.line);
 	const redundancy = redundancyLine(delta);
 	const narrative = narrativeText?.trim() ?? "";
 	const body = [
 		head,
 		...errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines],
+		...forwardLines.length === 0 ? [] : [FORWARD_HEADING, ...forwardLines],
 		...semanticLines.length === 0 ? [] : [SEMANTIC_HEADING, ...semanticLines],
 		...segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines],
 		...narrative === "" ? [] : [NARRATIVE_HEADING, narrative],
@@ -1393,6 +1405,7 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId) {
 		endSeq: span.end,
 		head,
 		errorLines,
+		forwardLines,
 		semanticLines,
 		segmentLines,
 		redundancyLine: redundancy,
@@ -1402,6 +1415,24 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId) {
 		sourceTokens,
 		text
 	};
+}
+/**
+* Which sections actually made it into this card (plan cci-forward-task-reference
+* task_5.1). Recorded in the decision index so "why does the card look thin" is
+* answerable from the log alone, without the card text.
+* @param card - a built card.
+* @returns the present section names, in render order.
+*/
+function cardSectionsOf(card) {
+	return [
+		"head",
+		...card.errorLines.length === 0 ? [] : ["errors"],
+		...card.forwardLines.length === 0 ? [] : ["forward"],
+		...card.semanticLines.length === 0 ? [] : ["semantics"],
+		...card.segmentLines.length === 0 ? [] : ["segments"],
+		...card.narrative === "" ? [] : ["narrative"],
+		...card.redundancyLine === "" ? [] : ["redundancy"]
+	];
 }
 /** Three switches, one executor (spec A3). Sediment wins over tail-trim. */
 function resolveTurnTailMode(settings) {
@@ -1542,6 +1573,18 @@ function noiseRules(settings) {
 /** Max noise runs folded per seam: bounds the append burst, never the pass. */
 const MAX_NOISE_RUNS = 16;
 /**
+* The forward block of one decision line (plan cci-forward-task-reference
+* task_5.2): the produced provenance when there is a view, the recorded skip
+* reason when there is none, and nothing at all when the caller never looked.
+* @param deps - the seam deps.
+* @returns fields to spread into a {@link TurnTailDecision}.
+*/
+function forwardFieldsOf(deps) {
+	if (deps.forward !== void 0 && deps.forward !== null) return { forward: deps.forward.provenance };
+	if (deps.forwardSkipped === void 0) return {};
+	return { forward: deps.forwardSkipped };
+}
+/**
 * Plan one turn tail. Synchronous by design: it runs inside the `turn/end`
 * seam, and every branch is bounded work (no model call unless the caller
 * supplied one already-resolved narrative).
@@ -1570,12 +1613,14 @@ function planTurnTail(session, turn, deps) {
 		...deps.denoiseStats.waitedMs === void 0 ? {} : { waitedMs: deps.denoiseStats.waitedMs },
 		...deps.denoiseStats.failedSegments === void 0 ? {} : { failedSegments: deps.denoiseStats.failedSegments }
 	};
+	const forwardFields = forwardFieldsOf(deps);
 	const record = (entry) => {
 		try {
 			deps.record?.({
 				ts: (/* @__PURE__ */ new Date()).toISOString(),
 				sessionId: String(session.id),
 				...entry,
+				...forwardFields,
 				...denoiseFields,
 				floor: Number.isFinite(floor) ? floor : null,
 				liveTokens: deps.liveTokens,
@@ -1655,7 +1700,7 @@ function planTurnTail(session, turn, deps) {
 	const excluded = noisePlan.excludedSeqs;
 	const cardable = deps.projectedEvents.filter((event) => !excluded.has(event.seq));
 	const delta = computeTurnDelta(cardable, turn);
-	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id));
+	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id), deps.forward);
 	if (card === null) return skip(delta.hasRichBlocks ? "rich-blocks" : "empty-delta", {
 		errorLinesCount: delta.errorLines.length,
 		redundantCount: delta.redundantSeqs.length
@@ -1671,6 +1716,7 @@ function planTurnTail(session, turn, deps) {
 			tokensAfter: card.retainedTokens,
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
+			cardSections: cardSectionsOf(card),
 			noise: noiseLanded
 		});
 		return { outcome: {
@@ -1692,6 +1738,7 @@ function planTurnTail(session, turn, deps) {
 			tokensAfter: card.retainedTokens,
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
+			cardSections: cardSectionsOf(card),
 			noise: noiseLanded
 		});
 		return { outcome: {
@@ -1781,6 +1828,8 @@ function landTurnTail(session, plan, deps) {
 			errorLinesCount: landing.errorLinesCount,
 			redundantCount: landing.redundantCount,
 			noise: landing.noise,
+			...forwardFieldsOf(deps),
+			cardSections: cardSectionsOf(landing.card),
 			...denoiseFields,
 			floor,
 			liveTokens: deps.liveTokens,
@@ -2155,6 +2204,33 @@ function missingNegativeFact(material, answer) {
 	const fact = match[0];
 	return answer.includes(fact) ? void 0 : fact;
 }
+/** Collapse whitespace so a re-wrapped copy still matches. */
+function flatten(text) {
+	return text.replace(/\s+/gu, "");
+}
+/**
+* Whether the answer reproduces the FORWARD board text as if it were history
+* (plan cci-forward-task-reference Phase 4).
+*
+* `upcoming` is an expectation, and a model asked to summarise a turn that
+* mentions it will happily write "下一步是 X" into 【结论】 — after which X reads
+* as done. Telling the model not to do that is not a control: this is. A run of
+* `minShingle` characters lifted verbatim out of the expectation cannot occur by
+* chance in an honest summary, so the match is deterministic and cheap.
+* @param text - the produced answer (or either section of it).
+* @param foreign - the `upcoming` block that was injected into the prompt.
+* @param minShingle - run length treated as a copy; shorter blocks match whole.
+* @returns true when the answer echoes the foreign block.
+*/
+function echoesForeign(text, foreign, minShingle = 24) {
+	const needle = flatten(foreign);
+	if (needle === "") return false;
+	const haystack = flatten(text);
+	if (haystack === "") return false;
+	if (needle.length < minShingle) return haystack.includes(needle);
+	for (let start = 0; start + minShingle <= needle.length; start += 1) if (haystack.includes(needle.slice(start, start + minShingle))) return true;
+	return false;
+}
 /**
 * Validate one answer end to end.
 * @param answer - the raw model output.
@@ -2182,6 +2258,16 @@ function validateDenoiseAnswer(answer, literal) {
 		text,
 		missing: []
 	};
+}
+//#endregion
+//#region src/runtime/denoise/incremental.ts
+/** Bullet lines of one section of an accepted answer. */
+function sectionLines(text, heading) {
+	const from = text.indexOf(heading);
+	if (from < 0) return 0;
+	const rest = text.slice(from + heading.length);
+	const next = heading === "【事实】" ? rest.indexOf(CONCLUSIONS_HEADING) : -1;
+	return (next >= 0 ? rest.slice(0, next) : rest).split("\n").filter((line) => line.trim().startsWith("-")).length;
 }
 function withTimeout(signal, timeoutMs) {
 	const timeout = AbortSignal.timeout(timeoutMs);
@@ -2281,20 +2367,63 @@ var SegmentDenoiser = class {
 			ms
 		};
 	}
+	/**
+	* Emit one trace line. Never throws: a broken sink must not cost a segment
+	* its summary, and it must not surface at the seam either.
+	*/
+	traceOf(segment, startedAt, verdict, reason, extra = {}) {
+		const sink = this.options.trace;
+		if (sink === void 0) return;
+		try {
+			sink({
+				turn: segment.turn,
+				key: segment.key,
+				unitIndex: segment.unitIndex,
+				verdict,
+				reason,
+				ms: this.now() - startedAt,
+				upcomingUsed: extra.upcomingUsed === true,
+				promptChars: extra.promptChars ?? 0,
+				upcomingChars: extra.upcomingChars ?? 0,
+				factsLines: extra.factsLines ?? 0,
+				conclusionsLines: extra.conclusionsLines ?? 0,
+				literalCount: segment.literal.length,
+				retried: extra.retried === true,
+				startSeq: segment.startSeq,
+				endSeq: segment.endSeq
+			});
+		} catch {}
+	}
 	async run(segment, startedAt) {
 		const ask = this.options.ask;
-		if (ask === void 0) return this.mechanical(segment, this.now() - startedAt);
-		const prompt = buildDenoisePrompt(segment, this.options.upcoming?.(segment.turn));
+		if (ask === void 0) {
+			this.traceOf(segment, startedAt, "mechanical", "ask-absent");
+			return this.mechanical(segment, this.now() - startedAt);
+		}
+		const upcoming = this.options.upcoming?.(segment.turn) ?? "";
+		const prompt = buildDenoisePrompt(segment, upcoming === "" ? void 0 : upcoming);
+		const size = {
+			promptChars: prompt.user.length,
+			upcomingChars: upcoming.length,
+			upcomingUsed: upcoming !== ""
+		};
 		const signal = withTimeout(this.controller.signal, this.options.timeoutMs ?? 12e3);
 		let answer;
+		let threw = false;
 		try {
 			answer = await ask(prompt, signal);
 		} catch {
 			answer = void 0;
+			threw = true;
 		}
 		const ms = this.now() - startedAt;
-		if (typeof answer !== "string" || answer.trim() === "") return this.mechanical(segment, ms);
+		if (typeof answer !== "string" || answer.trim() === "") {
+			this.traceOf(segment, startedAt, "mechanical", threw ? "timeout" : "empty", size);
+			return this.mechanical(segment, ms);
+		}
 		let verdict = validateDenoiseAnswer(answer, segment.literal);
+		if (!verdict.ok && verdict.reason === "missing-sections") this.traceOf(segment, startedAt, "mechanical", "invalid-section", size);
+		else if (!verdict.ok) this.traceOf(segment, startedAt, "mechanical", "literal-missing", size);
 		if (verdict.ok && missingNegativeFact(segment.body, verdict.text) !== void 0) {
 			let retried;
 			try {
@@ -2304,10 +2433,20 @@ var SegmentDenoiser = class {
 			}
 			const retryVerdict = typeof retried === "string" && retried.trim() !== "" ? validateDenoiseAnswer(retried, segment.literal) : verdict;
 			const stillMissing = retryVerdict.ok ? missingNegativeFact(segment.body, retryVerdict.text) : void 0;
-			if (!retryVerdict.ok || stillMissing !== void 0) return this.mechanical(segment, ms);
+			if (!retryVerdict.ok || stillMissing !== void 0) {
+				this.traceOf(segment, startedAt, "mechanical", "negative-missing", {
+					...size,
+					retried: true
+				});
+				return this.mechanical(segment, ms);
+			}
 			verdict = retryVerdict;
 		}
 		if (!verdict.ok) return this.mechanical(segment, ms);
+		if (upcoming !== "" && echoesForeign(verdict.text, upcoming)) {
+			this.traceOf(segment, startedAt, "mechanical", "foreign-echo", size);
+			return this.mechanical(segment, ms);
+		}
 		this.options.store?.putImmutable({
 			key: segment.key,
 			turn: segment.turn,
@@ -2319,6 +2458,11 @@ var SegmentDenoiser = class {
 			createdAt: this.now(),
 			startSeq: segment.startSeq,
 			endSeq: segment.endSeq
+		});
+		this.traceOf(segment, startedAt, "accepted", "accepted", {
+			...size,
+			factsLines: sectionLines(verdict.text, FACTS_HEADING),
+			conclusionsLines: sectionLines(verdict.text, CONCLUSIONS_HEADING)
 		});
 		return {
 			key: segment.key,
@@ -2375,6 +2519,369 @@ var SegmentDenoiser = class {
 		this.done.clear();
 	}
 };
+/** Storage directory resolver (lazy, creates if missing). */
+function getStagingDir() {
+	const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || "", ".dsh");
+	return join(dshHome, "storages", "dsh-context-compression");
+}
+/** Absolute path of one session's segment trace. */
+function segmentTracePath(sessionId) {
+	return join(getStagingDir(), `segments-${sessionId}.jsonl`);
+}
+/** Append one segment terminal-state line. Never throws. */
+function appendSegmentTrace(entry) {
+	try {
+		const dir = getStagingDir();
+		if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+		const filePath = segmentTracePath(entry.sessionId);
+		appendFileSync(filePath, JSON.stringify(entry) + "\n", {
+			encoding: "utf8",
+			flag: "a"
+		});
+		enforceLimit(filePath);
+	} catch (err) {
+		console.warn("[cci-segment-trace] write failed, skipping:", err instanceof Error ? err.message : String(err));
+	}
+}
+/** Enforce the per-session line cap by keeping the newest half. */
+function enforceLimit(filePath) {
+	try {
+		const lines = readFileSync(filePath, "utf8").split("\n").filter(Boolean);
+		if (lines.length <= 4e3) return;
+		writeFileSync(filePath, lines.slice(Math.floor(lines.length / 2)).join("\n") + "\n", "utf8");
+	} catch {}
+}
+/** Upper bounds (spec §清洗规则 / §风险识别 3). */
+const FORWARD_LIMITS = {
+	pending: 4,
+	nextSteps: 3,
+	files: 8,
+	promptChars: 280,
+	cardLines: 4,
+	pathMax: 260,
+	itemMax: 160
+};
+const REJECT_CHARS = [
+	"`",
+	",",
+	"$",
+	"{",
+	"}",
+	"|",
+	"<",
+	">",
+	"\n",
+	"[object ",
+	"*",
+	"?"
+];
+function asRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value) ? value : void 0;
+}
+function isFiniteNumber(value) {
+	return typeof value === "number" && Number.isFinite(value);
+}
+/** Collapse runs of backslashes and trim outer separators. */
+function flattenSeparators(raw) {
+	return raw.replace(/\\+/gu, "\\").replace(/^\\+|\\+$/gu, "");
+}
+/** Last segment of a path in either separator style. */
+function basenameOf(path) {
+	return path.slice(Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/")) + 1);
+}
+/**
+* A trustworthy file basename carries a non-leading dot (so `.dsh` and plain
+* directory names fall out) and stays short enough to be a real name.
+* @param basename - the last path segment.
+*/
+function trustedBasename(basename) {
+	return basename.includes(".") && !basename.startsWith(".") && !basename.endsWith(".") && basename.length <= 120;
+}
+/**
+* Normalise one path, or drop it.
+*
+* Accepted shapes are the three the board actually produces — a Windows drive
+* path (`X:\…`, also written `X:/…`), a POSIX drive mount (`/c/…`), and an
+* explicit relative path (`./rel.ext`). Everything else (bare `/tmp/…`, mount
+* roots, directories, globs, observer dumps) is discarded rather than guessed.
+* @param raw - the provider string, verbatim.
+* @returns the normalised path, or null when it is not a trustworthy file path.
+*/
+function sanitizePath(raw) {
+	if (typeof raw !== "string") return null;
+	let candidate = raw.trim();
+	if (candidate === "") return null;
+	if (candidate.length > FORWARD_LIMITS.pathMax) return null;
+	for (const bad of REJECT_CHARS) if (candidate.includes(bad)) return null;
+	if (/^\.\//u.test(candidate) || /^\.\\/u.test(candidate)) {
+		const relative = candidate.replace(/\\+/gu, "\\");
+		if (!trustedBasename(basenameOf(relative))) return null;
+		return relative;
+	}
+	candidate = candidate.replace(/\/+|\\+/gu, "\\");
+	const posixDrive = /^\\([a-zA-Z])\\(.*)$/u.exec(candidate);
+	if (posixDrive !== null && posixDrive[1] !== void 0 && posixDrive[2] !== void 0) candidate = `${posixDrive[1].toUpperCase()}:\\${posixDrive[2]}`;
+	if (!/^[a-zA-Z]:\\.+$/u.test(candidate)) return null;
+	candidate = flattenSeparators(candidate);
+	if (!trustedBasename(basenameOf(candidate))) return null;
+	return candidate;
+}
+/** One scrubbed line of board prose, or null when there is nothing to say. */
+function sanitizeLine(raw) {
+	if (typeof raw !== "string") return null;
+	const line = raw.replace(/[\r\n]+/gu, " ").replace(/\s{2,}/gu, " ").trim();
+	if (line === "") return null;
+	for (const bad of REJECT_CHARS) if (line.includes(bad)) return null;
+	return line.length > FORWARD_LIMITS.itemMax ? line.slice(0, FORWARD_LIMITS.itemMax) : line;
+}
+function pushUnique(target, seen, value, limit) {
+	if (target.length >= limit) return;
+	if (seen.has(value)) return;
+	seen.add(value);
+	target.push(value);
+}
+/**
+* Cut the assembled block down to the budget ON AN ITEM BOUNDARY.
+*
+* A raw slice can stop inside a path (`…\union-search-`), and a half path is a
+* false literal the model happily copies into 【事实】 — worse than saying
+* nothing. Dropping the whole trailing item costs one line and keeps every
+* surviving token real.
+* @param text - the joined block.
+* @param budget - maximum characters.
+*/
+function trimBlock(text, budget) {
+	if (text.length <= budget) return text;
+	const head = text.slice(0, budget);
+	const boundary = Math.max(head.lastIndexOf("; "), head.lastIndexOf(" | "));
+	if (boundary > 0) return head.slice(0, boundary);
+	const space = head.lastIndexOf(" ");
+	return space > 0 ? head.slice(0, space) : head;
+}
+/**
+* Build the forward view from an anchor and its handoff.
+*
+* `handoff.objective` is deliberately unused: with `goal.objective` empty the
+* provider falls back to the FIRST board item, which is usually already done —
+* feeding that to the compressor as an expectation manufactures exactly the
+* "future written as past" failure this plan is meant to avoid.
+* @param anchor - the `progressAnchor` snapshot (board + time layers).
+* @param handoff - the archive handoff, when the service exposes one.
+* @returns the plan, or null with a `skipped` reason recorded on `onSkip`.
+*/
+function buildForwardPlan(anchor, handoff, onSkip) {
+	const snap = asRecord(anchor);
+	if (snap === void 0) {
+		onSkip?.("skeleton-invalid");
+		return null;
+	}
+	const board = asRecord(snap.board);
+	const summary = asRecord(board?.summary);
+	const time = asRecord(snap.time);
+	const total = summary?.total;
+	const done = summary?.done;
+	const percent = summary?.percent;
+	if (!(board !== void 0 && typeof board.enabled === "boolean" && summary !== void 0 && isFiniteNumber(total) && isFiniteNumber(done) && isFiniteNumber(percent) && time !== void 0) || !isFiniteNumber(total) || !isFiniteNumber(done) || !isFiniteNumber(percent)) {
+		onSkip?.("skeleton-invalid");
+		return null;
+	}
+	if (board.enabled !== true) {
+		onSkip?.("board-disabled");
+		return null;
+	}
+	const revision = isFiniteNumber(snap.revision) ? snap.revision : 0;
+	const hand = asRecord(handoff);
+	const pending = [];
+	const pendingSeen = /* @__PURE__ */ new Set();
+	for (const raw of Array.isArray(hand?.nextItems) ? hand.nextItems : []) {
+		const line = sanitizeLine(raw);
+		if (line !== null) pushUnique(pending, pendingSeen, line, FORWARD_LIMITS.pending);
+	}
+	const inFlight = [];
+	const anchorInFlight = Array.isArray(board.inFlight) ? board.inFlight : [];
+	for (const raw of anchorInFlight) {
+		const item = asRecord(raw);
+		if (item === void 0) continue;
+		const status = item.status;
+		if (status !== "doing" && status !== "blocked") continue;
+		const title = sanitizeLine(item.title);
+		if (title === null) continue;
+		pushUnique(pending, pendingSeen, title, FORWARD_LIMITS.pending);
+		inFlight.push({
+			title,
+			status,
+			percent: isFiniteNumber(item.percent) ? Math.trunc(item.percent) : 0,
+			...sanitizeLine(item.next) === null ? {} : { next: sanitizeLine(item.next) ?? "" }
+		});
+		if (inFlight.length >= 6) break;
+	}
+	const nextSteps = [];
+	const nextSeen = /* @__PURE__ */ new Set();
+	for (const item of inFlight) {
+		const next = item.next;
+		if (next === void 0 || next === "") continue;
+		pushUnique(nextSteps, nextSeen, next, FORWARD_LIMITS.nextSteps);
+	}
+	const handInFlight = Array.isArray(hand?.inFlight) ? hand.inFlight : [];
+	for (const raw of handInFlight) {
+		const item = asRecord(raw);
+		const next = item === void 0 ? null : sanitizeLine(item.next);
+		if (next !== null) pushUnique(nextSteps, nextSeen, next, FORWARD_LIMITS.nextSteps);
+	}
+	const files = [];
+	const fileSeen = /* @__PURE__ */ new Set();
+	for (const raw of Array.isArray(hand?.filesTouched) ? hand.filesTouched : []) {
+		const path = sanitizePath(raw);
+		if (path === null || fileSeen.has(path)) continue;
+		fileSeen.add(path);
+		files.push(path);
+		if (files.length >= FORWARD_LIMITS.files) break;
+	}
+	const cardLines = [];
+	const cardSeen = /* @__PURE__ */ new Set();
+	for (const line of [...pending, ...nextSteps]) {
+		if (cardLines.length >= FORWARD_LIMITS.cardLines) break;
+		pushUnique(cardLines, cardSeen, line, FORWARD_LIMITS.cardLines);
+	}
+	const promptParts = [];
+	if (pending.length > 0) promptParts.push(`Pending: ${pending.join("; ")}`);
+	if (nextSteps.length > 0) promptParts.push(`Next steps: ${nextSteps.join("; ")}`);
+	if (files.length > 0) promptParts.push(`Recent files: ${files.join("; ")}`);
+	const promptText = trimBlock(promptParts.join(" | "), FORWARD_LIMITS.promptChars);
+	if (pending.length === 0 && nextSteps.length === 0 && files.length === 0) {
+		onSkip?.("no-forward-content");
+		return null;
+	}
+	return {
+		revision,
+		summary: {
+			total,
+			done,
+			percent
+		},
+		inFlight,
+		pending,
+		nextSteps,
+		files,
+		promptText,
+		cardLines,
+		provenance: {
+			source: hand === void 0 ? "anchor-only" : "handoff",
+			revision,
+			pending: pending.length,
+			nextSteps: nextSteps.length,
+			files: files.length,
+			promptChars: promptText.length
+		}
+	};
+}
+/**
+* Read the forward view of one session through the host's service registry.
+*
+* `ctx.get` on an absent service may throw depending on the host build, and the
+* provider is an optional plugin, so every path is guarded. The function is
+* synchronous: `turn/end` must never wait on anything.
+* @param ctx - the plugin context (only `get` is used).
+* @param sid - the session id as a string.
+* @param onSkip - receives the reason when nothing was produced (for the trace).
+* @returns the plan, or null when there is no usable forward view.
+*/
+function readForwardPlan(ctx, sid, onSkip) {
+	let service;
+	try {
+		service = ctx.get("progressAnchor");
+	} catch {
+		onSkip?.("service-absent");
+		return null;
+	}
+	const api = asRecord(service);
+	if (api === void 0) {
+		onSkip?.("service-absent");
+		return null;
+	}
+	if (api.version !== 1) {
+		onSkip?.("version-mismatch");
+		return null;
+	}
+	if (typeof service.get !== "function") {
+		onSkip?.("skeleton-invalid");
+		return null;
+	}
+	let anchor;
+	try {
+		anchor = service.get?.(sid);
+	} catch {
+		onSkip?.("skeleton-invalid");
+		return null;
+	}
+	const snap = asRecord(anchor);
+	if (snap === void 0) {
+		onSkip?.("skeleton-invalid");
+		return null;
+	}
+	if (snap.version !== 1) {
+		onSkip?.("version-mismatch");
+		return null;
+	}
+	let handoff;
+	try {
+		handoff = service.handoff?.(sid);
+		if (handoff === void 0 || handoff === null) handoff = asRecord(service.archive?.(sid))?.handoff;
+	} catch {
+		handoff = snap.archive === void 0 ? void 0 : asRecord(snap.archive)?.handoff;
+	}
+	return buildForwardPlan(snap, handoff, onSkip);
+}
+/** Compact record for the turn-tail index line (content-free by construction). */
+function forwardSkipRecord(reason) {
+	return {
+		source: "anchor-only",
+		revision: 0,
+		pending: 0,
+		nextSteps: 0,
+		files: 0,
+		promptChars: 0,
+		skipped: reason
+	};
+}
+/**
+* Memoise the forward block by `sessionId:turn` on top of a synchronous reader.
+*
+* `SegmentDenoiser` calls `upcoming(turn)` once per offered segment, so a busy
+* turn would walk the board four to six times — and, because the board mutates
+* while a turn is in flight, different segments of the SAME turn would then be
+* prompted with different blocks. That is the one thing a prefix-cached prompt
+* hates most: the shared prefix changes mid-turn.
+*
+* The key is the turn and NOT the revision (an early draft of this plan said
+* `sessionId:revision`): a revision is only known after the read, so keying on
+* it can never skip the read it is meant to skip. Turning the read into an
+* injected callback keeps the cache honest and testable — the caller observes
+* exactly how many walks a rollout costs.
+*
+* A throwing reader is swallowed and its result cached for that turn: the board
+* is optional, and retrying a broken service once per segment is worse than
+* waiting for the next turn to try again.
+* @param read - the synchronous board read, expected to be `readForwardPlan`.
+* @returns a stateful memo bound to one plugin instance.
+*/
+function createForwardPromptMemo(read) {
+	let key;
+	let value = "";
+	return { prompt(sid, turn) {
+		const next = `${sid}:${String(turn)}`;
+		if (key === next) return value;
+		let plan;
+		try {
+			plan = read(sid);
+		} catch {
+			plan = null;
+		}
+		key = next;
+		value = plan?.promptText ?? "";
+		return value;
+	} };
+}
 //#endregion
 //#region src/runtime/sediment-guard.ts
 /** Omnibus tool names that mark a PTC/code-mode session (both host lines). */
@@ -3898,6 +4405,8 @@ var ToolResultPruner = class extends Service {
 	}
 	denoisers = /* @__PURE__ */ new Map();
 	denoiseSegments = /* @__PURE__ */ new Map();
+	/** Single-slot memo for the forward prompt block, keyed `sessionId:turn`. */
+	forwardMemo;
 	/** Resolved denoise knobs for a session (cheap; off is the default). */
 	denoiseConfig(session) {
 		return denoiseConfigFromSettings(this.activeSettings(session).sediment);
@@ -3918,10 +4427,32 @@ var ToolResultPruner = class extends Service {
 			...ask === void 0 ? {} : { ask },
 			model,
 			concurrency: config.concurrency,
-			timeoutMs: 12e3
+			timeoutMs: 12e3,
+			upcoming: (turn) => this.forwardPrompt(session, turn),
+			trace: (entry) => appendSegmentTrace({
+				...entry,
+				sessionId: id,
+				ts: (/* @__PURE__ */ new Date()).toISOString()
+			})
 		});
 		this.denoisers.set(id, denoiser);
 		return denoiser;
+	}
+	/**
+	* The forward board text for one segment prompt.
+	*
+	* Reads the anchor synchronously and memoises by `sessionId:turn`, so a turn
+	* that splits into six segments costs one board walk and one identical block —
+	* the segments of a turn must not disagree inside a prefix-cached prompt. Empty
+	* string means "inject nothing", which is what every pre-0.21 prompt looked
+	* like and what `buildDenoisePrompt` already handles.
+	* @param session - the owning session.
+	* @param turn - the segment's turn number (the cache key).
+	* @returns the single-line expectation block, or ''.
+	*/
+	forwardPrompt(session, turn) {
+		this.forwardMemo ??= createForwardPromptMemo((sid) => readForwardPlan(this.ctx, sid));
+		return this.forwardMemo.prompt(String(session.id), turn);
 	}
 	/**
 	* Dispatch this turn's segments for one durable tool/result.
@@ -4124,6 +4655,15 @@ var ToolResultPruner = class extends Service {
 		const view = measureForCompaction(this.ctx, session);
 		const callInfo = this.turnTailCallInfo(events);
 		const sediment = settings.sediment;
+		let forward;
+		let forwardSkipped;
+		try {
+			forward = readForwardPlan(this.ctx, String(session.id), (reason) => {
+				forwardSkipped = forwardSkipRecord(reason);
+			});
+		} catch {
+			forward = null;
+		}
 		const deps = {
 			settings: {
 				...settings,
@@ -4141,6 +4681,7 @@ var ToolResultPruner = class extends Service {
 				keepRecent: sediment?.noiseKeepRecentNotices ?? 1
 			},
 			rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
+			...forward === null ? forwardSkipped === void 0 ? {} : { forwardSkipped } : { forward },
 			record: (entry) => appendTurnTailDecision(entry),
 			onLanded: (savedTokens, card, replacementSeq) => {
 				this.sedimentCuts.set(String(session.id), this.sedimentCutsFor(String(session.id)) + 1);

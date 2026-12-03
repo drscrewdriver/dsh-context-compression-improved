@@ -73,6 +73,15 @@ import {
 import { denoiseConfigFromSettings, type DenoiseConfig } from './runtime/denoise/config.ts'
 import { SegmentDenoiser } from './runtime/denoise/incremental.ts'
 import { buildSegments, type TurnSegment } from './runtime/denoise/segment.ts'
+import { appendSegmentTrace } from './runtime/denoise/segment-trace.ts'
+import {
+  createForwardPromptMemo,
+  forwardSkipRecord,
+  readForwardPlan,
+  type ForwardPlan,
+  type ForwardPromptMemo,
+  type ForwardProvenance,
+} from './runtime/forward/forward-plan.ts'
 import { resolveTurnTailMode, turnTailExecutorActive } from './runtime/turn-tail/decide.ts'
 import type { NoiseScan, NoiseEvent } from './runtime/turn-tail/noise.ts'
 import type { CompactionProbeEvent } from './runtime/turn-tail/decide.ts'
@@ -833,6 +842,8 @@ export class ToolResultPruner extends Service {
   // ── Semantic denoise tier (plan cci-segment-denoise) ──────────────────────
   private readonly denoisers = new Map<string, SegmentDenoiser>()
   private readonly denoiseSegments = new Map<string, TurnSegment[]>()
+  /** Single-slot memo for the forward prompt block, keyed `sessionId:turn`. */
+  private forwardMemo: ForwardPromptMemo | undefined
 
   /** Resolved denoise knobs for a session (cheap; off is the default). */
   private denoiseConfig(session: Session): DenoiseConfig {
@@ -853,9 +864,33 @@ export class ToolResultPruner extends Service {
       model,
       concurrency: config.concurrency,
       timeoutMs: 12_000,
+      // Plan cci-forward-task-reference task_3.1/5.5: the dead `upcoming` slot is
+      // finally supplied, and every segment terminal state is traced to segments-<sid>.jsonl.
+      upcoming: turn => this.forwardPrompt(session, turn),
+      trace: entry => appendSegmentTrace({ ...entry, sessionId: id, ts: new Date().toISOString() }),
     })
     this.denoisers.set(id, denoiser)
     return denoiser
+  }
+
+  /**
+   * The forward board text for one segment prompt.
+   *
+   * Reads the anchor synchronously and memoises by `sessionId:turn`, so a turn
+   * that splits into six segments costs one board walk and one identical block —
+   * the segments of a turn must not disagree inside a prefix-cached prompt. Empty
+   * string means "inject nothing", which is what every pre-0.21 prompt looked
+   * like and what `buildDenoisePrompt` already handles.
+   * @param session - the owning session.
+   * @param turn - the segment's turn number (the cache key).
+   * @returns the single-line expectation block, or ''.
+   */
+  private forwardPrompt(session: Session, turn: number): string {
+    this.forwardMemo ??= createForwardPromptMemo(sid => readForwardPlan(
+      this.ctx as unknown as { get: (key: string) => unknown },
+      sid,
+    ))
+    return this.forwardMemo.prompt(String(session.id), turn)
   }
 
   /**
@@ -1087,6 +1122,21 @@ export class ToolResultPruner extends Service {
     const view = measureForCompaction(this.ctx, session)
     const callInfo = this.turnTailCallInfo(events)
     const sediment = settings.sediment
+    // Forward view of the progress board (plan cci-forward-task-reference
+    // task_2.3): a synchronous read of an OPTIONAL plugin, so it must never
+    // throw and must not change the card when it yields nothing. The skip reason
+    // travels with it so the index can answer "why no 后续任务 段".
+    let forward: ForwardPlan | null
+    let forwardSkipped: ForwardProvenance | undefined
+    try {
+      forward = readForwardPlan(
+        this.ctx as unknown as { get: (key: string) => unknown },
+        String(session.id),
+        (reason) => { forwardSkipped = forwardSkipRecord(reason) },
+      )
+    } catch {
+      forward = null
+    }
     // The deps object is built ONCE and shared by the synchronous plan/land and
     // by the deferred semantic landing, so a card can never be published from a
     // different projection than the one it was planned from.
@@ -1106,6 +1156,7 @@ export class ToolResultPruner extends Service {
         keepRecent: sediment?.noiseKeepRecentNotices ?? 1,
       },
       rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
+      ...(forward === null ? (forwardSkipped === undefined ? {} : { forwardSkipped }) : { forward }),
       record: entry => appendTurnTailDecision(entry),
       onLanded: (savedTokens, card, replacementSeq) => {
         this.sedimentCuts.set(String(session.id), this.sedimentCutsFor(String(session.id)) + 1)

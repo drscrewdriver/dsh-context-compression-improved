@@ -15,6 +15,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { ForwardProvenance } from './forward/forward-plan.ts'
 
 /** One turn-tail decision (landed or skipped, with the reason). */
 export interface TurnTailDecision {
@@ -54,6 +55,17 @@ export interface TurnTailDecision {
    * only the natural-turn gate writes it today.
    */
   readonly turnEndReason?: string
+  /**
+   * Forward view at this seam (plan cci-forward-task-reference task_5.1):
+   * counts and origin only, never the board text. Absent on every line written
+   * before this plan, and `readTurnTailDecisions` stays tolerant of that.
+   */
+  readonly forward?: ForwardProvenance
+  /**
+   * Which card sections actually landed (plan cci-forward-task-reference). Only
+   * present once a card was built, so a skip-only line carries no section list.
+   */
+  readonly cardSections?: readonly string[]
 }
 
 const MAX_LINES_PER_SESSION = 2000
