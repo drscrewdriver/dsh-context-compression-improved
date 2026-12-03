@@ -49,6 +49,57 @@ Elija un perfil de compresión, configure el nivel de disparo de Auto Compact y 
 
 ![Interfaz de ajustes de Context Compression Selector](docs/assets/context-compression-selector-settings.png)
 
+## Tareas futuras como referencia (opt-in, requiere el tablero en vivo de progress-union)
+
+Cuando la sesión tiene instalado `dsh-progress-union` (el servicio `progressAnchor`, `version === 1`) y el tablero en vivo está activado, la compresión lee la **vista hacia adelante** de esa sesión — los títulos aún abiertos y sus pasos `next` — y la usa en dos lugares:
+
+- la tarjeta de fin de turno gana una sección `后续任务（参考，非新指令）:` («tareas futuras, referencia, no instrucciones nuevas»), insertada después del bloque de errores y antes del bloque semántico, con un tope de 4 líneas;
+- la sección `Expected next (progress board, do not summarize):` del prompt de denoise lleva el mismo bloque de una sola línea (≤280 caracteres, recortado en límites de entrada) para que el modelo sepa qué viene después y no pueda escribir el futuro como pasado.
+
+El contrato del proveedor es de solo lectura, con tres aristas duras: **`handoff.objective` nunca se usa** (cuando no hay objetivo fijado degrada al título del primer elemento *hecho* — precisamente el relato falso que esta función no debe fabricar); `filesTouched` pasa por `sanitizePath` (barras invertidas colapsadas, `/c/…` → `C:\…`, una tabla de rechazo para `` ` `` `,` `$` `{` `}` `|` `<` `>` salto de línea `[object ` `*` `?`, un nombre base que debe llevar un punto no inicial, longitud ≤260); y la **puerta de eco** — una respuesta que reproduce el bloque de expectativa de forma literal (acierto de un shingle de 24 caracteres tras el plegado de espacios) degrada ese segmento a su línea mecánica como `foreign-echo`, sin reintentar.
+
+Si falla cualquier condición previa, la sección simplemente no aparece y la tarjeta y el prompt siguen siendo, byte a byte, lo que eran: servicio no instalado, `version !== 1`, un campo del esqueleto ausente, `board.enabled !== true`, o nada que decir tras la limpieza. `turn/end` es una costura síncrona, así que esta lectura nunca espera.
+
+### Registros de seguimiento de sedimentación
+
+Ambos archivos JSONL viven bajo `~/.dsh/storages/dsh-context-compression/` y son **libres de contenido**: solo enumeraciones, conteos, longitudes y duraciones — nunca el texto del resumen, el contenido de los archivos ni los títulos del tablero. Un fallo de escritura avisa y nunca bloquea la compresión; borrar el archivo reinicia.
+
+`turntail-<sessionId>.jsonl` (una línea por turno, tope 2000) gana dos campos opcionales; las líneas más antiguas siguen parseándose:
+
+| Campo | Significado |
+| --- | --- |
+| `forward.source` | `handoff` (se leyó un traspaso de archivo) o `anchor-only` |
+| `forward.revision` | revisión del ancla en el momento de la lectura |
+| `forward.pending` / `nextSteps` / `files` | conteos de elementos de los tres grupos |
+| `forward.promptChars` | caracteres inyectados en el prompt |
+| `forward.skipped` | por qué no hubo vista: `service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` |
+| `cardSections` | las secciones que realmente aterrizaron: `head` / `errors` / `forward` / `semantics` / `segments` / `narrative` / `redundancy` |
+
+`segments-<sessionId>.jsonl` (una línea por segmento, tope 4000, se conserva la mitad más reciente) responde «qué segmento se degradó y por qué»:
+
+| Campo | Significado |
+| --- | --- |
+| `turn` / `key` / `unitIndex` / `startSeq` / `endSeq` | ubicación del segmento (`key` es la clave de caché de denoise) |
+| `verdict` | `accepted` o `mechanical` |
+| `reason` | `ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted` |
+| `ms` | cuánto tardó en desruidarse este segmento |
+| `upcomingUsed` / `upcomingChars` / `promptChars` | si el tablero llegó a este prompt, y de qué tamaño fue |
+| `factsLines` / `conclusionsLines` / `literalCount` | estructura de la respuesta y conteos de anclajes literales |
+| `retried` | si un hecho negativo perdido disparó el único reintento |
+
+Para la conclusión en lugar de las filas, `summarizeQuality(sessionId, { turns })` (`runtime/sediment-quality.ts`, lectura pura) fusiona ambos registros en `landed`, `skippedReasons`, `segments.{accepted,mechanical,byReason}`, `forward.{observed,used,usageRate,skipReasons}` y `avgRetainedRatio`. Consultas ad hoc con jq:
+
+```bash
+# por qué este turno no produjo tarjeta
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+# mezcla de estados finales: un foreign-echo creciente significa que el modelo copia el tablero; un negative-missing creciente significa que la ruta de plegado es débil
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+# con qué frecuencia el tablero fue realmente utilizable
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+```
+
+Tamaño medido (100 turns × 4 segments por turno): `segments-*.jsonl` = 400 líneas / 136 KiB (≈347 B por línea) y `turntail-*.jsonl` = 100 líneas / 49 KiB (≈499 B por línea) — ≈184 KiB entre ambos. Los dos topes acotan el peor caso: un registro de segmentos lleno de 4000 líneas es ≈1.36 MiB antes de recortarse a la mitad más reciente, y 2000 líneas de turnos son ≈1 MiB. Los archivos solo llevan metadatos; bórralos para reiniciar.
+
 ## Instalación
 
 **Recomendado: instalar desde npm.** Una única versión cubre todas las líneas de Harness compatibles — `latest` lleva la enumeración completa de 17 rc (0.1.0-rc.2 → 0.2.1-rc.2); el runtime elige por sí solo las rutas de código de cada línea.

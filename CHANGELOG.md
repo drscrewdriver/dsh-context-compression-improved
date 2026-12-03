@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (targeting 0.21.0)
+## 0.21.0-rc.1 (pre-release, 2026-12-04)
+
+> Release record: npm `dsh-context-compression-improved@0.21.0-rc.1` (dist-tag `rc`; `latest` intentionally stays at `0.20.0`) · git tag `v0.21.0-rc.1`. The final `0.21.0` ships separately after the rc has run 48h in a real long session.
 
 **Compression now reads the upcoming tasks as reference, plus a sediment quality trace log** (plan cci-forward-task-reference). With the `dsh-progress-union` live board installed, compression sees "what is about to happen" for the first time instead of only "what already happened".
 

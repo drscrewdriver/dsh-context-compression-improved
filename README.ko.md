@@ -62,6 +62,57 @@
 
 ![컨텍스트 추세 차트](assets/context.png)
 
+## 이후 작업을 참고 자료로 (opt-in, progress-union 라이브 보드 필요)
+
+세션에 `dsh-progress-union`이 설치되어 있고(`progressAnchor` 서비스, `version === 1`) 라이브 보드가 켜져 있다면, 압축은 그 세션의 **포워드 뷰** — 아직 열려 있는 제목들과 각각의 `next` 단계 — 를 읽어 들이고, 이를 두 곳에서 쓴다:
+
+- 턴 끝부분 카드에 `后续任务（参考，非新指令）:` 섹션("앞으로 올 작업, 참고용일 뿐 새 지시가 아님")이 늘어난다. 오류 블록 뒤·의미 블록 앞에 삽입하며 최대 4행으로 막는다;
+- 디노이즈 프롬프트의 `Expected next (progress board, do not summarize):` 섹션은 같은 한 줄 블록을 그대로 실는다(≤280자, 항목 경계에서 잘라냄). 그래서 모델은 다음에 무엇을 하려 하는지 알고, 미래를 과거로 써 넣을 수 없다.
+
+제공자 계약은 읽기 전용이며 꺾을 수 없는 모서리가 셋이다: **`handoff.objective`는 절대 쓰지 않는다**(목표가 정해져 있지 않으면 첫 *done* 항목의 제목으로 강등되는데 — 바로 이 기능이 만들어서는 안 되는 거짓 서술이다); `filesTouched`는 `sanitizePath`를 통과한다(연속 백슬래시를 하나로 접고, `/c/…` → `C:\…`, 금지 표 `` ` `` `,` `$` `{` `}` `|` `<` `>` 줄바꿈 `[object ` `*` `?`, 선두가 아닌 점을 반드시 담아야 하는 basename, 길이 ≤260); 그리고 **에코 게이트** — 기대 블록을 글자 그대로 되풀이하는 답변(공백 접기 뒤에 24자 shingle 히트)은 그 세그먼트를 `foreign-echo`로 표시하고 기계 행으로 강등한다. 재시도는 없다.
+
+전제 조건이 하나라도 실패하면 그 섹션은 그냥 빠지고, 카드와 프롬프트는 바이트 단위로 전과 똑같아진다: 서비스가 설치되지 않았거나, `version !== 1`이거나, skeleton 필드가 없거나, `board.enabled !== true`이거나, 정리한 뒤에 할 말이 남지 않았거나. `turn/end`는 동기 이음매이므로, 이 읽기는 결코 기다리지 않는다.
+
+### 침전 추적 로그
+
+두 JSONL 파일은 모두 `~/.dsh/storages/dsh-context-compression/` 아래에 놓이며 **내용을 담지 않는다**: 열거값, 개수, 길이, 소요 시간만 남긴다 — 요약 텍스트, 파일 내용, 라이브 보드 제목은 절대 들어가지 않는다. 쓰기가 실패해도 경고만 낼 뿐 압축을 막지 않으며, 파일을 지우면 초기화된다.
+
+`turntail-<sessionId>.jsonl` (턴당 한 행, 상한 2000)에 선택 필드 두 개가 늘어난다; 옛 행도 여전히 파싱된다:
+
+| 필드 | 의미 |
+| --- | --- |
+| `forward.source` | `handoff` (아카이브 handoff를 읽었다) 또는 `anchor-only` |
+| `forward.revision` | 읽은 시점의 앵커 리비전 |
+| `forward.pending` / `nextSteps` / `files` | 세 그룹의 항목 개수 |
+| `forward.promptChars` | 프롬프트에 주입된 문자 수 |
+| `forward.skipped` | 뷰가 없었던 이유: `service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` |
+| `cardSections` | 실제로 착지한 섹션들: `head` / `errors` / `forward` / `semantics` / `segments` / `narrative` / `redundancy` |
+
+`segments-<sessionId>.jsonl` (세그먼트당 한 행, 상한 4000, 최신 절반만 남긴다)은 "어느 세그먼트가 왜 강등됐나"에 답한다:
+
+| 필드 | 의미 |
+| --- | --- |
+| `turn` / `key` / `unitIndex` / `startSeq` / `endSeq` | 세그먼트 위치 (`key`는 디노이즈 캐시 키) |
+| `verdict` | `accepted` 또는 `mechanical` |
+| `reason` | `ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted` |
+| `ms` | 이 세그먼트를 디노이즈하는 데 걸린 시간 |
+| `upcomingUsed` / `upcomingChars` / `promptChars` | 라이브 보드가 이 프롬프트까지 닿았는지, 그리고 그 크기 |
+| `factsLines` / `conclusionsLines` / `literalCount` | 답변 구조와 글자 그대로 앵커의 개수 |
+| `retried` | 사라진 부정 사실이 단 한 번의 재시도를 촉발했는지 |
+
+행 전체 대신 결론이 필요하면 `summarizeQuality(sessionId, { turns })` (`runtime/sediment-quality.ts`, 순수 읽기)가 두 로그를 합쳐 `landed`, `skippedReasons`, `segments.{accepted,mechanical,byReason}`, `forward.{observed,used,usageRate,skipReasons}`, `avgRetainedRatio`를 낸다. jq로 즉석 질의:
+
+```bash
+# 이 턴이 카드를 하나도 만들지 않은 이유
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+# 종단 상태 비율: foreign-echo가 늘면 모델이 라이브 보드를 복사한다는 뜻이고, negative-missing이 늘면 fold 경로가 약하다는 뜻이다
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+# 라이브 보드가 실제로 쓸모 있었던 빈도
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+```
+
+측정 크기 (100턴 × 턴당 4세그먼트): `segments-*.jsonl` = 400행 / 136 KiB (행당 ≈347 B) 그리고 `turntail-*.jsonl` = 100행 / 49 KiB (행당 ≈499 B) — 합쳐서 ≈184 KiB. 두 상한은 최악의 경우를 묶어 둔다: 가득 채운 4000행 세그먼트 로그는 최신 절반으로 잘려 나가기 전까지 ≈1.36 MiB이고, 2000턴 행은 ≈1 MiB이다. 파일은 메타데이터만 담는다; 초기화하려면 지우면 된다.
+
 ## 설치
 
 소스에서 빌드하여 설치합니다 —— 이 포크는 npm에도 `dsh-context-compression-improved`로 게시되어 있습니다(단일 버전이 모든 지원 라인을 커버: dist-tag `latest`가 17 rc 전체 열거 0.1.0-rc.2~0.2.1-rc.2를 담으며, 라인별 코드 경로는 런타임이 자동 선택). 내부 패키지 이름은 의도적으로 업스트림과 동일하게 유지됩니다:

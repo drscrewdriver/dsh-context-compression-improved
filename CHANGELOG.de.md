@@ -4,6 +4,287 @@
 
 Alle nennenswerten Änderungen werden in dieser Datei festgehalten. Das Projekt folgt nach `0.1.0` der semantischen Versionierung.
 
+## 0.21.0-rc.1 - 2026-12-04（Vorabversion）
+
+> Veröffentlichungsnachweis: npm `dsh-context-compression-improved@0.21.0-rc.1` (dist-tag `rc`; `latest` bleibt bewusst auf `0.20.0`) · git tag `v0.21.0-rc.1`. Das endgültige `0.21.0` folgt separat, nachdem der rc 48 h in einer echten langen Sitzung gelaufen ist.
+
+**Die Komprimierung liest jetzt die anstehenden Aufgaben als Referenz, plus ein Qualitäts-Spurlog der Sedimentierung** (Plan cci-forward-task-reference). Mit installiertem `dsh-progress-union`-Live-Board sieht die Komprimierung erstmals, «was als Nächstes passieren soll», statt nur «was bereits passiert ist».
+
+### Hinzugefügt
+
+- **Vorwärts-Leser** `runtime/forward/forward-plan.ts`: `readForwardPlan(ctx, sid)` liest den `progressAnchor`-Dienst synchron (schreibgeschützt, `version === 1`, `board.enabled === true`); `buildForwardPlan(anchor, handoff)` liefert `pending` (≤4) / `nextSteps` (≤3) / `files` (≤8) / `promptText` (eine ≤280-Zeichen-Zeile, an Elementgrenzen beschnitten) / `cardLines` (≤4, dedupliziert). `sanitizePath` deckt die 12 Injektionszeichen und vier in echten Archiven beobachtete Nicht-Datei-Formen ab (der Plan nannte 10; das Glob-Paar `*` `?` kam hinzu, weil ein echtes Archiv einen Wildcard-Pfad enthält).
+- **Neuer Kartenabschnitt** `后续任务（参考，非新指令）:` (`FORWARD_HEADING`), einsortiert nach dem Fehlerblock und vor dem Semantikblock, gezählt in `retainedTokens`; `cardSectionsOf()` exportiert die tatsächlich gelandete Abschnittsreihenfolge.
+- **Prompt-Slot**: `SegmentDenoiser` erhält die Option `upcoming(turn)`, die über den Abschnitt `Expected next (progress board, do not summarize):` in `buildDenoisePrompt` in den User-Body gelangt; das Pruner-Memo ist jetzt das einzeln testbare `createForwardPromptMemo`, keyed `sessionId:turn`, sodass alle Segmente eines Turns sich einen Dienst-Lesevorgang und einen identischen Block teilen — ein Keying auf der Revision hätte den Lesevorgang nie überspringen können (die Revision kennt man erst danach) und hätte den gemeinsamen Prompt-Präfix mitten im Turn wechseln lassen. `DENOISE_SYSTEM` und `DENOISE_PROMPT_VERSION` (weiterhin 2) bleiben unberührt.
+- **Echo-Gate** `echoesForeign(text, foreign, minShingle = 24)`: Nach der Leerraum-Faltung markiert ein 24-Zeichen-Shingle-Treffer das Segment als `foreign-echo` und degradiert es sofort auf die mechanische Zeile, ohne Wiederholungsversuch.
+- **Segment-weise Spur** `runtime/denoise/segment-trace.ts`: `segments-<sid>.jsonl` (Kapazität 4000 Zeilen) schreibt pro Endzustand eine Zeile (`ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted`), ausschließlich mit Zählern und Längen.
+- **Qualitäts-Leser** `runtime/sediment-quality.ts`: `summarizeQuality(sid, { turns })` verbindet beide Logs zu `landed` / `skippedReasons` / `segments.byReason` / `forward.usageRate` / `avgRetainedRatio`.
+- **Neue Felder in der Entscheidungszeile**: `turntail-<sid>.jsonl` bekommt `forward` (Herkunft und Zähler) und `cardSections`, beide optional, damit jede bestehende Zeile weiter parsebar bleibt.
+
+### Kompatibilität und Rückfall
+
+- Ohne `dsh-progress-union`, bei einem nicht-v1 `progressAnchor` oder ausgeschaltetem Board: Karte und Prompt sind byte-identisch zu 0.20.0, und die einzige zusätzliche Beobachtung ist ein `forward.skipped`-Enum.
+- **`handoff.objective` wird bewusst nicht genutzt**: gemessen auf einem rev-172-Archiv verfällt es auf den Titel des ersten *done*-Elements, wenn kein Ziel gesetzt ist, und genau das als Erwartung zu injizieren erzeugt den Ausfall «Zukunft als Vergangenheit geschrieben», den dieses Feature beseitigen soll.
+- `prompt.ts` brauchte in diesem Plan keine Änderung (der `upcoming`-Slot wurde von cci-segment-denoise vorgearbeitet); `git diff --name-only` belegt es.
+
+### Tests
+
+- Neu `tests/runtime/forward/forward-plan.spec.ts` (29, die Schmutzwert-Formen wörtlich aus zwei echten Archiven übernommen, wobei Maschinenwurzel, Plugin-Namen und Session-ids gemäß CONTRIBUTING-Regel 5 durch fiktive ersetzt wurden), `tests/runtime/turn-tail/forward-section.spec.ts` (6), `tests/runtime/denoise/upcoming.spec.ts` (11), `tests/runtime/denoise/segment-trace.spec.ts` (6), `tests/runtime/sediment-quality.spec.ts` (5).
+- Gemessenes Spur-Volumen für eine Sitzung mit 100 Turns × 4 Segmenten: 136 KiB / 400 Segmentzeilen und 49 KiB / 100 Turn-Zeilen; der worst case bei den Kapazitäten ist ≈1,36 MiB, jetzt im README angegeben.
+- Volle Gates: `pnpm typecheck`, `pnpm test` (127 Dateien, 1219 Tests), `pnpm lint` und `pnpm verify:release` grün; die bestehenden turn-tail- und validate-Snapshots sind unverändert.
+
+## 0.20.0 - 2026-12-03
+
+> Veröffentlichungsnachweis: npm `dsh-context-compression-improved@0.20.0` (dist-tag `latest`, von `0.19.0` hochgestuft) · git tag `v0.20.0` · der GitHub Release trägt die **Latest**-Markierung.
+
+**Neuordnung der Einstellungen (IA) + Hell/Dunkel-Token + Außerdienststellung der Absichts-Zusammenfassung + zwei Sedimentierungs-Modi** (Plan settings-ia-consolidation). Der Inhalt ist der abgenommene `0.20.0-rc.2`-Build **ohne Code-Delta** — reine Hochstufung.
+
+### Höhepunkte
+
+- **Einstellungen-IA**: Statuskopf + Abschnitte A (4/3/3) / B ein Schwellen-Regler (600 ms Debounce, Rücknahme bei Ablehnung) / C Acht-Zeilen-Fähigkeitsmatrix / D Routing und Kosten / E Fortgeschritten, mit einem einmaligen Außerdienststellungshinweis (`cci.intent-summary-retired.v1`).
+- **Sedimentierungs-Modi**: `sediment.mode` = `mechanical` (Standard, null LLM-Aufrufe) oder `llm-first` (jeden Turn die Fold-Route fragen, bei Fehler zurückfallen). D2-Auflösung: ein expliziter Wert gewinnt, sonst `foldMode` gesetzt → `llm-first`, sonst `mechanical`. Der Sicherungsgeber `runtime/sediment-fold-breaker.ts`: drei Fehler in Folge öffnen ihn für zehn Minuten, danach eine Half-Open-Sonde.
+- **Kanal der Absichts-Zusammenfassung außer Dienst**: der Schlüssel `intentSummary`, `/ctx-summary`, der `intent`-Block der Überwachung, der Fold-Durchlauf des Pruners und die vier Module `runtime/tokenpilot/intent-*.ts` sind in allen zehn Sprachen entfallen. Alte Dokumente decodieren weiter — `intentSummary.enabled === true` wird beim Lesen auf `sediment{enabled:true, mode:'llm-first'}` abgebildet, abgeleitet und nie zurückgeschrieben, idempotent. Ohne Fold-Route verfällt `llm-first` ehrlich auf mechanisch, und die Seite sagt das.
+- **Hell/Dunkel**: die gesamte Fläche unter `client/` ist tokenisiert und wird von `tests/theme-tokens.client.spec.ts` bewacht.
+- **Verhaltenskorrekturen**: ein leeres Fold-Ergebnis landet nicht mehr als `tier=fold` ohne Erzählung (D3); `sediment.enabled` / `sediment.mode` werden pfadgerichtet geschrieben, sodass das Speichern eines Feldes nicht mehr `foldMode` und die Endpunkte löscht (C1).
+- **Veröffentlichungskanal**: die `dsh-*`-Linientage pro Wirt werden vom CI nicht mehr hochgezogen — `engines.dsh` ist ein einzelnes Intervall (`>=0.1.0-rc.2 <0.3.0-0`), eine Veröffentlichung deckt also Wirte von 0.1.x bis 0.2.x ab.
+
+### Tests
+
+- `tests/runtime/sediment-mode.spec.ts` (D2-Decodierung + Fünf-Zellen-Matrix + mechanischer Null-Aufruf), `tests/runtime/sediment-fold-breaker.spec.ts`, `tests/settings-threshold.client.spec.tsx`, `tests/settings-capabilities.client.spec.tsx`, `tests/theme-tokens.client.spec.ts`; drei intent-Specs wurden gelöscht und ihre Assertions in den neuen Vertrag überführt.
+
+### Ersetzt
+
+- `0.20.0-rc.2` (gleicher Tarball-Inhalt) und `0.20.0-rc.1` (veröffentlicht, bevor zwei Lint-Korrekturen an der Veröffentlichungsgate landeten). Beide rc-Abschnitte bleiben weiter unten für die Geschichte erhalten.
+
+## 0.20.0-rc.2 - 2026-12-03（Vorabversion）
+
+> Veröffentlichungsnachweis: npm `dsh-context-compression-improved@0.20.0-rc.2` (dist-tag `rc`; `latest` bleibt bewusst auf `0.19.0`) · git tag `v0.20.0-rc.2`. Ersetzt `0.20.0-rc.1`, das aus derselben Quelle veröffentlicht wurde, bevor die zwei Lint-Korrekturen an der Veröffentlichungsgate landeten — der rc.2-Tarball ist bytegenau mit dem markierten Commit abgeglichen. Das endgültige `0.20.0` folgt separat nach der Abnahme **(erledigt: ersetzt durch den 0.20.0-Abschnitt oben)**. Wer diesen Abschnitt aus einem zwischengespeicherten rc-Zeit-Dokument liest: die Aussagen über `latest` beschreiben den Stand vor der Hochstufung.
+
+**Neugestaltung der Einstellungen (Plan A) + Hell/Dunkel-Token + Außerdienststellung der Absichts-Zusammenfassung + zwei Sedimentierungs-Modi** (Plan settings-ia-consolidation).
+
+### Brechende Änderungen
+
+- **Der gesamte turn-tail-Kanal der Absichts-Zusammenfassung entfällt**: der Einstellungs-Schlüssel `intentSummary`, seine Steuerelemente, `/ctx-summary` (kein Alias), der `intent`-Block der Überwachung, `postflightIntentFoldPass` / `applyPendingIntentFold` des Pruners und seine fünf WeakMaps, die vier Module `runtime/tokenpilot/intent-*.ts`, der Prüfsatz `intent-summary-outcome` und jeder `intentSummary.*`-Locale-Schlüssel in allen zehn Sprachen.
+- **Automatische Migration**: ein Dokument, das weiterhin `intentSummary.enabled === true` sagt, decodiert als `sediment{enabled:true, mode:'llm-first'}`; Dokumente, die `sediment.enabled` / `sediment.mode` ausdrücklich nennen, werden nicht migriert. Abgeleitet, nie zurückgeschrieben, idempotent; `intentSummary` wird toleriert und ignoriert, damit alte Dokumente decodierbar bleiben.
+- **Die Migration kopiert keine Endpunkte**: die Zusammenfassung nutzte `estimatorMode`, die Sedimentierungs-Erzählung nutzt `foldMode`; ohne Fold-Route verfällt `llm-first` ehrlich auf mechanisch (null Aufrufe) und die Seite zeigt «llm-first · route pending → group D».
+
+### Hinzugefügt
+
+- **`sediment.mode`**: `mechanical` (Standard, keine LLM) / `llm-first` (jeden Turn erst das LLM fragen, bei Fehler zurückfallen). D2-Standard: ein expliziter Wert gewinnt, sonst `foldMode` gesetzt → `llm-first`, sonst `mechanical`.
+- **Sicherungsgeber** `runtime/sediment-fold-breaker.ts`: drei Fehler in Folge öffnen ihn für zehn Minuten, danach eine Half-Open-Sonde.
+- **Neue `onSkip`-Gründe**: `llm-unconfigured` / `fold-timeout` / `fold-empty` / `fold-breaker-open`.
+- **Einstellungen-IA**: Statuskopf + A (4/3/3) + B ein Regler (600 ms Debounce, Rücknahme) + C Acht-Zeilen-Matrix + D Routing und Kosten + E Fortgeschritten; einmaliger Außerdienststellungshinweis (localStorage `cci.intent-summary-retired.v1`).
+- **Hell/Dunkel**: die gesamte Fläche unter `client/` ist tokenisiert und wird von `tests/theme-tokens.client.spec.ts` bewacht.
+
+### Behoben
+
+- **D3**: ein leeres Fold-Ergebnis landet nicht mehr als `tier=fold` ohne Erzählung — nur ein nicht-leeres `foldText` betritt die Fold-Stufe.
+- **C1**: `sediment.enabled` / `sediment.mode` werden pfadgerichtet geschrieben (`['sediment','enabled']` / `['sediment','mode']`) statt des gesamten Abschnitts, wodurch foldMode/Endpunkte nicht mehr gelöscht werden.
+
+### Entfernt
+
+- Tote Module `runtime/presets.ts`, `update-checker.ts`, `watchlist.ts`, `conflict-detect.ts`, `client/CutTimeline.tsx`, `client/FieldTooltip.tsx`.
+
+### Tests
+
+- Neu `tests/runtime/sediment-mode.spec.ts` (D2-Decodierung + Fünf-Zellen-Matrix + mechanischer Null-Aufruf), `tests/runtime/sediment-fold-breaker.spec.ts`, `tests/settings-threshold.client.spec.tsx`, `tests/settings-capabilities.client.spec.tsx`, `tests/theme-tokens.client.spec.ts`; drei intent-Specs wurden gelöscht und ihre Assertions in den neuen Vertrag überführt.
+
+## 0.19.0 - 2026-12-02
+
+**Die turn-tail-Sedimentierung läuft nur für einen natürlich beendeten Turn** (Plan `cci-sediment-natural-turn-gate`).
+
+### Behoben
+
+- **Unfertige Turns wurden sedimentiert.** `sedimentTurnEnd()` scannte rückwärts nach dem letzten `turn/end`, nahm `data.turn` und ließ `data.reason` fallen; ein von Hand angehaltener, von dsh-input-traffic / session-guard zwangsbeendeter (beide protokollieren `aborted(user)`) oder durch `error` / `max-tokens` / `interrupted` / `forked` / `blocked` geschlossener Turn wurde zu einer Turn-Karte zusammengefasst und sein cross-turn-Rauschen gefaltet — und komprimierte damit Kontext weg, den der nächste Schritt noch brauchte. Gemessen über die 14 jüngsten Sitzungen: `completed` 98, `aborted(user)` 17, `error` 1, `interrupted` 1, `aborted(disposed)` 1 — etwa jeder sechste Turn wurde sedimentiert, ohne fertig zu sein.
+
+### Geändert
+
+- **Einstiegs-Gate**: wenn `turn/end.reason.kind !== 'completed'`, kehrt `sedimentTurnEnd()` VOR `activePolicy`, Messung, Projektierung und Rausch-Scan zurück — beide Executoren (A Turn-Karte und B cross-turn-Rauschfalt) überspringen gemeinsam, mit null Oberflächen-Schreibvorgängen und unangetastem Schwanztext, und der Turn wird auch nicht für das turn-weise Digest eingereiht. Die Entscheidung ist das reine Prädikat `isNaturallyEndedTurnEnd()`; ein fehlender oder unbekannter Grund zählt als unnatürlich (fail-closed: eine falsche Sedimentierung kostet mehr als eine verpasste).
+- **Beobachtbar**: jeder Übersprung hängt weiterhin eine Entscheidungsindex-Zeile mit `reason='non-completed-turn'` und optionalem `turnEndReason` (`aborted(user)` / `aborted(disposed)` / `error` / …) an, damit Panel und die `/turn-tail`-Route «warum ist dieser Turn nichts passiert» beantworten können.
+- **Kein Drift**: der `completed`-Pfad ist byte-identisch zu vorher; mit `sediment.enabled=false` tut die Naht weiterhin keine Komprimierungsarbeit (eine zusätzliche Beobachtungszeile, dieselbe Größenordnung wie der bestehende mode-off-Datensatz).
+
+### Tests
+
+- `tests/runtime/turn-tail/natural-turn-gate.spec.ts` — die Grundmatrix (completed + `aborted`×5 + `error` / `max-tokens` / `interrupted` / `forked` / `blocked` + fehlender/unbekannter Grund), eine Naht-Assertion mit echter Session auf null Oberflächen-Schreibvorgänge und eine No-Drift-Assertion für einen completed-Turn.
+- Gates: `pnpm test -- --project runtime` 120 Dateien / 1188 bestanden; `pnpm typecheck` grün; eslint sauber auf den berührten Dateien.
+
+## 0.18.3 - 2026-12-02
+
+Erste stabile Veröffentlichung mit der turn-tail-Statistik-Korrektur (Plan `cci-turn-tail-stats-fix`). Veröffentlicht aus `packages/selector`, der echten Veröffentlichungsfläche.
+
+- `0.18.0` auf npm wurde aus dem rc.1-Zustand geschnitten — die Denoise-Arbeit OHNE diese Korrektur und ist deshalb mit `npm deprecate` markiert.
+- `0.18.1` wurde versehentlich aus der Repository-WURZEL veröffentlicht: 412 Dateien / 6,2 MB und ohne `dsh.plugin.json` auf Wurzelebene, also lädt eine Installation dieser Version nicht. Sie ist zugunsten von 0.18.3 mit `npm deprecate` markiert.
+- Das Registry stellt eine Veröffentlichung jetzt asynchron fertig (`PUT` → `202`, „being processed", einige Minuten). Während `0.18.2` noch ausstand, wurde ein zweiter Publish auf dieselbe Version abgewiesen (`E409 … previously staged version`), also wurde die Veröffentlichung mit identischem Inhalt als `0.18.3` neu geschnitten; `0.18.2` kam Minuten später doch noch an und ist zugunsten von `0.18.3` mit `npm deprecate` markiert.
+
+Turn-tail-Statistik-Korrektur (Plan `cci-turn-tail-stats-fix`): der seq-Resolver, das Buchhaltungs-Gate und der Panel-Zähler. Kein Kartentext, kein Komprimierungsverhältnis und kein Denoise-Verhalten ändern sich.
+
+### Behoben
+
+- **`eventBySeq()` hat über den Array-Index aufgelöst, nicht über den seq.** Die Deklaration sagt „immer über seq auflösen", der Rumpf gab aber `events[Number(seq)]` zurück. Echte Snapshots legen einen seq-losen Sitzungskopf bei Index 0 ab, also war jede Suche um eins verschoben (verifiziert auf einer Sitzung mit 1.793 Ereignissen: seq 19 → `events[19]` = `session/title-llm-request` statt `assistant/message`). Er hält nun den Array-Index-Schnellpfad, wenn `events[seq].seq === seq` (dichte Form, unverändert), fällt auf eine Binärsuche über den seq-Schlüssel zurück (verschobene Form) und endet in einem linearen Scan. Jeder Aufrufer — die 4 bestehenden plus die 4 nackten `events[seq]`-Stellen in `pruner.ts` (1024 / 1428 / 3074 / 3089 / 3257 in der Datei vor der Korrektur) — löst jetzt korrekt auf.
+- **Sedimentierungs-Einsparungen wurden nie gebucht.** `onLanded` hatte `recordSaving()` in `if (originalText !== '')` gehüllt, aber `originalText` ist in `savings.ts` ein optionales Rückhol-Paarungsschlüssel, keine Voraussetzung. Zusammen mit der Off-by-one-Suche (die meist auf `request/header` / `session/*`-Ereignisse ohne Text fiel) war das Gate dauerhaft falsch: **85 Landungen / 1.336.390 tok blieben außerhalb von `stats.sqlite`** (`component='sediment'` hatte 0 Zeilen). Beide Landungs-Pfade (turn-tail grosser Schnitt und der Erzähl-Orchestrator) buchen jetzt bedingungslos über eine einzige Naht, `runtime/sediment-ledger.ts`; der Paarungs-Hash wird weiterhin registriert, wann immer der Text sich auflöst. Die Geschichte wird bewusst nicht nachgetragen — die cuts-Dateien bleiben die wahre Quelle.
+- **Der Zähler «沉降刀数» im Panel setzte bei jedem Wirts-Neustart zurück.** `sedimentCuts` war ein prozesslokales `Map`, das aus nichts gespeist wurde. Er wird jetzt beim ersten Lesen mit `countSedimentCuts()` (der Zeilenzähler der Sedimentierungs-Zeilen in `cuts-<sid>.jsonl`) vorbesetzt und pro Landung weiter erhöht, damit das Panel mit der Platte übereinstimmt (nach einem Neustart zeigte es 1 gegen 2 auf Platte).
+
+### Entfernt
+
+- `~/.dsh/storages/dsh-context-compression/_cards.json` — nirgends in `packages/` oder `scripts/` ein Schreiber oder Leser. Dahinter liegt eine zeitgestemperte Sicherung.
+
+### Tests
+
+- `tests/runtime/session-events.spec.ts` — die echte verschobene Form (seq-loser Kopf), die dichte Form, number/bigint/`{ valueOf }`-Eingaben und fehlende/negative/NaN-Fehltreffer.
+- `tests/runtime/sediment-ledger.spec.ts` — leerer oder fehlender Originaltext bucht weiterhin; ein aufgelöster Text registriert weiterhin die Rückhol-Paarung; zwei Landungen akkumulieren.
+- `tests/runtime/cut-index.spec.ts` — `countSedimentCuts()` zählt nur Sedimentierung, gibt 0 bei fehlender Datei und überspringt fehlgebildete Zeilen.
+
+### Nachtrag zur Versionsgeschichte
+
+- `v0.18.1` / `v0.18.2` wurden damals per Hand auf npm veröffentlicht, ohne git tag. Tag und GitHub-Release werden jetzt nachgereicht (auf den jeweiligen Schnitt-Commit `8abcff8` für 0.18.1 bzw. `821b493` für 0.18.2); die Deprecation-Texte aller drei historischen Versionen (0.18.0 / 0.18.1 / 0.18.2) auf npm zeigen einheitlich auf **0.18.3**. Es werden nur Versions-spuren ergänzt, nichts neu veröffentlicht und kein Paketinhalt geändert.
+
+## 0.18.0-rc.2 - 2026-12-02（Vorabversion）
+
+Semantisches Denoise auf der mechanischen Turn-Karte (Plan `cci-segment-denoise`), opt-in und standardmäßig aus.
+
+### Behoben
+
+- **Das PTC-Ausschluss-Gate hing am falschen Schalter.** `ptcAgingBlocked()` gab zuerst zurück, wenn nicht `sediment.enabled === true`, aber `sedimentTurnEnd` gateet nicht mehr nach diesem Schalter — die Moduswahl zog in `resolveTurnTailMode` um. Mit `sediment.enabled=false` + `tailTrim.enabled=true` lief ein Executor, während die Blindheits-Sonde inaktiv blieb, schnitten Alters-Entscheidungen PTC-Sitzungen im Blindflug. Das Gate ist jetzt `turnTailExecutorActive()` (eine reine Funktion in `turn-tail/decide.ts`), derselbe Ausdruck, den auch der Druck-Durchlauf benutzt.
+- **Das PTC-Urteil-Memo hing nur an der Ereigniszahl.** Einen Schalter zu kippen oder das Profil innerhalb einer laufenden Sitzung zu wechseln ließ weiterhin das alte Urteil lesen. Der Schlüssel trägt jetzt `{events, mode, readState}`.
+- **`run_code` / `code_run`-Karten druckten ein Skript-Präambel statt einer Beschriftung.** `argumentField(argsJson, ['command','cmd','script','code'])` fand für einen Omnibus-Runner stets nur `code`, also zeigte jede Karte `const fs = await import('node:fs');` (gemessen 67/67, 61/61, 68/68, 54/54, 69/69 über 5-sample-Karten), während die `description` des Aufrufs selbst — bei 867/867 Aufrufen vorhanden und innerhalb jeder Karte eindeutig — nie gelesen wurde. Die Beschriftung löst jetzt `description` → `command`/`cmd` → `script` → eine nicht-standardisierte Zeile aus `code` auf, und ein Rumpf aus nur Präambel lässt die Zeile ganz weg.
+- **`EXEC_TOOLS` war von der Omnibus-Liste abgedriftet** (`run_code` vorhanden, `code_run` fehlend). Beide lesen jetzt `CODE_MODE_OMNIBUS_TOOL_NAMES` aus `tool-names.ts`, sodass exec-Klassifikator, PTC-Detektor und Abruf-Anleitung bei einer Wirts-Umbenennung nicht auseinanderfallen können.
+
+### Hinzugefügt
+
+- **Semantik-Abschnitt auf der Turn-Karte** (`语义要点（LLM）:`), rein additiv: Fehler bleiben zuerst und wörtlich, und mit abgeschalteter Stufe ist der Kartentext byte-identisch zum mechanischen.
+- `runtime/denoise/segment.ts` — zerlegt einen Turn an Grenzen atomarer Einheiten (ein Tool-Aufruf wird nie von seinen Ergebnissen getrennt), teilt übergroße Einheiten NACH ZEILEN bei Klammer-/Einrückungs-Tiefe (kein Überlappungsfenster, nie innerhalb eines JSON-Objekts oder eines Stack), und trennt wörtlich zu haltende `literal`-Token (Pfade, Befehle, Fehlerzeilen, Exit-Codes, seq-Zeiger) vom `body`, der ans Modell geht.
+- `runtime/denoise/prompt.ts` — der Zwei-Abschnitt-Vertrag v2 (`【事实】` ≤8 wörtliche Zeilen, `【结论】` ≤3 Zeilen, `- （无）` erlaubt). Die Literal-Liste ist PRO SEGMENT, nie die des ganzen Turns.
+- `runtime/denoise/validate.ts` — deterministische Prüfung: beide Abschnitte vorhanden UND jedes Literal-Token wörtlich. Ein Fehltreffer degradiert genau DIESES eine Segment auf seine mechanische Regelsonel; die Karte verliert nie einen Pfad oder einen Fehlerstring.
+- `runtime/denoise/incremental.ts` — `SegmentDenoiser`: Dispatch auf jedem langlebigen `tool/result`, begrenzte Nebenläufigkeit, Dedupe über den Segment-Schlüssel, unveränderlicher Segment-Cache, `awaitTurn(turn, budgetMs)`, das nur auf die RESTSEGMENTE wartet, und Abbruch beim Sitzungs-Dispose.
+- `runtime/denoise/hook.ts`, `runtime/denoise/config.ts` — die `session/event`-Naht und die Knopf-Bündelung (Clamp + „aktiviert verlangt auch einen konfigurierten Fold-Endpunkt").
+- `DigestStore.putImmutable()` — append-only-Speicher: derselbe Schlüssel wird übersprungen und gezählt, nie umgeschrieben (kein Summary-of-summary, die Merge-Kosten bleiben linear in der Geschichtslänge).
+- `planTurnTail()` / `landTurnTail()` — die Aufteilung Plan/Landung; `planAndPublishTurnTail()` bleibt als synchroner Umschlag, sodass der Aus-Schalter-Pfad und jeder bestehende Test unverändert sind.
+- Entscheidungsdatensätze erhalten optionale `semanticMs` / `waitedMs` / `failedSegments` (ältere Zeilen bleiben parsebar).
+- `scripts/denoise-latency.mjs` — trennt Prefill (TTFT, `max_tokens=1`) und Decode-Sonden, p50/p95 nach JSON, und das abgeleitete `denoiseTailWaitMs = max(1500, 2×p95)`.
+- `scripts/turntail-replay.mjs` erhält `--with-semantics` (Mock-ask, prüft dass die Karte weiter schrumpft, Fehler wörtlich bleiben und `waitedMs ≤ tailWaitMs + 150`) und `--assert-immutable` (der Modelleingabe eines Turns enthält nie den Text eines früheren Turns).
+
+### Konfiguration (`sediment`-Namespace, alle aus/neutral als Standard)
+
+| Schlüssel | Standard | Bedeutung |
+| --- | --- | --- |
+| `denoiseEnabled` | `false` | Hauptschalter; verlangt zusätzlich, dass `foldMode` einen Endpunkt nennt |
+| `denoiseTailWaitMs` | `2500` | Budget, das `turn/end` auf RESTSEGMENTE wartet (0–5000) |
+| `denoiseConcurrency` | `2` | Obergrenze fliegender Aufrufe (1–4) |
+| `denoiseMaxSegmentsPerTurn` | `12` | Dispatch-Obergrenze pro Turn (1–16) |
+| `denoiseProviderKind` | `'aux'` | `aux` = der Fold-Endpunkt, `main` = das Sitzungsmodell |
+| `denoiseChunkTokens` | `8000` | Materialbudget pro Segment (1000–16000) |
+| `denoiseMaxChunks` | `4` | Chunk-Obergrenze pro Turn (1–8) |
+| `denoiseReasoningTokens` | `2000` | im Material behaltenes Denk-Budget (0–8000) |
+
+## 0.18.0-rc.1 - 2026-12-01（Vorabversion）
+
+### In dieser Vorabversion behoben
+
+- **turn-tail-Karten landeten auf Harness 0.2.x nie.** `Session.append()` verweigert einen re-entranten Append aus einem `session/event`-Beobachter (`session append cannot reenter while another append is being published`), und der Sedimentierungs-/turn-tail-Executor veröffentlichte sein Manifest + Ersetzung synchron aus dem `turn/end`-Beobachter. Eine echte Sitzung protokollierte `decision:"skipped", reason:"manifest-failed: session append cannot reenter…"` zweimal und verwarf dabei je eine Karte von 57.075 → 3.234 Tokens (95%).
+- Die Korrektur ist Reihenfolge, nicht Politik: `src/runtime/append-defer.ts` stellt die Veröffentlichung in den nächsten Microtask (nachdem der Wirt sein `appending`-Flag geräumt hat, weiterhin vor dem nächsten Schritt, der die Historie ableitet). Beide Beobachter-Schreibnähte sind abgedeckt — `turn/end` (Rauschfalt + Turn-Karte) und `compaction/end` (Neuschreiben des Summary-Locator). Eine zurückgestellte Aufgabe pro Sitzung, Fehler laufen in den bestehenden fail-open-Sink.
+- Abgedeckt von `tests/runtime/append-defer.spec.ts`: es reproduziert zuerst den Wirts-Schutz und fixiert dann die Landungsreihenfolge, die Pro-Schlüssel-Regel und den Fehler-Sink.
+
+Turn-weise Digest → zusammengesetzte Komprimierung (Plan `turntail-compaction-takeover`), opt-in und standardmäßig aus.
+
+### Hinzugefügt
+
+- Neuer Engine-Eintrag `dsh-context-compression-improved/compaction`: überschreibt NUR `summarize`, erbt replay/durable-marker/locking/pricing/shrink von `@deepseek-ai/dsh-compaction-basic`. Der `name` der Overlay-Zeile wechselt nur darauf, solange `digestEnabled` true ist; die deaktivierte Zeile bleibt byte-identisch.
+- Hintergrund-Digest pro Turn: Aufnahme → Denoise (Rauschen maskiert, Fehler wörtlich) → paarsicheres Chunking → begrenfte Hilfs-Aufrufe → langlebiger JSONL-Cache, keyed über die `Message.id`-Menge. Ausgelöst nach `turn/end`, Tiefe-1-Warteschlange, Abbruch beim Sitzungs-Dispose.
+- Zusammenbau zur Komprimierungszeit mit einem Abdeckungs-Gate (`digestCoverageMin`), wörtliche Durchreichung eines bestehenden Komprimierungs-Checkpoint, wörtlicher Fehler-Schwanz und ein Shrinkschutz, der auf den Host-Referenz-Summarizer zurückfällt, statt eine größere Zusammenfassung einzureichen.
+- Befehle `/ctx-compact [dry|now|auto|status]` und `/ctx-digest [status|run [n]|pause|resume|clear]` (auf Wirten ohne `commands`-Registry stillschweigend abwesend).
+- Sechs persistierte `sediment`-Schlüssel, alle neutral als Standard: `digestEnabled`, `digestProviderKind`, `digestChunkMaxTokens`, `digestConcurrency`, `digestCoverageMin`, `digestBudgetMs`.
+
+### Hinweise
+
+- Eine zurückgegebene zusammengebaute Zusammenfassung ist bewusst UNMARKIERT (`llmStreamCall` fehlt): der Zusammenbau kann null oder mehrere Modellaufrufe gemacht haben.
+- `/ctx-compact dry` schreibt null; `/ctx-compact now` umgeht den Cache, kopiert einen bestehenden Checkpoint aber weiterhin wörtlich.
+
+## 0.17.1 - 2026-12-01
+
+- **Verpackungskorrektur**: 0.17.0 hatte `lib/**/*.css` in die `files`-Whitelist aufgenommen, was die Invariante „selector darf nicht auf separat ausgelieferte CSS-Assets bauen" von `scripts/verify-release.mjs` verletzte (CI fiel genau an diesem Gate) und ein ungenutztes Stylesheet auslieferte (die Stile sind bereits in `lib/client.js` inline). Die Whitelist wurde zurückgenommen — die Veröffentlichungsfläche ist wieder bei 38 Dateien / 13,7 MB.
+- 0.17.0 bleibt auf npm (gleiches Verhalten, ein harmloses `style.css`); es ist zugunsten von 0.17.1 mit `npm deprecate` markiert.
+
+## 0.17.0 - 2026-12-01
+
+Härtung des turn-tail direkt nachdem 0.16.0 ausgeliefert war: ein Replay mit echtem Korpus (`scripts/turntail-replay.mjs`) fand vier Defekte, und das Trigger-Gate wird aus dem Standardpfad genommen — 450k gehören zur globalen Komprimierung des WIRTES, nicht zur turn-weisen Schwanz-Komprimierung.
+
+### Korrekturen (gefunden durch Replay mit echtem Korpus)
+
+- **Keine Karte auf einem Reasoning-Modell**: `hasRichSurfaceBlocks` behandelte `reasoning`/`thinking`-Blöcke als reichen Inhalt (Bildklasse), weshalb jede Karte offen mit `rich-blocks` fehlschlug. 521 von 577 assistant-Nachrichten in einer echten lokalen Sitzung tragen einen reasoning-Block — das Feature hätte dort nie eine einzige Karte landen lassen. Reasoning ist jetzt ein NEUTRALER Block (weder reich noch Teil der assistant-Zeile der Karte).
+- **Der Wirt löst Ersetzungsbereiche positionell auf**: die Bereiche von `surfaceOp.replace` werden über `indexOf(start)..indexOf(end)` aufgelöst, und `sourceEventSeqs` müssen JEDES Knoten in diesem positionellen Ausschnitt nennen. Ein Ersetzungs-Marker erbt die Position dessen, was er ersetzte, daher ist die Knotenliste nicht numerisch aufsteigend; die alte numerische Bereichsspanne verpasste injizierte user/messages und bestehende Marker, und der Wirt wies die Karte ab. Der Executor pflegt jetzt die Post-Falt-Oberflächenpositionstabelle und veröffentlicht sowohl die Karte als auch jeden Rausch-Stumpf als positionellen Ausschnitt.
+- **A1b vergiftete sich selbst**: `isMidTurnForcedCompaction` zählte Ereignisse OHNE turn-Markierung als „Ereignisse dieses Turns", sodass das vom vorherigen Schnitt geschriebene `compaction/prune`-Manifest vom Marker des nächsten Turns getroffen wurde; jeder folgende Turn gab daraufhin nach und das Rauschen hörte auf zu falten. Es zählen jetzt nur noch Ereignisse mit `data.turn === turn`.
+
+### Geändert
+
+- **Ohne Gate als Standard**: die turn-tail-Komprimierung läuft bei JEDEM `turn/end`, unabhängig von Turn-Index und Kontextfenstergröße (Semantik am 2026-12-01 vom Nutzer korrigiert; spec A4 aktualisiert). `floorFraction`/`floorCapTokens` werden zur OPTIONALEN Bremse (Standard 0 = aus); die Verschiebung des `intent-gate` von 0.45 → 0.8 bleibt und regelt die Kosten des Erzählkanals.
+- **Die Trigger-Untergrenze war toter Konfigurationsstatus**: beide Schlüssel wurden geparsed, schema-geprüft und dokumentiert, aber der Executor reichte sie nie ans Gate weiter. Ein Resolver (`resolveTurnTailFloor`) speist jetzt Gate und Entscheidungsdatensatz.
+
+### Hinzugefügt
+
+- `scripts/turntail-replay.mjs`: offline Replay echter Sitzungsprotokolle (Multi-Frame zstd-Dekodierung + das `foldSurface` des Wirts selbst, um die Oberfläche Turn für Turn zu verifizieren) mit drei Invarianten (der Span verlässt tatsächlich die Oberfläche / Obergrenze der Rauschbehaltung / Fehlerzeilen wörtlich); jeder Verstoß beendet mit 1, und `--freeze` snapshots den Korpus mit einem sha256-Manifest. Gemessen auf einer echten Sitzung mit 22 Turns: 20 Karten, 234,0k Tokens gespart.
+- Entscheidungsdatensätze tragen jetzt `floor` / `liveTokens` / `contextWindow`, sodass eine `below-floor`-Zeile die Zahl nennt, die sie blockierte.
+
+## 0.16.0 - 2026-12-01
+
+- feat(turn-tail): turn-tail-Komprimierung landet (Plan turntail-fix). Neues `runtime/turn-tail/` (Delta-Extraktion mit den drei Redundanz-Regeln, cross-turn-Rausch-Vorverarbeitung, Segment-Komprimierung, Karten-Montage, Gate-/Modus-Entscheidungen, ein Executor `planAndPublishTurnTail`) plus `runtime/turntail-index.ts`. Jeder `turn/end` ersetzt die assistant/tool-Ereignisse dieses Turns durch eine `CCI turn 尾卡`: wörtliche Fehlerzeilen zuerst (`linePool`-Familien + Exit-Codes ungleich null), dann read/write/exec/assistant-Segmente, dann eine Redundanz-Fußnote. Die Veröffentlichung nutzt denselben bewährten `compaction/prune` + `surfaceOp: replace`-Transaktionszug über die neuen `publishTextOverSpan`/`publishNoiseStub`.
+- feat(noise): historische progress-union-Protokoll-Erinnerungen werden in demselben Vorverarbeitungsschritt als Rauschen gefaltet wie historische reads (883 Zeichen / ~347 tok je; eine Sitzung hielt gleichzeitig sieben). Das Falten läuft bei JEDEM `turn/end`, unabhängig vom 450k-Gate und von allen drei Schaltern (spec B6), behält die neueste und lässt die Originale über seq abrufbar. progress-union selbst bleibt unberührt.
+- feat(gate): `floor = min(0.8 × contextWindow, 450_000)`; ein unbekanntes Fenster fällt geschlossen; das Wachstum seit der letzten Landung muss 50k überschreiten. `INTENT_GATE_FLOOR_FRACTION` wandert 0.45 → 0.8 mit derselben 450k-Obergrenze.
+- feat(config): fünf neue `sediment`-Schlüssel (`tailRoundsKept` 0-3 Standard 0, `floorFraction` 0.8, `floorCapTokens` 450000, `noiseProgressNotice` true, `noiseKeepRecentNotices` 1), streng geparsed.
+- feat(observability): `GET /api|/endpoint/dsh-context-compression-improved/turn-tail?session=…` liefert die jüngsten Entscheidungen (einschließlich Übersprungsgründen), persistiert in `turntail-<session>.jsonl`.
+- change(tail-trim): `landOldestTailTrimGroup` läuft jetzt nur, wenn tail-trim der AUSGEWÄHLTE Modus ist, und `sedimentTurnEnd` kehrt bei `sediment.enabled === false` nicht mehr früh zurück — das Rauschfalten muss weiterhin laufen.
+
+## 0.15.8 - 2026-11-25
+
+- fix(ci): das Lint-Gate ist wieder grün, damit der Veröffentlichungs-Workflow überhaupt laufen kann. Zwölf Fehler ließen `pnpm lint` seit 815b870 scheitern und blockierten `.github/workflows/release.yml` an seinem Gate-Schritt: zwei in `client/settings-section.tsx` (ein toter `= false`-Initialisierer und ein leeres `catch`), drei ungenutzte Imports in `src/pruner.ts` (`isInjectedMessage`, `effectiveMinReclaim`, `DisclosurePolicy`) und fünf `no-explicit-any`-Casts in `tests/runtime/source-kind-audit.spec.ts`. Kein Verhalten änderte sich: der `ok`-Schlüssel wird nun einfach ohne Initialisierer deklariert (jeder Pfad weist ihn zu), das leere `catch` trägt seinen Grund als Kommentar, und der Test liest das bereits typisierte `message.source`, statt es weg zu casten.
+- fix(runtime): `registerCutsRoute` und `cut-index.ts` laden über statische Imports statt `require()`. Der Kommentar, der einen zirkulären Abhängigkeitsstreit behauptete, war veraltet — `cut-index.ts` importiert nur `node:fs` und `node:path` — und `writeFileSync` reitet jetzt auf der bestehenden `node:fs`-Importliste, statt beim Truncieren lazy gezogen zu werden.
+- feat(ci): `scripts/release-notes.mjs` hinzugefügt (derselbe null-Abhängigkeiten-Generator, den die Standard-Ein-Paket-Repos ausliefern). Schritt ⑧ des Veröffentlichungs-Workflows hat ihn schon immer aufgerufen, ohne diese Datei wäre also die erste CI-getriebene Veröffentlichung nach dem Registry-Schreibvorgang gescheitert. Quellen-Priorität ist `RELEASE-NOTES-v<ver>.md` > `CHANGELOG.md`-Abschnitt > tag-Commit-Nachricht, und ein Rumpf unter 80 Zeichen oder mit einem Stub-Marker wird abgewiesen.
+- fix(ci): der Veröffentlichungs-Workflow verpackt und veröffentlicht jetzt aus `packages/selector`, nicht aus der Repository-Wurzel. Das Wurzel-Manifest trägt denselben `name` — es ist die git-Installationsfläche, dessen `dsh.bundle.patch` nach `packages/selector` zeigt — aber es hat kein `files`-Feld, weshalb `npm publish` an der Wurzel 349 Dateien / 18 MB einschließlich `.agents/plans/` und `.github/` ausgeliefert hätte, und ohne `dsh.plugin.json` auf Wurzelebene hätte die installierte Datei nicht geladen. Die Veröffentlichungsfläche ist `packages/selector` (38 Dateien / 13,7 MB). Die Wurzel bleibt bewusst non-private, damit `dsh install https://github.com/...` weiter funktioniert.
+
+## 0.15.7 - 2026-11-25
+
+- fix(bundle): `registerCutsRoute` trägt jetzt den Doppelrouten-Schutz (issue #11). `cordis.patch.yml` hängt dieses Paket an zwei Zeilen, also läuft `apply()` zweimal gegen denselben `webServer`; die zweite Montage kollidierte auf `/endpoint/dsh-context-compression-improved/cuts`, warf `webserver: duplicate exact route`, und der neu werfende catch von `apply()` machte daraus eine fehlgeschlagene Zeile, eine zurückgerollte Installation und eine schreibgeschützte Einstellungs-Karte. Die anderen fünf Routenfamilien trugen `isDuplicateRouteError` bereits; cuts war die einzige ohne. Die Korrektur spiegelt ihre Geschwister: einzelner Registrierungs-Schutz, direct/inject Doppelkanal, Duplikat als Erfolg behandelt, `ctx.effect`-Entsorgung, und Nicht-Duplikats-Fehler werden herabgestuft, damit eine einzelne unmontierbare Route nicht die ganze Zeile mitreißt.
+
+## 0.12.1 - 2026-11-25
+
+- feat(guide): Die Einführung erhält Schritt 4 «Komprimierung und Folding über lokale Direkt-Endpunkte» (zh + en) — im Schätzerkanal «direkter OpenAI-kompatibler Endpunkt» + Endpunkt-Adresse (/v1) + kleines Modell (dieser Block wird nur im «TokenPilot-Heuristik-Modus» angeboten); die zweistufigen Endpunkte des turn-tail-Foldings (Durchsatz-Stufe ≤2K / Stabil-Stufe 2~8K) laufen über `sediment.foldMode: direct` + `foldBaseUrl` / `foldStrata*` / `foldLocal35*`. Bleibt man beim «Wirtsmodell», teilen sich Komprimierung und Unterhaltung denselben provider/model, und jeder Schnitt pro Turn zehrt an den Dialog-Tokens. Die ersten drei Schritte blieben wortwörtlich unverändert.
+- feat(guide): Der Einstieg «Erneut ansehen» wanderte vom Fuß der Einstellungsseite unter Titel und Beschreibung vor die Tipps und wird jetzt konstant gerendert (zuvor erschien er nur eingeklappt). Übersprungsmarkierung und die Hülle in zehn Sprachen bleiben unverändert (`dsh.guide.context-compression.skipped`).
+
+## 0.12.0 - 2026-11-24
+
+- feat(guide): Einführung bei erster Nutzung (3 Schritte) — dreistufige Anleitung oben auf der Einstellungsseite: Komprimierungs-Stufe (ausgewogen / sparend / PTC; Codeskelett, turn-tail-Sedimentierung und turn-weise Absichts-Zusammenfassung sind orthogonale Schalter, nur der Auto-Compact-Wasserstand hängt an der Stufe), Einfrier-Strategie der ersten Runde (eine Sitzung wird beim ersten beobachteten Lauf eingefroren, «aktuelle Sitzung reagiert nicht» heißt nicht «Speichern fehlgeschlagen»; die Sedimentierung zieht Originalnachrichten aus der Dialogansicht, zurückholbar über die laufende Nummer der Karte) und Überwachungs-Werte (Netto-/Brutto-/Negativ-Ersparnis, Cache-Trefferquote und Kostenschätzung im Schwebepanel; «Ersparnis (dieser Prozess)» auf der Einstellungsseite ist vor dem ersten Schnitt leer). Konstanter Wiedereinstieg am Fuß.
+- feat(guide): Die Hülle der Einführung bringt zehn Sprachen mit (zh·en·ja·ko·fr·de·it·ru·es·pt), wählt die Wörter über `<html lang>` und fällt bei Unkenntlichkeit auf en; der Schritttext ist zh/en, übrige Sprachen fallen auf en zurück und lassen keine Lücke. Sowohl Skip als auch «Erste Schritte» schreiben `dsh.guide.context-compression.skipped` — nach dem Ansehen kommt sie nicht automatisch wieder, danach ist sie am Fuß erneut öffenbar.
+- Die Einführung `packages/selector/src/client/guide.tsx` ist eine generierte Kopie von `mine-dsh-plugins/_tools/guide-kit/guide.tsx` (oben mit Banner «nicht von Hand ändern»); neun eigene Plugins teilen dieselbe Interaktion, und Stil-Injektion wie Speicherzugriff laufen vollständig über Fähigkeitsprüfung + try/catch.
+- Gesamtstand: 899 Tests / 899 bestanden / 1 übersprungen.
+
+## 0.11.4
+
+- i18n: Portuguese (pt-BR) ergänzt — Laufzeit-Wörterbuch (`Português (Brasil)` in der Sprachliste des selectors), `locale/*.json`-Paketmetadaten für alle zehn Sprachen, README-/CHANGELOG-Spiegel und bidirektionale Navigationslinks.
+
+## 0.11.3
+
+- Warnrauschen der Mehrsprachigkeits-Registrierung behoben: `addLanguage`/`register` überspringen eine doppelte Registrierung jetzt wohlwollend (wie media-lens).
+- Typfehler auf der Serverseite behoben: `candidates[0]` ist unter `noUncheckedIndexedAccess` `string | undefined`, jetzt ein `as const`-Tupel.
+
+## 0.11.2
+
+- Terminalfläche (dsh-tui / Desktop-Befehlspalette selben Ursprungs): schreibgeschützte Ansicht der Komprimierungs-Einstellungen (status).
+
+## 0.11.0 - 2026-11-07
+
+- sediment: turn-tail-Sedimentierung (Standard AUS, `sediment.enabled`-Gate) — atomarer Ganz-Turn-Ersatz mit drei Schutzschaltern (nur reason=completed / Qualitätsstufung des Schlusses: closing ≥ floor → closing, sonst fold-modell, sonst nur mechanisch / Schwanzrunde bleibt immer erhalten), zeilenweiser Schutzpool (signals.ts, 0.4 % Größe für 100 % Fehlerzeilen-Rückruf), Maskenzeile für große reads und Datei-Schreibvorgänge (manifest zuerst, Skelett-Rand), Umschreibkosten-Schutz (gespart ≥ Schwanz-Umschreib × ratio; Gemeinde-Verteidigung gegen 1:15 Nachzahlen), Verkürzungsnachweis vor jeder Veröffentlichung und `publishSettledCard()`, das die generation-gate-entkoppelten tail-trim-Veröffentlichungsfläche weiter nutzt. PTC-bewusste Alters-Kurzschlussregel (Omnibus-Runner registriert + keine direkte Schreibfamilie beobachtet ⇒ regelbasierte superseded-Alterung aus, nur solange sediment an) und ein K=5-Negativ-Rückkopplungskreis, der auf konservativen Modus verengt (Umschreibschutz ≥5x, nur frische große Schnitte). Fold-Kanal (fold-router.ts): gestufte LAN-Endpunkte ≤2K→strata 8s / 2–8K→local-35 12–15s / >8K abgewiesen, Warteschlangentiefe 1, Wiederholungen 0, max_tokens 400; Beobachtungszeile `context-compression sediment fold (…): tier=… ok=… latencyMs=…`, gelesen von scripts/sediment-latency-report.mjs (p50/p95/p99). Die Landung ist gegen den echten langlebigen Ereignis-Umschlag festgenagelt (tests/runtime/sediment-real-shapes.spec.ts).
+- shallow: Paar-Primitive für Upgrade-Verwurf — `type(path)` O(1)-Kopfprobenwahl (≤2KB, Fünf-Formen-Klassifikation), `skeleton` mit aufgeteiltem Checkpoint (pfad/abdeckung/ref/Struktur-Fingerabdruck, nie verwerfbar) + Rumpf, `discard(ref)` mit richtungs asymmetrischem Abdeckungsschutz (voll gelesen ⊇ skeleton-Abdeckung ⇒ verweigern), Geschwisterpaar-Fußzeile bei vollständigen reads, retrieve-als-undo; vom Modell ausgelöste Verwürfe werden getrennt gebucht (`component: shallow-discard`), damit der Rückkopplungskreis sie nie falsch zählt.
+- ui: Einstellungszeile (derselbe Abschnitt wie codeSkeleton, neun Sprachen), Überwachungs-Sedimentierungsblock (Schnitte / konservativer Grund), Panel-Offenlegungstext für die oberflächen sichtbare Entfernung; Lehr-Stufen-Vorlage auf docs/shallow-teaching-preset-template.md (Stufe des Presets, null Injektion für Nicht-PTC-Presets).
+- gates: Wurzel- engines/peers auf Range-Form migriert (`>=0.1.1-rc.2 <0.3.0`) mit Range-Form-Prüfung in verify-release; package-contract-Spec single-gequellt aus scripts/hosts.mjs; die Range- engines werden von Wirt 0.2.1-rc.5 bei einer echten Installation akzeptiert, wo 15+ enum-förmige Plugins übersprungen werden.
+
+## 0.10.2 - 2026-10-28
+
+- fab: Die Lagespeicherung des schwebenden Balls der Überwachung wechselt auf Viewport-Anteile ({fx,fy}, 4 Nachkommastellen) — Eckfolge-Versprechen bei Neustart/Maximierung/Auflösungswechsel, als Ersatz des absoluten Pixelmodells, das nur *gut aussah*, weil der Resize-Clamp es auf Bildschirm hielt. Alte {x,y}-Archive normalisieren beim Laden (null Migration). Das reine Layout-Modul `src/client/fab-pos.ts` ist byte-identisch mit dem von dsh-browser-cdp (Disziplin der zweiseitigen Synchronisation); festgenagelt von fab-pos.client.spec.ts (6) + neu geschriebenen monitor-fab-Lagespecs (Anteil persistiert / alte Werte normalisieren / Resize leitet neu ab).
+
+## 0.10.0 - 2026-10-24
+
+- hosts: Deklarationsseitiger Enum-Nachtrag für 0.2.1-rc.3 (18 rc; Vertragsebene null Diff laut Quellenanalyse des Wirts) — zusammen mit der unten genannten Statistik-Funktion ausgeliefert.
+
+- stats: sitzungsweises Panel und Persistenz — drei Messtiefen der Ersparnis (Bestandsmesser / kumuliert über N call integriert / Cache-berechtigte Kostenschätzung) in SQLite (`~/.dsh/storages/dsh-context-compression/stats.sqlite`, zwei Treiber: better-sqlite3 optional → `node:sqlite`, sichtbarer Rückfall bei Fehlen); claims gehen über den zusammengesetzten Primärschlüssel (session_id, absoluter seq, kind, component, basis) idempotent ein (Verteidigungs-Assertion gegen die zwei Lehren aus BC #2671), Originaltext und Freitext gehen nie in die Persistenz; Buchhaltung des Rückrufs korrigiert (offset grenzt an die überlebende Fläche, gleiches basis das negativ kippt faltet a−(b+R) mit Untergrenze −b, Verdrängungsschutz des Ringpuffers schützt die langen Einträge); Verhaltensrücktrag alter Sitzungen-jsonl (sessionQuery-Dienstfläche zuerst + schreibgeschützter Generations-Decodierungs-Rückfall, chunkweise Einreihung, Wasserstand idempotent, nie ein Sitzungsdatei-Schreibvorgang); neuer paginierter Panel-Endpunkt `GET /savings/sessions` (/savings- und /monitor-Vertrag bleiben eingefroren); Echtzeit-Panel-Befehle `/ccip` (rows/mode/session/flush/backfill, optionale commands-Injektion sechs Linien sicher); neue Panel-Schlüssel in 9 Sprachen und Ersetzung des Textes «Nach Neustart null» ; errorMessage der Prüfung auf erste Zeile + gekürzte Säuberung (Freitext bleibt außerhalb der Persistenzfläche).
+
 ## 0.9.0 - 2026-10-08
 
 ### Hinzugefügt

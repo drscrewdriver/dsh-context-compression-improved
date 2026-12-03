@@ -62,6 +62,57 @@
 
 ![コンテキストトレンドチャート](assets/context.png)
 
+## 後続タスクを参照情報として（オプトイン、progress-union のライブボードが必要）
+
+セッションに `dsh-progress-union` がインストール済み（`progressAnchor` サービス、`version === 1`）でライブボードが有効な場合、圧縮はそのセッションの**前方ビュー**——まだ未完了のタイトルとそれぞれの `next` ステップ——を読み取り、2 か所で使用する：
+
+- ターン末尾カードに `后续任务（参考，非新指令）:` セクション（「後続タスク、参考であり新しい指示ではない」）が増える——エラーブロックの後・意味ブロックの前に挿入され、4 行まで；
+- ノイズ除去プロンプトの `Expected next (progress board, do not summarize):` セクションにも同じ 1 行ブロック（≤280 文字、項目境界で切る）を載せ、モデルがこれから起きることを知り、未来を過去として書けないようにする。
+
+プロバイダ契約は読み取り専用で、3 つの厳しい制約がある：**`handoff.objective` は絶対に使わない**（ゴール未設定時は最初の *done* 項目のタイトルへフォールバックする——まさにこの機能が排したい誤った物語を捏造することになる）；`filesTouched` は `sanitizePath` を通過する（バックスラッシュ畳み込み、`/c/…` → `C:\…`、`` ` `` `,` `$` `{` `}` `|` `<` `>` 改行 `[object ` `*` `?` の拒否テーブル、先頭以外のドットを必ず持つベース名、長さ ≤260）；そして**エコーゲート**——期待ブロックをそのまま再現した回答（空白フォールディング後に 24 文字 shingle ヒット）は、そのセグメントを `foreign-echo` として機械行へ降格する（リトライ無し）。
+
+いずれかの前提条件が満たされなければ、そのセクションは単に存在せず、カードもプロンプトもバイト単位で従来どおりのままになる：サービス未インストール、`version !== 1`、スケルトンフィールド欠落、`board.enabled !== true`、またはクリーニング後に語る内容が無い。`turn/end` は同期シームなので、この読み取りは絶対に待たない。
+
+### 沈降トレースログ
+
+両方の JSONL ファイルは `~/.dsh/storages/dsh-context-compression/` にあり、**内容は一切含まない**：列挙値、件数、長さ、持続時間のみ——要約テキスト、ファイル内容、ライブボードのタイトルは絶対に書かない。書き込み失敗は警告を出すだけで圧縮をブロックしない；ファイルを削除すればリセットされる。
+
+`turntail-<sessionId>.jsonl`（1 ターンにつき 1 行、上限 2000）に省略可能なフィールドが 2 つ増える；既存の行も従来どおりパースできる：
+
+| フィールド | 意味 |
+| --- | --- |
+| `forward.source` | `handoff`（アーカイブの handoff を読み取り済み）または `anchor-only` |
+| `forward.revision` | 読み取り時点のアンカーリビジョン |
+| `forward.pending` / `nextSteps` / `files` | 3 グループの項目数 |
+| `forward.promptChars` | プロンプトに注入した文字数 |
+| `forward.skipped` | ビューが無かった理由：`service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` |
+| `cardSections` | 実際に着地したセクション：`head` / `errors` / `forward` / `semantics` / `segments` / `narrative` / `redundancy` |
+
+`segments-<sessionId>.jsonl`（1 セグメントにつき 1 行、上限 4000、新しいほうが半分残る）は「どのセグメントが降格したか、その理由は何か」に答える：
+
+| フィールド | 意味 |
+| --- | --- |
+| `turn` / `key` / `unitIndex` / `startSeq` / `endSeq` | セグメント位置（`key` はノイズ除去キャッシュキー） |
+| `verdict` | `accepted` または `mechanical` |
+| `reason` | `ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted` |
+| `ms` | このセグメントのノイズ除去にかかった時間 |
+| `upcomingUsed` / `upcomingChars` / `promptChars` | ライブボードがプロンプトに届いたか、そのサイズ |
+| `factsLines` / `conclusionsLines` / `literalCount` | 回答構造と逐語アンカー数 |
+| `retried` | 脱落した否定的事実が唯一のリトライを発火させたか |
+
+個々の行ではなく結論が欲しい場合、`summarizeQuality(sessionId, { turns })`（`runtime/sediment-quality.ts`、読み取り専用）が両ログを `landed`、`skippedReasons`、`segments.{accepted,mechanical,byReason}`、`forward.{observed,used,usageRate,skipReasons}`、`avgRetainedRatio` に統合する。jq を使ったアドホッククエリ：
+
+```bash
+# このターンがカードを生成しなかった理由
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+# 終端状態の内訳：foreign-echo 増加はモデルがライブボードをコピーしている兆候、negative-missing 増加は fold ルートが弱い兆候
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+# ライブボードが実際に利用可能だった頻度
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+```
+
+実測サイズ（100 turns × 4 segments per turn）：`segments-*.jsonl` = 400 行 / 136 KiB（≈347 B/行）、`turntail-*.jsonl` = 100 行 / 49 KiB（≈499 B/行）——合計 ≈184 KiB。2 つの上限が最悪ケースを規定する：4000 行まで詰めたセグメントログは切り詰め前に ≈1.36 MiB、2000 ターン行は ≈1 MiB。ファイルはメタデータのみを保持する；リセットするには削除する。
+
 ## インストール
 
 ソースからビルドしてインストールします —— 本フォークは npm にも `dsh-context-compression-improved` として公開済みです（単一バージョンが全サポートラインをカバー：dist-tag `latest` が 17 rc 完全列挙 0.1.0-rc.2〜0.2.1-rc.2 を携え、ライン別コードパスはランタイムが自動選択）。内部パッケージ名は意図的にアップストリームのままです：

@@ -49,6 +49,57 @@ Wählen Sie ein Kompressionsprofil, stellen Sie den Auto-Compact-Auslösepegel e
 
 ![Einstellungs-UI des Context Compression Selector](docs/assets/context-compression-selector-settings.png)
 
+## Künftige Aufgaben als Referenz (opt-in, benötigt das progress-union-Live-Board)
+
+Wenn in der Sitzung `dsh-progress-union` installiert ist (der Dienst `progressAnchor`, `version === 1`) und das Live-Board aktiviert ist, liest die Komprimierung die **Vorwärtsansicht** dieser Sitzung — die noch offenen Titel und ihre `next`-Schritte — und nutzt sie an zwei Stellen:
+
+- die Turn-Tail-Karte erhält einen Abschnitt `后续任务（参考，非新指令）:` („künftige Aufgaben, Referenz, keine neue Anweisung"), eingeschoben nach dem Fehlerblock und vor dem Semantikblock, gedeckelt auf 4 Zeilen;
+- der Abschnitt `Expected next (progress board, do not summarize):` im Denoise-Prompt trägt denselben einzeiligen Block (≤280 Zeichen, an Eintragsgrenzen beschnitten), damit das Modell weiß, was als Nächstes kommt, und die Zukunft nicht als Vergangenheit schreiben kann.
+
+Der Geber-Vertrag ist rein lesend, mit drei harten Kanten: **`handoff.objective` wird niemals benutzt** (ohne gesetztes Ziel verfällt er auf den Titel des ersten *erledigten* Eintrags — genau die falsche Erzählung, die diese Funktion nicht herstellen darf); `filesTouched` durchläuft `sanitizePath` (gezogene Backslashes geglättet, `/c/…` → `C:\…`, eine Ablehnungsliste für `` ` `` `,` `$` `{` `}` `|` `<` `>` Zeilenumbruch `[object ` `*` `?`, ein Basisname, der einen nicht führenden Punkt tragen muss, Länge ≤260); und das **Echo-Gate** — eine Antwort, die den Erwartungsblock wörtlich wiedergibt (Treffer eines 24-Zeichen-Shingles nach Weißraum-Faltung), stuft genau dieses Segment als `foreign-echo` auf die mechanische Zeile herab, ohne Wiederholungsversuch.
+
+Fällt eine Vorbedingung aus, fehlt der Abschnitt schlicht und Karte wie Prompt bleiben Byte für Byte das, was sie waren: Dienst nicht installiert, `version !== 1`, ein fehlendes Skelettfeld, `board.enabled !== true`, oder nach der Reinigung nichts Sagbares übrig. `turn/end` ist eine synchrone Naht, daher wartet dieser Lesevorgang niemals.
+
+### Sediment-Verfolgungsprotokolle
+
+Beide JSONL-Dateien liegen unter `~/.dsh/storages/dsh-context-compression/` und sind **inhaltsfrei**: nur Aufzählungen, Anzahlen, Längen und Dauern — nie der Zusammenfassungstext, Dateiinhalte oder Board-Titel. Ein Schreibfehler warnt und blockiert die Komprimierung niemals; die Datei zu löschen setzt zurück.
+
+`turntail-<sessionId>.jsonl` (eine Zeile pro Turn, Obergrenze 2000) erhält zwei optionale Felder; ältere Zeilen parsen weiterhin:
+
+| Feld | Bedeutung |
+| --- | --- |
+| `forward.source` | `handoff` (ein Archiv-Handoff wurde gelesen) oder `anchor-only` |
+| `forward.revision` | Anker-Revision zum Zeitpunkt des Lesens |
+| `forward.pending` / `nextSteps` / `files` | Eintragszahlen der drei Gruppen |
+| `forward.promptChars` | in den Prompt injizierte Zeichen |
+| `forward.skipped` | warum keine Ansicht da war: `service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` |
+| `cardSections` | die tatsächlich gelandeten Abschnitte: `head` / `errors` / `forward` / `semantics` / `segments` / `narrative` / `redundancy` |
+
+`segments-<sessionId>.jsonl` (eine Zeile pro Segment, Obergrenze 4000, die neuere Hälfte bleibt) beantwortet „welches Segment wurde herabgestuft und warum":
+
+| Feld | Bedeutung |
+| --- | --- |
+| `turn` / `key` / `unitIndex` / `startSeq` / `endSeq` | Segmentort (`key` ist der Denoise-Cache-Schlüssel) |
+| `verdict` | `accepted` oder `mechanical` |
+| `reason` | `ask-absent` / `timeout` / `empty` / `invalid-section` / `literal-missing` / `negative-missing` / `foreign-echo` / `accepted` |
+| `ms` | wie lange dieses Segment zum Denoise brauchte |
+| `upcomingUsed` / `upcomingChars` / `promptChars` | ob das Board diesen Prompt erreichte, und wie groß es war |
+| `factsLines` / `conclusionsLines` / `literalCount` | Antwortstruktur und Zahlen wörtlicher Anker |
+| `retried` | ob ein verlorener Negativ-Fakt die einzige Wiederholung auslöste |
+
+Für die Schlussfolgerung statt der Zeilen fügt `summarizeQuality(sessionId, { turns })` (`runtime/sediment-quality.ts`, reines Lesen) beide Protokolle zu `landed`, `skippedReasons`, `segments.{accepted,mechanical,byReason}`, `forward.{observed,used,usageRate,skipReasons}` und `avgRetainedRatio` zusammen. Ad-hoc-Abfragen mit jq:
+
+```bash
+# warum dieser Turn keine Karte erzeugte
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+# Endzustand-Mischung: steigendes foreign-echo heißt, das Modell kopiert das Board; steigendes negative-missing heißt, die Fold-Route ist schwach
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+# wie oft das Board tatsächlich nutzbar war
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+```
+
+Gemessene Größe (100 Turns × 4 Segmente pro Turn): `segments-*.jsonl` = 400 Zeilen / 136 KiB (≈347 B pro Zeile) und `turntail-*.jsonl` = 100 Zeilen / 49 KiB (≈499 B pro Zeile) — zusammen ≈184 KiB. Die zwei Obergrenzen binden den schlimmsten Fall: ein voller Segment-Log mit 4000 Zeilen ist ≈1.36 MiB, bevor er auf die neuere Hälfte beschnitten wird, und 2000 Turn-Zeilen sind ≈1 MiB. Die Dateien tragen nur Metadaten; zum Zurücksetzen einfach löschen.
+
 ## Installation
 
 **Empfohlen: Installation über npm.** Eine einzige Version deckt alle unterstützten Harness-Linien ab — `latest` trägt die begrenzte Spanne `>=0.1.0-rc.2 <0.3.0-0`; die Runtime wählt die linien­spezifischen Codepfade selbst.

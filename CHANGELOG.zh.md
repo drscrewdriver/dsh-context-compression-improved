@@ -1,6 +1,8 @@
 # 更新日志（fork 新增条目）
 
-## Unreleased（面向 0.21.0）
+## 0.21.0-rc.1 - 2026-12-04（预发布）
+
+> 发布记录：npm `dsh-context-compression-improved@0.21.0-rc.1`（dist-tag `rc`；`latest` 有意留在 `0.20.0`）· git tag `v0.21.0-rc.1`。正式版 `0.21.0` 待本 rc 在真实长会话里跑满 48h 后另发。
 
 **压缩以后续任务为参考 + 沉降质量追溯日志**（plan cci-forward-task-reference）。装有 `dsh-progress-union` 的活板时，压缩第一次能看到「接下来要做什么」，而不只是「过去做了什么」。
 
