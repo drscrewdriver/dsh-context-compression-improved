@@ -1,4 +1,12 @@
 # Changelog
+## 0.21.0 (2026-12-04)
+
+> Stable promotion of `0.21.0-rc.2` (dist-tag `latest` moves from `0.20.0`; `rc` retains `0.21.0-rc.2`) · git tag `v0.21.0`. Source is byte-identical to the rc.2 tag; only the version carriers and this release record change.
+
+- **rc acceptance (maintainer-confirmed)**: the 48h real-long-session observation gate recorded in the rc notes is waived by the maintainer, who confirmed compression fires at the right moments with no visible degradation. Behavior is unchanged from `0.21.0-rc.2`.
+- **Carried from rc.1/rc.2**: turn-tail sedimentation settings now accept any path-addressed write; `llm-first` on the host channel resolves to the estimator route; one LLM route per compression summary. See the two rc sections below for the full fix list.
+- **Version carriers**: root package.json / packages/selector package.json / dsh.plugin.json / STAR_VERSION — all promoted to `0.21.0`.
+- **Gates**: release workflow (typecheck → lint → test → build → verify:release) green on the tagged commit.
 
 ## 0.21.0-rc.2 (pre-release, 2026-12-04)
 
