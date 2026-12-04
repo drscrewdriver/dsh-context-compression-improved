@@ -98,7 +98,7 @@ function installContextCompressionRetrieve(ctx, config = {}) {
 				});
 			}
 			const seq = Number(match?.[2]);
-			const event = sessionEvents(exec.agent.session)[seq];
+			const event = eventBySeq(sessionEvents(exec.agent.session), seq);
 			if (event?.type !== "tool/result") throw new Error(`${RUNTIME_TOOL_NAMES.RETRIEVE}: event ${String(seq)} is not a tool/result in the current session`);
 			const maxLines = resolveMaxLines(args.max_lines);
 			const resultView = viewToolResult(event.data.message);
@@ -596,7 +596,7 @@ function installShallowTools(ctx) {
 			const coveringMatch = REF_PATTERN.exec(coveringRef);
 			if (coveringMatch === null || coveringMatch[1] !== String(session.id)) throw new Error(`${RUNTIME_TOOL_NAMES.DISCARD}: covering_ref must be in the current session`);
 			const events = sessionEvents(session);
-			const coveringEvent = events[Number(coveringMatch[2])];
+			const coveringEvent = eventBySeq(events, Number(coveringMatch[2]));
 			if (coveringEvent?.type !== "tool/result") throw new Error(`${RUNTIME_TOOL_NAMES.DISCARD}: covering_ref does not cite a tool/result`);
 			const coveringMessage = coveringEvent.data?.message;
 			const coveringArgs = typeof coveringMessage?.toolCallId === "string" ? findCallArgs(events, coveringMessage.toolCallId) : void 0;
@@ -1380,7 +1380,8 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 	const semanticLines = semantics === void 0 ? [] : semanticBullets(semantics);
 	if (segments.length === 0 && delta.errorLines.length === 0 && semanticLines.length === 0) return null;
 	const span = cardSpan(delta);
-	const pointer = sessionId === void 0 || span.start <= 0 ? "" : ` 原文: session://${sessionId}/event/${String(span.start)}`;
+	const pointerSeq = delta.segments.filter((segment) => segment.kind !== "assistant").flatMap((segment) => segment.seqs).sort((a, b) => b - a)[0] ?? span.start;
+	const pointer = sessionId === void 0 || span.start <= 0 ? "" : ` 原文: session://${sessionId}/event/${String(pointerSeq)}`;
 	const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。${pointer}`;
 	const errorLines = delta.errorLines.map((entry) => `- ${entry.line}`);
 	const forwardLines = (forward?.cardLines ?? []).map((line) => `- ${line}`);
@@ -2977,7 +2978,7 @@ function rootToolResultSeq(session, seq) {
 	const seen = /* @__PURE__ */ new Set();
 	while (!seen.has(current)) {
 		seen.add(current);
-		const event = events[current];
+		const event = eventBySeq(events, current);
 		if (event?.type !== "tool/result" || typeof event.surfaceOp !== "object") return current;
 		const previous = event.sourceEventSeqs?.[0];
 		if (previous === void 0) return current;
@@ -3081,8 +3082,8 @@ function extractTouchedPath(name, argumentsText) {
 function buildLocatorBlock(events, shadowedRange) {
 	const spillFiles = /* @__PURE__ */ new Set();
 	const touchedFiles = /* @__PURE__ */ new Set();
-	for (let seq = shadowedRange.start; seq <= shadowedRange.end && seq < events.length; seq += 1) {
-		const event = events[seq];
+	for (let seq = shadowedRange.start; seq <= shadowedRange.end; seq += 1) {
+		const event = eventBySeq(events, seq);
 		if (event === void 0) continue;
 		if (event.type === "tool/call") {
 			const path = extractTouchedPath(event.data.name, event.data.arguments);
@@ -3136,9 +3137,9 @@ function toolCallPath(argumentsText) {
 */
 function isSupersededRead(events, readSeq, readPath) {
 	if (readPath === void 0) return false;
-	for (let seq = readSeq + 1; seq < events.length; seq += 1) {
-		const event = events[seq];
-		if (event?.type !== "tool/call") continue;
+	for (const event of events) {
+		if (Number(event.seq) <= readSeq) continue;
+		if (event.type !== "tool/call") continue;
 		if (!WRITE_TOOLS.test(event.data.name)) continue;
 		if (toolCallPath(event.data.arguments) === readPath) return true;
 	}

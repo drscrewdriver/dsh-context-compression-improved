@@ -42,9 +42,13 @@ export function isSupersededRead(
   readPath: string | undefined,
 ): boolean {
   if (readPath === undefined) return false
-  for (let seq = readSeq + 1; seq < events.length; seq += 1) {
-    const event = events[seq]
-    if (event?.type !== 'tool/call') continue
+  // Walk the events themselves, not an index range: a snapshot's array index is
+  // not guaranteed to equal the event's `seq` (a seq-less header shifts it), so
+  // `for (seq = readSeq+1; seq < events.length)` both read the wrong events and
+  // stopped short of the real tail.
+  for (const event of events) {
+    if (Number(event.seq) <= readSeq) continue
+    if (event.type !== 'tool/call') continue
     if (!WRITE_TOOLS.test(event.data.name)) continue
     if (toolCallPath(event.data.arguments) === readPath) return true
   }

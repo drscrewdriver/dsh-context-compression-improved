@@ -221,6 +221,7 @@ export function buildDigestAsk(
   sediment: SedimentSettings | undefined,
   config: DigestConfig,
   route?: { readonly provider?: string, readonly model?: string },
+  sessionId?: string,
 ): { readonly ask?: DigestAsk, readonly model: string } {
   if (config.providerKind === 'aux') {
     const mode = sediment?.foldMode
@@ -240,6 +241,7 @@ export function buildDigestAsk(
       ...(model === undefined ? {} : { estimatorModel: model }),
       ...(sediment?.foldBaseUrl === undefined ? {} : { estimatorBaseUrl: sediment.foldBaseUrl }),
       ...(sediment?.foldBaseUrlKey === undefined ? {} : { estimatorApiKey: sediment.foldBaseUrlKey }),
+      ...(sessionId === undefined ? {} : { sessionId }),
     }, { timeoutMs: 12_000, maxTokens: 300 })
     return {
       model: (provider?.trim().length ?? 0) > 0 && (model?.trim().length ?? 0) > 0
@@ -263,6 +265,7 @@ export function buildDigestAsk(
           system: prompt.system,
           temperature: 0,
           maxTokens: 300,
+          ...(sessionId === undefined ? {} : { sessionId: sessionId as never }),
           messages: [{ role: 'user', content: [{ type: 'text', text: prompt.user }] }],
           signal,
         }))
@@ -281,5 +284,5 @@ export function digestAskFor(
   sediment: SedimentSettings | undefined,
   route?: { readonly provider?: string, readonly model?: string },
 ): { readonly ask?: DigestAsk, readonly model: string } {
-  return buildDigestAsk(ctx, sediment, digestConfigFor(sessionId), route)
+  return buildDigestAsk(ctx, sediment, digestConfigFor(sessionId), route, sessionId)
 }

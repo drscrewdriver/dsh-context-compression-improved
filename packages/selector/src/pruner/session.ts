@@ -8,7 +8,7 @@
  */
 
 import type { Session } from '@deepseek-ai/dsh-session'
-import { sessionEvents } from '../runtime/session-events.ts'
+import { sessionEvents, eventBySeq } from '../runtime/session-events.ts'
 import { deepSeekV4TokenizerForModel } from '../deepseek-v4-tokenizer.ts'
 import { viewToolResult } from '../compat/tool-result.ts'
 import type { SnapshotCandidate, PlannedReplacement, HistoryPlanOutcome } from './types.ts'
@@ -30,7 +30,8 @@ function rootToolResultSeq(session: Session, seq: number): number {
   const seen = new Set<number>()
   while (!seen.has(current)) {
     seen.add(current)
-    const event = events[current]
+    // 按 seq 解析:快照 index 0 可能是 seq-less header(见 session-events.ts)。
+    const event = eventBySeq(events, current)
     if (event?.type !== 'tool/result' || typeof event.surfaceOp !== 'object') return current
     const previous = event.sourceEventSeqs?.[0]
     if (previous === undefined) return current

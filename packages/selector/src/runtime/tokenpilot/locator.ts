@@ -10,6 +10,7 @@
  * skipped entirely when it would locate nothing concrete.
  */
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { eventBySeq } from '../session-events.ts'
 import { RUNTIME_TOOL_NAMES } from '../tool-names.ts'
 
 /** One resolved compaction transaction to annotate. */
@@ -93,8 +94,9 @@ export function buildLocatorBlock(
 ): LocatorBlock | null {
   const spillFiles = new Set<string>()
   const touchedFiles = new Set<string>()
-  for (let seq = shadowedRange.start; seq <= shadowedRange.end && seq < events.length; seq += 1) {
-    const event = events[seq]
+  for (let seq = shadowedRange.start; seq <= shadowedRange.end; seq += 1) {
+    // 按 seq 解析:快照 index 0 可能是 seq-less header,裸下标会读错事件。
+    const event = eventBySeq(events, seq)
     if (event === undefined) continue
     if (event.type === 'tool/call') {
       const path = extractTouchedPath(event.data.name, event.data.arguments)

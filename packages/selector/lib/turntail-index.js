@@ -3580,7 +3580,7 @@ var SideChannel = class {
 		const timeout = AbortSignal.timeout(timeoutMs);
 		const signal = typeof AbortSignal.any === "function" ? AbortSignal.any([request.signal, timeout]) : timeout;
 		try {
-			if (this.mode === "host") return await this.askHost(request.system, request.user, signal);
+			if (this.mode === "host") return await this.askHost(request.system, request.user, signal, this.overrides?.sessionId ?? this.resolveSessionId());
 			if (this.mode === "direct") return await this.askDirect(request.system, request.user, signal);
 			return;
 		} catch {
@@ -3627,7 +3627,22 @@ var SideChannel = class {
 			};
 		} catch {}
 	}
-	async askHost(system, user, signal) {
+	/**
+	* Best-effort current session id from the host; `undefined` (skip the
+	* passthrough) on any absence. Shape published in 0.21.1 — kept verbatim so
+	* 0.21.2 does not regress the attribution that release already shipped.
+	*/
+	resolveSessionId() {
+		try {
+			const id = this.ctx.get("agent")?.session?.id;
+			if (id === void 0 || id === null) return void 0;
+			const text = String(id);
+			return text === "" ? void 0 : text;
+		} catch {
+			return;
+		}
+	}
+	async askHost(system, user, signal, sessionId) {
 		let llm;
 		try {
 			llm = this.ctx.get("llm");
@@ -3652,6 +3667,7 @@ var SideChannel = class {
 			temperature: 0,
 			reasoningEffort: "off",
 			maxTokens: this.overrides?.maxTokens ?? 256,
+			...sessionId === void 0 ? {} : { sessionId },
 			signal
 		});
 		for await (const chunk of stream) if (chunk.type === "text-delta" && typeof chunk.text === "string") text += chunk.text;
@@ -4358,7 +4374,7 @@ function textOfDeltas(deltas) {
 * @param route - optional resolved session route for `main`.
 * @returns the ask function and the model identity recorded with the digest.
 */
-function buildDigestAsk(ctx, sediment, config, route) {
+function buildDigestAsk(ctx, sediment, config, route, sessionId) {
 	if (config.providerKind === "aux") {
 		const mode = sediment?.foldMode;
 		if (mode !== "host" && mode !== "direct") return { model: "rule-only" };
@@ -4371,7 +4387,8 @@ function buildDigestAsk(ctx, sediment, config, route) {
 			...provider === void 0 ? {} : { estimatorProvider: provider },
 			...model === void 0 ? {} : { estimatorModel: model },
 			...sediment?.foldBaseUrl === void 0 ? {} : { estimatorBaseUrl: sediment.foldBaseUrl },
-			...sediment?.foldBaseUrlKey === void 0 ? {} : { estimatorApiKey: sediment.foldBaseUrlKey }
+			...sediment?.foldBaseUrlKey === void 0 ? {} : { estimatorApiKey: sediment.foldBaseUrlKey },
+			...sessionId === void 0 ? {} : { sessionId }
 		}, {
 			timeoutMs: 12e3,
 			maxTokens: 300
@@ -4400,6 +4417,7 @@ function buildDigestAsk(ctx, sediment, config, route) {
 					system: prompt.system,
 					temperature: 0,
 					maxTokens: 300,
+					...sessionId === void 0 ? {} : { sessionId },
 					messages: [{
 						role: "user",
 						content: [{

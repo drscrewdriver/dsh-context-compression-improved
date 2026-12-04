@@ -4,7 +4,7 @@
 import { createUserMessage } from '../compat/llm-messages.ts'
 import type { ContentBlock, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
-import { sessionEvents } from './session-events.ts'
+import { eventBySeq, sessionEvents } from './session-events.ts'
 import { compressionMessageSource, viewToolResult } from '../compat/tool-result.ts'
 import { RUNTIME_TOOL_NAMES } from './tool-names.ts'
 
@@ -69,14 +69,15 @@ export function validatePublishedTailTrim(
   manifestSeq: number,
 ): PublishedTailTrim | null {
   const events = sessionEvents(session)
-  const manifest = events[manifestSeq]
+  // 按 seq 解析:快照 index 0 可能是 seq-less header,裸下标会读错事件。
+  const manifest = eventBySeq(events, manifestSeq)
   if (manifest?.type !== 'compaction/prune'
     || manifest.data.shadowedSeqs.length < 2
     || manifest.data.shadowedSeqs.length > MAX_ROOTS
     || manifest.data.shadowedSeqs[0] !== Number(manifest.data.shadowedRange.start)
     || manifest.data.shadowedSeqs.at(-1) !== Number(manifest.data.shadowedRange.end)
     || new Set(manifest.data.shadowedSeqs).size !== manifest.data.shadowedSeqs.length) return null
-  const replacement = events[manifestSeq + 1]
+  const replacement = eventBySeq(events, manifestSeq + 1)
   // The validator checks THIS runtime's own publication (same host, same
   // generation), so the expected source kind is the generation-gated one the
   // writer used — hardcoding the modern kind made the validator reject its
@@ -101,7 +102,7 @@ export function validatePublishedTailTrim(
   if (tracedRoots.some(root => root === null)) return null
   const sourceEventSeqs = tracedRoots as number[]
   if (new Set(sourceEventSeqs).size !== sourceEventSeqs.length) return null
-  const roots = sourceEventSeqs.map(seq => events[seq])
+  const roots = sourceEventSeqs.map(seq => eventBySeq(events, seq))
   if (roots.some((event): event is undefined => event === undefined)) return null
   const typedRoots = roots as SessionEvent[]
   if (!validRootGroup(typedRoots, manifestSeq)) return null
@@ -135,7 +136,7 @@ function uniqueAppendRoot(session: Session, seq: number, beforeSeq: number): num
     if (!Number.isSafeInteger(next.seq) || next.seq < 0 || next.seq >= beforeSeq) return null
     visited.add(next.seq)
     if (visited.size > MAX_ROOTS) return null
-    const event = events[next.seq]
+    const event = eventBySeq(events, next.seq)
     if (event === undefined || (event.type !== 'assistant/message' && event.type !== 'tool/result')) return null
     if (event.surfaceOp === 'append') roots.add(event.seq)
     else if (typeof event.surfaceOp === 'object') {

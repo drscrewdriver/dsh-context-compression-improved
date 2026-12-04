@@ -116,9 +116,21 @@ export function buildTurnTailCard(
   // A RECALL POINTER, not decoration: the card's whole promise is "the原文 is
   // still in the log", and a bare seq range cannot be opened by a reader or an
   // agent. The session:// form is the host's retrievable reference.
+  // IMPORTANT: the pointer must cite a TOOL/RESULT seq, not the span start —
+  // cardSpan().start is min(omittedSeqs), which is usually the turn's
+  // `turn/start` event. retrieve only serves `tool/result` events, so a
+  // turn/start pointer made every recall attempt throw
+  // "event N is not a tool/result" (real-corpus screenshot, three identical
+  // failures in a row). Prefer the newest tool/result the card stands for;
+  // fall back to the span start only when the turn has none.
+  const recoverableSeqs = delta.segments
+    .filter(segment => segment.kind !== 'assistant')
+    .flatMap(segment => segment.seqs)
+    .sort((a, b) => b - a)
+  const pointerSeq = recoverableSeqs[0] ?? span.start
   const pointer = sessionId === undefined || span.start <= 0
     ? ''
-    : ` 原文: session://${sessionId}/event/${String(span.start)}`
+    : ` 原文: session://${sessionId}/event/${String(pointerSeq)}`
   const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。${pointer}`
   const errorLines = delta.errorLines.map(entry => `- ${entry.line}`)
   const forwardLines = (forward?.cardLines ?? []).map(line => `- ${line}`)

@@ -28,7 +28,7 @@ import {
   type ReadPairSide,
 } from './triage/shallow.ts'
 import { skeletonFromRead } from './triage/masks.ts'
-import { sessionEvents } from './session-events.ts'
+import { eventBySeq, sessionEvents } from './session-events.ts'
 import { getSavingsLedger } from './savings.ts'
 import { tailTrimMessage } from './tail-trim.ts'
 import type { ShallowCheckpoint } from './triage/types.ts'
@@ -266,7 +266,8 @@ export function installShallowTools(ctx: Context): void {
         throw new Error(`${RUNTIME_TOOL_NAMES.DISCARD}: covering_ref must be in the current session`)
       }
       const events = sessionEvents(session as never) as unknown as ReadonlyArray<Record<string, unknown>>
-      const coveringEvent = events[Number(coveringMatch[2])]
+      // 按 seq 解析(见 session-events.ts):快照 index 0 可能是 seq-less header。
+      const coveringEvent = eventBySeq(events, Number(coveringMatch[2]))
       if (coveringEvent?.type !== 'tool/result') {
         throw new Error(`${RUNTIME_TOOL_NAMES.DISCARD}: covering_ref does not cite a tool/result`)
       }

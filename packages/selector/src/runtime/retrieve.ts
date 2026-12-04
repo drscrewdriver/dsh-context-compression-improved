@@ -18,7 +18,7 @@ import {
   validatePublishedTailTrim,
   type PublishedTailTrim,
 } from './tail-trim.ts'
-import { sessionEvents } from './session-events.ts'
+import { eventBySeq, sessionEvents } from './session-events.ts'
 import { getSavingsLedger } from './savings.ts'
 import { claimOffset } from './stats-sync.ts'
 import { viewToolResult } from '../compat/tool-result.ts'
@@ -133,7 +133,10 @@ export function installContextCompressionRetrieve(ctx: Context, config: Config =
         })
       }
       const seq = Number(match?.[2])
-      const event = sessionEvents(exec.agent.session)[seq]
+      // 按 seq 解析,不按数组下标:真实快照的 index 0 常是 seq-less session
+      // header,整体后移一位;裸下标会取到相邻事件(如 seq 41)再因类型不符
+      // 抛"event N is not a tool/result"(实机截图连续三次同一错误的根因)。
+      const event = eventBySeq(sessionEvents(exec.agent.session), seq)
       if (event?.type !== 'tool/result') {
         throw new Error(`${RUNTIME_TOOL_NAMES.RETRIEVE}: event ${String(seq)} is not a tool/result in the current session`)
       }

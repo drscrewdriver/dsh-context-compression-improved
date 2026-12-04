@@ -62,6 +62,8 @@ export class SideChannel {
       readonly mode?: '' | 'host' | 'direct'
       readonly timeoutMs?: number
       readonly maxTokens?: number
+      /** Current session id, forwarded on host stream calls (absent = skip). */
+      readonly sessionId?: string
     },
   ) {}
 
@@ -78,7 +80,16 @@ export class SideChannel {
     const timeout = AbortSignal.timeout(timeoutMs)
     const signal = typeof AbortSignal.any === 'function' ? AbortSignal.any([request.signal, timeout]) : timeout
     try {
-      if (this.mode === 'host') return await this.askHost(request.system, request.user, signal)
+      // Session id reaches the host stream so a side-channel call is billed to,
+      // and attributed to, the session that triggered it. The explicit override
+      // wins; otherwise the id is read from the host `agent` service, which is
+      // the shape 0.21.1 shipped (`resolveSessionId`). Keeping the host lookup
+      // here — rather than at each construction site — is what makes the
+      // passthrough work for the estimator, advisor, fold and digest channels
+      // without threading an id through every caller.
+      if (this.mode === 'host') {
+        return await this.askHost(request.system, request.user, signal, this.overrides?.sessionId ?? this.resolveSessionId())
+      }
       if (this.mode === 'direct') return await this.askDirect(request.system, request.user, signal)
       return undefined
     } catch {
@@ -134,7 +145,24 @@ export class SideChannel {
     return undefined
   }
 
-  private async askHost(system: string, user: string, signal: AbortSignal): Promise<string | undefined> {
+  /**
+   * Best-effort current session id from the host; `undefined` (skip the
+   * passthrough) on any absence. Shape published in 0.21.1 — kept verbatim so
+   * 0.21.2 does not regress the attribution that release already shipped.
+   */
+  private resolveSessionId(): string | undefined {
+    try {
+      const agent = this.ctx.get('agent' as never) as { session?: { id?: unknown } } | undefined
+      const id = agent?.session?.id
+      if (id === undefined || id === null) return undefined
+      const text = String(id)
+      return text === '' ? undefined : text
+    } catch {
+      return undefined
+    }
+  }
+
+  private async askHost(system: string, user: string, signal: AbortSignal, sessionId?: string): Promise<string | undefined> {
     let llm: HostLlmLike | undefined
     try {
       llm = this.ctx.get('llm' as never) as HostLlmLike | undefined
@@ -153,6 +181,9 @@ export class SideChannel {
       temperature: 0,
       reasoningEffort: 'off',
       maxTokens: this.overrides?.maxTokens ?? 256,
+      // GenerateOptions.sessionId is a locally-branded type in dsh-llm; a plain
+      // string is forwarded under `as never` (see baseurl-header-injection task_14).
+      ...(sessionId === undefined ? {} : { sessionId: sessionId as never }),
       signal,
     })
     for await (const chunk of stream) {

@@ -61,6 +61,8 @@ declare class SideChannel {
     readonly mode?: "" | "host" | "direct";
     readonly timeoutMs?: number;
     readonly maxTokens?: number;
+    /** Current session id, forwarded on host stream calls (absent = skip). */
+    readonly sessionId?: string;
   } | undefined);
   private get mode();
   get enabled(): boolean;
@@ -73,6 +75,12 @@ declare class SideChannel {
   identity(): string | undefined;
   /** Same host-route resolution as the estimator: explicit, then host default. */
   private resolveHostRoute;
+  /**
+   * Best-effort current session id from the host; `undefined` (skip the
+   * passthrough) on any absence. Shape published in 0.21.1 — kept verbatim so
+   * 0.21.2 does not regress the attribution that release already shipped.
+   */
+  private resolveSessionId;
   private askHost;
   private askDirect;
 }

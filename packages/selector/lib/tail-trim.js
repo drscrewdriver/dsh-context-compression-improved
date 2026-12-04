@@ -1,4 +1,4 @@
-import { n as viewToolResult, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
+import { n as viewToolResult, o as eventBySeq, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
 import { r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
 //#region src/compat/llm-messages.ts
 /** Recursive `Object.freeze` over own enumerable properties (arrays included). */
@@ -68,16 +68,16 @@ function tailTrimMessage(stub) {
 /** Validate the standard prune, adjacent replacement, append roots and stub. */
 function validatePublishedTailTrim(session, manifestSeq) {
 	const events = sessionEvents(session);
-	const manifest = events[manifestSeq];
+	const manifest = eventBySeq(events, manifestSeq);
 	if (manifest?.type !== "compaction/prune" || manifest.data.shadowedSeqs.length < 2 || manifest.data.shadowedSeqs.length > MAX_ROOTS || manifest.data.shadowedSeqs[0] !== Number(manifest.data.shadowedRange.start) || manifest.data.shadowedSeqs.at(-1) !== Number(manifest.data.shadowedRange.end) || new Set(manifest.data.shadowedSeqs).size !== manifest.data.shadowedSeqs.length) return null;
-	const replacement = events[manifestSeq + 1];
+	const replacement = eventBySeq(events, manifestSeq + 1);
 	const expectedSource = compressionMessageSource();
 	if (replacement?.type !== "user/message" || replacement.seq !== manifest.seq + 1 || replacement.data.source.kind !== expectedSource.kind || replacement.surfaceOp === void 0 || replacement.surfaceOp === "append" || replacement.surfaceOp.startSeq !== manifest.data.shadowedRange.start || replacement.surfaceOp.endSeq !== manifest.data.shadowedRange.end || !sameNumbers(replacement.sourceEventSeqs, [manifest.seq, ...manifest.data.shadowedSeqs]) || replacement.data.content.length !== 1 || replacement.data.content[0]?.type !== "text") return null;
 	const tracedRoots = manifest.data.shadowedSeqs.map((seq) => uniqueAppendRoot(session, seq, manifestSeq));
 	if (tracedRoots.some((root) => root === null)) return null;
 	const sourceEventSeqs = tracedRoots;
 	if (new Set(sourceEventSeqs).size !== sourceEventSeqs.length) return null;
-	const roots = sourceEventSeqs.map((seq) => events[seq]);
+	const roots = sourceEventSeqs.map((seq) => eventBySeq(events, seq));
 	if (roots.some((event) => event === void 0)) return null;
 	const typedRoots = roots;
 	if (!validRootGroup(typedRoots, manifestSeq)) return null;
@@ -113,7 +113,7 @@ function uniqueAppendRoot(session, seq, beforeSeq) {
 		if (!Number.isSafeInteger(next.seq) || next.seq < 0 || next.seq >= beforeSeq) return null;
 		visited.add(next.seq);
 		if (visited.size > MAX_ROOTS) return null;
-		const event = events[next.seq];
+		const event = eventBySeq(events, next.seq);
 		if (event === void 0 || event.type !== "assistant/message" && event.type !== "tool/result") return null;
 		if (event.surfaceOp === "append") roots.add(event.seq);
 		else if (typeof event.surfaceOp === "object") {
