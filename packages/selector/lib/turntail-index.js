@@ -3771,16 +3771,20 @@ var FoldRouter = class {
 				provider: this.settings.foldLocal35Provider,
 				model: this.settings.foldLocal35Model
 			};
-			if (endpoint.provider === void 0 || endpoint.model === void 0) return { audit: {
-				ok: false,
-				latencyMs: 0,
-				reason: `fold-endpoint-missing:${tier}`
-			} };
+			if (this.settings.foldMode === "direct") {
+				const base = this.settings.foldBaseUrl?.trim() ?? "";
+				const model = endpoint.model?.trim() ?? "";
+				if (base === "" || model === "") return { audit: {
+					ok: false,
+					latencyMs: 0,
+					reason: `fold-endpoint-missing:${tier}`
+				} };
+			}
 			const timeoutMs = tier === "strata" ? FOLD_TIMEOUT_MS.strata : prompt.inputTokens > FOLD_TIER_LIMITS.strataMax ? FOLD_TIMEOUT_MS.large : FOLD_TIMEOUT_MS.local35;
 			return await new SideChannel(this.ctx, {
 				estimatorMode: this.settings.foldMode,
-				estimatorProvider: endpoint.provider,
-				estimatorModel: endpoint.model,
+				...endpoint.provider === void 0 ? {} : { estimatorProvider: endpoint.provider },
+				...endpoint.model === void 0 ? {} : { estimatorModel: endpoint.model },
 				...this.settings.foldBaseUrl === void 0 ? {} : { estimatorBaseUrl: this.settings.foldBaseUrl },
 				...this.settings.foldBaseUrlKey === void 0 ? {} : { estimatorApiKey: this.settings.foldBaseUrlKey }
 			}, {
@@ -4361,11 +4365,11 @@ function buildDigestAsk(ctx, sediment, config, route) {
 		const useStrata = config.chunkMaxTokens <= FOLD_TIER_LIMITS.strataMax;
 		const provider = useStrata ? sediment?.foldStrataProvider : sediment?.foldLocal35Provider;
 		const model = useStrata ? sediment?.foldStrataModel : sediment?.foldLocal35Model;
-		if (provider === void 0 || model === void 0) return { model: "rule-only" };
+		if (mode === "direct" && (model?.trim().length ?? 0) === 0) return { model: "rule-only" };
 		const channel = new SideChannel(ctx, {
 			estimatorMode: mode,
-			estimatorProvider: provider,
-			estimatorModel: model,
+			...provider === void 0 ? {} : { estimatorProvider: provider },
+			...model === void 0 ? {} : { estimatorModel: model },
 			...sediment?.foldBaseUrl === void 0 ? {} : { estimatorBaseUrl: sediment.foldBaseUrl },
 			...sediment?.foldBaseUrlKey === void 0 ? {} : { estimatorApiKey: sediment.foldBaseUrlKey }
 		}, {
@@ -4373,7 +4377,7 @@ function buildDigestAsk(ctx, sediment, config, route) {
 			maxTokens: 300
 		});
 		return {
-			model: `aux:${provider}/${model}`,
+			model: (provider?.trim().length ?? 0) > 0 && (model?.trim().length ?? 0) > 0 ? `aux:${provider}/${model}` : "aux:host-default",
 			ask: (prompt, signal) => channel.ask({
 				system: prompt.system,
 				user: prompt.user,

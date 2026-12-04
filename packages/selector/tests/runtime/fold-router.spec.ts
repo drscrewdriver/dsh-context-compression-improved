@@ -10,7 +10,8 @@ import {
   buildFoldPrompt,
   foldTier,
 } from '../../src/runtime/fold-router.ts'
-import type { SedimentSettings } from '../../src/runtime/types.ts'
+import type { PresetOptionsSettings, SedimentSettings } from '../../src/runtime/types.ts'
+import { resolveFoldChannel } from '../../src/runtime/fold-route.ts'
 import type { NarrativeSpan, VerbatimLine } from '../../src/runtime/triage/types.ts'
 
 describe('foldTier (S1 tier table)', () => {
@@ -92,6 +93,94 @@ describe('FoldRouter (S1/S2/S3 + queue depth 1)', () => {
     const router = new FoldRouter(ctxStub(), noLocal35)
     const outcome = await router.fold('s1', { ...promptSmall, inputTokens: 4_000 }, new AbortController().signal)
     expect(outcome.audit.reason).toBe('fold-endpoint-missing:local35')
+  })
+
+  it('direct mode refuses a tier without a base URL, even with a model', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    const router = new FoldRouter(ctxStub(), settingsWith({ foldBaseUrl: '' }))
+    const outcome = await router.fold('s1', promptSmall, new AbortController().signal)
+    expect(outcome.audit.reason).toBe('fold-endpoint-missing:strata')
+  })
+
+  // The `llm-first` unreachable bug: the host channel is a valid route on its
+  // own, because the shared transport resolves the host's current default
+  // model when the tier pair is empty. Refusing it up front made the mode
+  // selectable in name only.
+  it('host mode with an empty tier pair reuses the host default model', async () => {
+    const calls: Record<string, unknown>[] = []
+    const ctx = {
+      get: (name: string) => {
+        if (name === 'llm') {
+          return {
+            stream: (request: Record<string, unknown>) => {
+              calls.push(request)
+              return (async function* () {
+                yield { type: 'text-delta', text: '- host folded narrative' }
+              })()
+            },
+          }
+        }
+        if (name === 'agentDefaultModel') {
+          return { currentSelection: () => ({ provider: 'local-35', model: 'Qwen3.6-35B-A3B' }) }
+        }
+        return undefined
+      },
+    } as unknown as Context
+    const router = new FoldRouter(ctx, settingsWith({
+      foldMode: 'host',
+      foldBaseUrl: '',
+      foldStrataModel: '',
+      foldStrataProvider: '',
+      foldLocal35Model: '',
+      foldLocal35Provider: '',
+    }))
+    const outcome = await router.fold('s1', promptSmall, new AbortController().signal)
+    expect(outcome.text).toContain('host folded narrative')
+    expect(outcome.audit.ok).toBe(true)
+    expect(calls[0]).toMatchObject({ provider: 'local-35', model: 'Qwen3.6-35B-A3B' })
+  })
+
+  it('host mode without any resolvable route fails open, never as a config refusal', async () => {
+    const ctx = { get: (name: string) => (name === 'llm' ? { stream: () => (async function* () {})() } : undefined) } as unknown as Context
+    const router = new FoldRouter(ctx, settingsWith({ foldMode: 'host', foldStrataModel: '', foldStrataProvider: '' }))
+    const outcome = await router.fold('s1', promptSmall, new AbortController().signal)
+    expect(outcome.text).toBeUndefined()
+    expect(outcome.audit.reason).not.toMatch(/fold-endpoint-missing/)
+  })
+
+  // The one-route rule end to end: a profile that only ever configured the
+  // estimator now narrates after `llm-first`, with no hand-written foldMode.
+  it('narrates on the estimator route borrowed under llm-first', async () => {
+    const calls: Record<string, unknown>[] = []
+    const ctx = {
+      get: (name: string) => {
+        if (name === 'llm') {
+          return {
+            stream: (request: Record<string, unknown>) => {
+              calls.push(request)
+              return (async function* () {
+                yield { type: 'text-delta', text: '- borrowed route narrative' }
+              })()
+            },
+          }
+        }
+        if (name === 'agentDefaultModel') return { currentSelection: () => undefined }
+        return undefined
+      },
+    } as unknown as Context
+    const bare: SedimentSettings = {
+      enabled: true, granularity: 'turn', minClosingTokens: 120, rewriteGuardRatio: 3, maxTurnSpanTokens: 32_000,
+      mode: 'llm-first',
+    }
+    const estimator = {
+      estimatorMode: 'host', estimatorProvider: 'local-35', estimatorModel: 'Qwen3.6-35B-A3B',
+    } as PresetOptionsSettings
+    const settings = resolveFoldChannel(bare, estimator)
+    expect(settings?.foldMode).toBe('host')
+    const outcome = await new FoldRouter(ctx, settings ?? bare).fold('s2', promptSmall, new AbortController().signal)
+    expect(outcome.text).toContain('borrowed route narrative')
+    expect(outcome.audit.ok).toBe(true)
+    expect(calls[0]).toMatchObject({ provider: 'local-35', model: 'Qwen3.6-35B-A3B' })
   })
 
   it('direct call carries max_tokens=400 and the tier endpoint model', async () => {

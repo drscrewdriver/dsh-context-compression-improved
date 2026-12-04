@@ -130,7 +130,7 @@ window.__ModuleLoader__.load({
 		*/
 		function decodeSedimentSettings(value) {
 			if (value === void 0) return { ...DEFAULT_SEDIMENT_SETTINGS };
-			if (!isPlainRecord(value)) return void 0;
+			if (!isPlainRecord$1(value)) return void 0;
 			const allowed = /* @__PURE__ */ new Set([
 				"enabled",
 				"granularity",
@@ -321,9 +321,9 @@ window.__ModuleLoader__.load({
 		*/
 		function migrateLegacyIntentSummary(doc, sediment) {
 			const raw = doc.sediment;
-			const explicitEnabled = isPlainRecord(raw) && typeof raw.enabled === "boolean";
-			const explicitMode = isPlainRecord(raw) && (raw.mode === "mechanical" || raw.mode === "llm-first");
-			if (!(isPlainRecord(doc.intentSummary) && doc.intentSummary.enabled === true)) return sediment;
+			const explicitEnabled = isPlainRecord$1(raw) && typeof raw.enabled === "boolean";
+			const explicitMode = isPlainRecord$1(raw) && (raw.mode === "mechanical" || raw.mode === "llm-first");
+			if (!(isPlainRecord$1(doc.intentSummary) && doc.intentSummary.enabled === true)) return sediment;
 			return {
 				...sediment,
 				enabled: explicitEnabled ? sediment.enabled : true,
@@ -348,7 +348,7 @@ window.__ModuleLoader__.load({
 		*/
 		function decodeCodeSkeletonSettings(value) {
 			if (value === void 0) return { enabled: true };
-			if (!isPlainRecord(value)) return void 0;
+			if (!isPlainRecord$1(value)) return void 0;
 			const keys = Object.keys(value);
 			if (keys.length !== 1 || keys[0] !== "enabled") return void 0;
 			const enabled = value.enabled;
@@ -357,7 +357,7 @@ window.__ModuleLoader__.load({
 		/** Browser-safe mirror of the runtime monitorPanel section (absent inherits hidden). */
 		function decodeMonitorPanelSettings(value) {
 			if (value === void 0) return { enabled: false };
-			if (!isPlainRecord(value)) return void 0;
+			if (!isPlainRecord$1(value)) return void 0;
 			const keys = Object.keys(value);
 			if (keys.length !== 1 || keys[0] !== "enabled") return void 0;
 			const enabled = value.enabled;
@@ -370,7 +370,7 @@ window.__ModuleLoader__.load({
 		*/
 		function decodePresetOptionsSettings(value) {
 			if (value === void 0) return void 0;
-			if (!isPlainRecord(value)) return void 0;
+			if (!isPlainRecord$1(value)) return void 0;
 			const allowed = /* @__PURE__ */ new Set([
 				"dedupeToolResults",
 				"summaryLocator",
@@ -462,7 +462,7 @@ window.__ModuleLoader__.load({
 			return typeof value === "number" && Number.isSafeInteger(value) && value >= AUTO_COMPACT_THRESHOLD_LIMITS.min && value <= AUTO_COMPACT_THRESHOLD_LIMITS.max;
 		}
 		/** Accept JSON-object records while rejecting class instances and exotic prototypes. */
-		function isPlainRecord(value) {
+		function isPlainRecord$1(value) {
 			if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
 			const prototype = Object.getPrototypeOf(value);
 			return prototype === Object.prototype || prototype === null;
@@ -475,7 +475,7 @@ window.__ModuleLoader__.load({
 		*/
 		function decodeAutoCompactSettings(value) {
 			if (value === void 0) return { thresholdPercent: AUTO_COMPACT_THRESHOLD_LIMITS.default };
-			if (!isPlainRecord(value)) return void 0;
+			if (!isPlainRecord$1(value)) return void 0;
 			const keys = Object.keys(value);
 			if (keys.length !== 1 || keys[0] !== "thresholdPercent") return void 0;
 			const thresholdPercent = value.thresholdPercent;
@@ -582,7 +582,7 @@ window.__ModuleLoader__.load({
 			};
 		}
 		function hasExactKeys(value, expected) {
-			if (!isPlainRecord(value)) return false;
+			if (!isPlainRecord$1(value)) return false;
 			const keys = Object.keys(value);
 			return keys.length === expected.length && keys.every((key) => expected.includes(key));
 		}
@@ -657,6 +657,57 @@ window.__ModuleLoader__.load({
 			"unavailable": "rLocJG_unavailable",
 			"value": "rLocJG_value"
 		};
+		//#endregion
+		//#region src/runtime/fold-route.ts
+		const named = (value) => typeof value === "string" && value.trim() !== "";
+		/** True when the sediment section names a fold channel of its own. */
+		function hasDedicatedFoldRoute(sediment) {
+			return sediment?.foldMode === "host" || sediment?.foldMode === "direct";
+		}
+		/** Project the estimator channel onto the fold keys. */
+		function foldFromEstimator(estimator, mode) {
+			const rawProvider = estimator.estimatorProvider;
+			const rawModel = estimator.estimatorModel;
+			const rawBase = estimator.estimatorBaseUrl;
+			const rawKey = estimator.estimatorApiKey;
+			const provider = named(rawProvider) ? rawProvider : void 0;
+			const model = named(rawModel) ? rawModel : void 0;
+			const base = named(rawBase) ? rawBase : void 0;
+			const key = named(rawKey) ? rawKey : void 0;
+			return {
+				foldMode: mode,
+				...mode === "direct" && base !== void 0 ? { foldBaseUrl: base } : {},
+				...mode === "direct" && key !== void 0 ? { foldBaseUrlKey: key } : {},
+				...provider === void 0 ? {} : {
+					foldStrataProvider: provider,
+					foldLocal35Provider: provider
+				},
+				...model === void 0 ? {} : {
+					foldStrataModel: model,
+					foldLocal35Model: model
+				}
+			};
+		}
+		/**
+		* The sediment section as the LLM channels should read it: unchanged when a
+		* dedicated fold route exists or the user never opted into `llm-first`, and
+		* otherwise carrying the estimator route under the fold keys.
+		*/
+		function resolveFoldChannel(sediment, estimator) {
+			if (sediment === void 0) return void 0;
+			if (hasDedicatedFoldRoute(sediment)) return sediment;
+			if (sediment.mode !== "llm-first") return sediment;
+			const estimatorMode = estimator?.estimatorMode;
+			if (estimator === void 0 || estimatorMode !== "host" && estimatorMode !== "direct") return sediment;
+			return {
+				...sediment,
+				...foldFromEstimator(estimator, estimatorMode)
+			};
+		}
+		/** Whether one turn may spend an LLM call on narrative fold/digest/denoise. */
+		function foldChannelReady(sediment, estimator) {
+			return hasDedicatedFoldRoute(resolveFoldChannel(sediment, estimator));
+		}
 		//#endregion
 		//#region src/client/SettingsGroup.tsx
 		/**
@@ -1392,19 +1443,27 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 		//#region src/client/settings-routing-labels.ts
-		/** Resolve the turn-tail fold route for display ('' when foldMode is unset). */
-		function foldRouteLabel(sediment, t) {
-			const mode = sediment?.foldMode ?? "";
+		/**
+		* Resolve the turn-tail fold route for display. With no dedicated route the
+		* runtime borrows the estimator channel under `llm-first` (fold-route.ts), so
+		* the card has to show that route rather than「未配置」for a channel that works.
+		* @param sediment - the persisted sediment section.
+		* @param t - locale lookup.
+		* @param estimator - the persisted presetOptions section (the borrowed route).
+		*/
+		function foldRouteLabel(sediment, t, estimator) {
+			const fold = resolveFoldChannel(sediment, estimator);
+			const mode = fold?.foldMode ?? "";
 			if (mode === "") return {
 				label: t("llm.route.off"),
 				host: false,
 				configured: false
 			};
-			const strata = sediment?.foldStrataModel?.trim() ?? "";
-			const local35 = sediment?.foldLocal35Model?.trim() ?? "";
+			const strata = fold?.foldStrataModel?.trim() ?? "";
+			const local35 = fold?.foldLocal35Model?.trim() ?? "";
 			if (mode === "direct") {
 				const route = [
-					sediment?.foldBaseUrl?.trim() ?? "",
+					fold?.foldBaseUrl?.trim() ?? "",
 					strata === "" ? "" : `≤2K: ${strata}`,
 					local35 === "" ? "" : `2–8K: ${local35}`
 				].filter((part) => part !== "").join(" · ") || "—";
@@ -1414,7 +1473,7 @@ window.__ModuleLoader__.load({
 					configured: true
 				};
 			}
-			const route = [sediment?.foldStrataProvider?.trim() ?? "", strata].filter((part) => part !== "").join(" / ") || "—";
+			const route = [fold?.foldStrataProvider?.trim() ?? "", strata].filter((part) => part !== "").join(" / ") || "—";
 			return {
 				label: t("llm.route.host").replace("{route}", route),
 				host: true,
@@ -1435,7 +1494,7 @@ window.__ModuleLoader__.load({
 		*/
 		/** The D group. */
 		function SettingsRouting({ profile, presetOptions, sediment, mode, disabled, savePresetOptions, settle, t }) {
-			const fold = foldRouteLabel(sediment, t);
+			const fold = foldRouteLabel(sediment, t, presetOptions);
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
 				id: "context-compression-routing",
 				"aria-labelledby": "context-compression-routing-title",
@@ -2548,7 +2607,7 @@ window.__ModuleLoader__.load({
 			const current = state.value?.profile ?? "balanced";
 			const sediment = state.value?.sediment;
 			const sedimentMode = sediment?.mode ?? ((sediment?.foldMode ?? "") === "" ? "mechanical" : "llm-first");
-			const sedimentRouteConfigured = (sediment?.foldMode ?? "") !== "";
+			const sedimentRouteConfigured = foldChannelReady(sediment, state.value?.presetOptions);
 			(0, react.useEffect)(() => {
 				const custom = state.value?.custom;
 				setDraft((current === "custom" || current === "tokenpilot-inspired") && custom !== void 0 ? editableCustom(custom) : null);
@@ -2769,7 +2828,7 @@ window.__ModuleLoader__.load({
 		* of silently disagreeing with the runtime.
 		*/
 		function decodeSettings(value) {
-			if (!isPlainRecord(value)) return void 0;
+			if (!isPlainRecord$1(value)) return void 0;
 			if (Object.keys(value).some((key) => key !== "profile" && key !== "custom" && key !== "ptcCustom" && key !== "autoCompact" && key !== "codeSkeleton" && key !== "intentSummary" && key !== "monitorPanel" && key !== "sediment" && key !== "presetOptions")) return;
 			const profile = value.profile;
 			const custom = value.custom;
@@ -5519,6 +5578,62 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/client/path-ops.ts
+		const isPlainRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+		/** Write `value` at `path`, copying every object on the way down. */
+		function writePath(node, path, value) {
+			const [head, ...rest] = path;
+			if (rest.length === 0) return {
+				...node,
+				[head]: value
+			};
+			const child = node[head];
+			if (child !== void 0 && !isPlainRecord(child)) return void 0;
+			const next = writePath(isPlainRecord(child) ? child : {}, rest, value);
+			return next === void 0 ? void 0 : {
+				...node,
+				[head]: next
+			};
+		}
+		/** Delete the leaf at `path`; an absent leaf is a no-op, not a failure. */
+		function clearPath(node, path) {
+			const [head, ...rest] = path;
+			if (rest.length === 0) {
+				const { [head]: _dropped, ...kept } = node;
+				return kept;
+			}
+			const child = node[head];
+			if (child === void 0) return { ...node };
+			if (!isPlainRecord(child)) return void 0;
+			const next = clearPath(child, rest);
+			return next === void 0 ? void 0 : {
+				...node,
+				[head]: next
+			};
+		}
+		/**
+		* Apply `ops` to a shallow-cloned settings document and return the new
+		* document, or `undefined` when any op is malformed or would have to clobber a
+		* non-object value (fail-closed: the caller must not persist a partial write).
+		*/
+		function applyPathOps(doc, ops) {
+			let next = doc;
+			for (const op of ops) {
+				const path = op.path;
+				if (!Array.isArray(path) || path.length === 0 || path.some((seg) => typeof seg !== "string" || seg.length === 0)) return;
+				if (op.op === "set") {
+					const written = writePath(next, path, op.value);
+					if (written === void 0) return void 0;
+					next = written;
+				} else if (op.op === "unset") {
+					const cleared = clearPath(next, path);
+					if (cleared === void 0) return void 0;
+					next = cleared;
+				} else return;
+			}
+			return next;
+		}
+		//#endregion
 		//#region src/client/bridge-scope.ts
 		const SETTINGS_ROUTE = "/api/dsh-context-compression-improved/settings";
 		const POLL_MS = 4e3;
@@ -5614,16 +5729,9 @@ window.__ModuleLoader__.load({
 					return writeDoc(next);
 				},
 				mutate: async (ops) => {
-					const doc = cloneDoc();
-					for (const op of ops) {
-						const [head, key] = op.path;
-						if (head !== "presetOptions") return false;
-						const section = { ...doc.presetOptions ?? {} };
-						if (op.op === "unset") delete section[key];
-						else section[key] = op.value;
-						doc.presetOptions = section;
-					}
-					return writeDoc(doc);
+					const next = applyPathOps(cloneDoc(), ops);
+					if (next === void 0) return false;
+					return writeDoc(next);
 				},
 				refresh: () => {
 					refresh();
@@ -5815,16 +5923,9 @@ window.__ModuleLoader__.load({
 						return form.set("settings", next);
 					},
 					mutate: async (ops) => {
-						const doc = { ...readDoc() ?? {} };
-						for (const op of ops) {
-							const [head, key] = op.path;
-							if (head !== "presetOptions") return false;
-							const section = { ...doc.presetOptions ?? {} };
-							if (op.op === "unset") delete section[key];
-							else section[key] = op.value;
-							doc.presetOptions = section;
-						}
-						return form.set("settings", doc);
+						const next = applyPathOps({ ...readDoc() ?? {} }, ops);
+						if (next === void 0) return false;
+						return form.set("settings", next);
 					}
 				};
 			};

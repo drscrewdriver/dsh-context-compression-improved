@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { denoiseConfigFromSettings, resolveTailWaitMs, DEFAULT_DENOISE_CONFIG } from '../../../src/runtime/denoise/config.ts'
 import { installDenoiseHook, offerForResult, type DenoiseEventHandler } from '../../../src/runtime/denoise/hook.ts'
+import { resolveFoldChannel } from '../../../src/runtime/fold-route.ts'
 import { SegmentDenoiser } from '../../../src/runtime/denoise/incremental.ts'
 import type { DigestEvent } from '../../../src/runtime/digest/ingest.ts'
 import type { SedimentSettings } from '../../../src/runtime/types.ts'
@@ -21,6 +22,16 @@ describe('denoiseConfigFromSettings', () => {
   it('requires a configured fold endpoint', () => {
     expect(denoiseConfigFromSettings(settings({ denoiseEnabled: true })).enabled).toBe(false)
     expect(denoiseConfigFromSettings(settings({ denoiseEnabled: true, foldMode: 'direct' })).enabled).toBe(true)
+  })
+
+  // The pruner hands this projector the resolved fold view, so `llm-first` on a
+  // profile that only configured the estimator gets a real denoise channel —
+  // and a profile that never opted in still reads as off (no silent spend).
+  it('follows the borrowed estimator route', () => {
+    const bare = settings({ denoiseEnabled: true, mode: 'llm-first' })
+    expect(denoiseConfigFromSettings(bare).enabled).toBe(false)
+    expect(denoiseConfigFromSettings(resolveFoldChannel(bare, { estimatorMode: 'host' })).enabled).toBe(true)
+    expect(denoiseConfigFromSettings(resolveFoldChannel(settings({ denoiseEnabled: true }), { estimatorMode: 'host' })).enabled).toBe(false)
   })
 
   it('clamps out-of-range knobs', () => {

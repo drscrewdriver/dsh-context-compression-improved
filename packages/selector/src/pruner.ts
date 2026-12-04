@@ -90,6 +90,7 @@ import type { SurfaceEvent } from './runtime/sediment-span.ts'
 import { projectSurfaceEvent } from './runtime/sediment-publish.ts'
 import { appendTurnTailDecision, type TurnTailDecision } from './runtime/turntail-index.ts'
 import { FoldRouter, foldTier } from './runtime/fold-router.ts'
+import { resolveFoldChannel } from './runtime/fold-route.ts'
 import { SedimentFeedbackWatcher } from './runtime/sediment-guard.ts'
 import { detectPtcMode, readStateBlind } from './runtime/sediment-guard.ts'
 import { isWriteToolName } from './runtime/triage/masks.ts'
@@ -847,7 +848,8 @@ export class ToolResultPruner extends Service {
 
   /** Resolved denoise knobs for a session (cheap; off is the default). */
   private denoiseConfig(session: Session): DenoiseConfig {
-    return denoiseConfigFromSettings(this.activeSettings(session).sediment)
+    const doc = this.activeSettings(session)
+    return denoiseConfigFromSettings(resolveFoldChannel(doc.sediment, doc.presetOptions))
   }
 
   /** The (lazily created) denoiser of one session; undefined when off. */
@@ -856,7 +858,10 @@ export class ToolResultPruner extends Service {
     const id = String(session.id)
     const existing = this.denoisers.get(id)
     if (existing !== undefined) return existing
-    const settings = this.activeSettings(session).sediment
+    const doc = this.activeSettings(session)
+    // One LLM route: `llm-first` without a hand-written fold endpoint narrates
+    // through the estimator channel (see runtime/fold-route.ts).
+    const settings = resolveFoldChannel(doc.sediment, doc.presetOptions)
     const digestConfig = { ...digestConfigFromSettings(settings), providerKind: config.providerKind }
     const { ask, model } = buildDigestAsk(this.ctx, settings, digestConfig, this.digestRoute(session))
     const denoiser = new SegmentDenoiser({
@@ -1279,9 +1284,13 @@ export class ToolResultPruner extends Service {
     events: readonly LooseEvent[],
   ): void {
     const sessionId = String(session.id)
-    const config = digestConfigFromSettings(settings.sediment)
+    // The commands read the digest route out of this registry, so the resolved
+    // fold view is what gets noted — otherwise the `digest` command would keep
+    // reporting `rule-only` for a session whose narrative runs on the estimator.
+    const foldView = resolveFoldChannel(settings.sediment, settings.presetOptions)
+    const config = digestConfigFromSettings(foldView)
     noteSessionDigestConfig(sessionId, config)
-    noteSessionSediment(sessionId, settings.sediment)
+    noteSessionSediment(sessionId, foldView)
     if (!config.enabled || isDigestPaused(sessionId)) return
     let messages: ReturnType<typeof collectTurnMessages>
     try {
@@ -1290,7 +1299,7 @@ export class ToolResultPruner extends Service {
       return
     }
     if (messages.length === 0) return
-    const { ask, model } = buildDigestAsk(this.ctx, settings.sediment, config, this.digestRoute(session))
+    const { ask, model } = buildDigestAsk(this.ctx, foldView, config, this.digestRoute(session))
     scheduleTurnDigest({
       sessionId,
       turn,
@@ -1427,8 +1436,16 @@ export class ToolResultPruner extends Service {
   private sedimentOrchestratorFor(session: Session, settings: NonNullable<ContextCompressionSettings['sediment']>): SedimentOrchestrator {
     let orchestrator = this.sedimentOrchestrators.get(session)
     if (orchestrator !== undefined) return orchestrator
+    // The LLM channels read the resolved view, so an inherited estimator route
+    // reaches the orchestrator's own `foldMode` gate the same way it reaches the
+    // FoldRouter below (runtime/fold-route.ts).
+    const foldSettings: NonNullable<ContextCompressionSettings['sediment']> =
+      resolveFoldChannel(settings, this.activeSettings(session).presetOptions) ?? settings
     orchestrator = new SedimentOrchestrator({
-      settingsFor: () => this.activeSettings(session).sediment,
+      settingsFor: () => {
+        const doc = this.activeSettings(session)
+        return resolveFoldChannel(doc.sediment, doc.presetOptions) ?? foldSettings
+      },
       eventsFor: (_s, turn) => looseEvents(session)
         .filter(event => looseData(event)?.turn === turn)
         .map(event => {
@@ -1463,26 +1480,29 @@ export class ToolResultPruner extends Service {
         }
         return tail
       },
-      // Narrative tier 2 (T4.5): fold channel exists only when configured.
-      ...(settings.foldMode === undefined || settings.foldMode === ''
-        ? {}
-        : {
-            fold: {
-              run: async (sessionId, prompt, signal) => {
-                // T5.3 observability: fold P99 sampling rides this one log line;
-                // the latency budget measured here is the LAN call itself.
-                const started = Date.now()
-                const outcome = await new FoldRouter(this.ctx, settings).fold(sessionId, prompt, signal)
-                this.ctx.logger.info(
-                  'context-compression sediment fold (%s): tier=%s ok=%s latencyMs=%d%s',
-                  sessionId, foldTier(prompt.inputTokens), outcome.text !== undefined,
-                  Date.now() - started,
-                  outcome.audit.ok ? '' : ` reason=${outcome.audit.reason ?? 'unknown'}`,
-                )
-                return outcome.text
-              },
-            },
-          }),
+      // Narrative tier 2 (T4.5): the handler is always mounted. The orchestrator
+      // is cached per session, so freezing the route here would pin whatever the
+      // estimator said on the first turn — `runtime/fold-route.ts` is therefore
+      // re-resolved on every call. `sediment.ts` only reaches this when the live
+      // view carries a route, and `FoldRouter` still refuses an empty one, so a
+      // profile that never opted into `llm-first` cannot spend anything.
+      fold: {
+        run: async (sessionId, prompt, signal) => {
+          // T5.3 observability: fold P99 sampling rides this one log line;
+          // the latency budget measured here is the LAN call itself.
+          const started = Date.now()
+          const doc = this.activeSettings(session)
+          const live = resolveFoldChannel(doc.sediment, doc.presetOptions) ?? foldSettings
+          const outcome = await new FoldRouter(this.ctx, live).fold(sessionId, prompt, signal)
+          this.ctx.logger.info(
+            'context-compression sediment fold (%s): tier=%s ok=%s latencyMs=%d%s',
+            sessionId, foldTier(prompt.inputTokens), outcome.text !== undefined,
+            Date.now() - started,
+            outcome.audit.ok ? '' : ` reason=${outcome.audit.reason ?? 'unknown'}`,
+          )
+          return outcome.text
+        },
+      },
       // T3.11 consumption: conservative state tightens the rewrite guard.
       feedback: () => {
         const watcher = this.sedimentWatchers.get(session)

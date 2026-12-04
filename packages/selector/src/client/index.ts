@@ -22,6 +22,7 @@ import { ko } from './locales/ko.ts'
 import { ru } from './locales/ru.ts'
 import { pt } from './locales/pt.ts'
 import { planPresetOptionsOps, presetOptionsOpsAccepted } from './preset-options.ts'
+import { applyPathOps } from './path-ops.ts'
 import type { ScopeSnapshot, SettingsScope } from './scope-face.ts'
 import { createBridgeScope } from './bridge-scope.ts'
 
@@ -267,15 +268,9 @@ let readMonitorPanelEnabled = (): boolean => monitorPanelEnabledCache
       },
       mutate: async (ops) => {
         const doc = { ...(readDoc() ?? {}) } as Record<string, unknown>
-        for (const op of ops) {
-          const [head, key] = op.path as [string, string]
-          if (head !== 'presetOptions') return false
-          const section = { ...((doc.presetOptions ?? {}) as Record<string, unknown>) }
-          if (op.op === 'unset') delete section[key]
-          else section[key] = (op as { value?: unknown }).value
-          doc.presetOptions = section
-        }
-        return form.set('settings', doc)
+        const next = applyPathOps(doc, ops)
+        if (next === undefined) return false
+        return form.set('settings', next)
       },
     }
   }

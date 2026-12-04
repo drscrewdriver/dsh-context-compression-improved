@@ -22,6 +22,7 @@ import {
 } from '../profiles.ts'
 import type { CompressionProfileSelectorProps } from './CompressionProfileSelector.tsx'
 import type { ContextCompressionLocaleKey } from './locales.ts'
+import { foldChannelReady } from '../runtime/fold-route.ts'
 import { SettingsGroup } from './SettingsGroup.tsx'
 import { SettingsStatusHeader } from './settings-status-header.tsx'
 import { SettingsProfiles } from './settings-profiles.tsx'
@@ -95,7 +96,9 @@ export function SettingsCompressionProfileControls({
   const current = state.value?.profile ?? 'balanced'
   const sediment = state.value?.sediment
   const sedimentMode = sediment?.mode ?? ((sediment?.foldMode ?? '') === '' ? 'mechanical' : 'llm-first')
-  const sedimentRouteConfigured = (sediment?.foldMode ?? '') !== ''
+  // The fold channel also counts as configured when the runtime borrows the
+  // estimator route under `llm-first` — see runtime/fold-route.ts.
+  const sedimentRouteConfigured = foldChannelReady(sediment, state.value?.presetOptions)
   useEffect(() => {
     const custom = state.value?.custom
     setDraft((current === 'custom' || current === 'tokenpilot-inspired') && custom !== undefined ? editableCustom(custom) : null)

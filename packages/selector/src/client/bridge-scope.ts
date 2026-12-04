@@ -11,6 +11,7 @@
  * sub-inject resolves and replaces this scope with the native one.
  */
 import type { ScopeSnapshot, SettingsScope } from './scope-face.ts'
+import { applyPathOps } from './path-ops.ts'
 import { decodeSettings } from './decode.ts'
 import type { ContextCompressionSettings } from './CompressionProfileSelector.tsx'
 
@@ -109,15 +110,9 @@ export function createBridgeScope(): BridgeScope {
 		},
 		mutate: async (ops) => {
 			const doc = cloneDoc() as unknown as Record<string, unknown>
-			for (const op of ops) {
-				const [head, key] = op.path as [string, string]
-				if (head !== 'presetOptions') return false
-				const section = { ...((doc.presetOptions ?? {}) as Record<string, unknown>) }
-				if (op.op === 'unset') delete section[key]
-				else section[key] = (op as { value?: unknown }).value
-				doc.presetOptions = section
-			}
-			return writeDoc(doc as unknown as ContextCompressionSettings)
+			const next = applyPathOps(doc, ops)
+			if (next === undefined) return false
+			return writeDoc(next as unknown as ContextCompressionSettings)
 		},
 		refresh: () => { void refresh() },
 	}

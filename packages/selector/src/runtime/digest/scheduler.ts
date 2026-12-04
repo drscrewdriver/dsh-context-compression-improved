@@ -228,16 +228,23 @@ export function buildDigestAsk(
     const useStrata = config.chunkMaxTokens <= FOLD_TIER_LIMITS.strataMax
     const provider = useStrata ? sediment?.foldStrataProvider : sediment?.foldLocal35Provider
     const model = useStrata ? sediment?.foldStrataModel : sediment?.foldLocal35Model
-    if (provider === undefined || model === undefined) return { model: 'rule-only' }
+    // Same per-mode rule as the FoldRouter: an empty tier pair is a VALID host
+    // configuration (SideChannel resolves the host's current default model),
+    // while a direct call is hopeless without a model of its own.
+    if (mode === 'direct' && (model?.trim().length ?? 0) === 0) return { model: 'rule-only' }
     const channel = new SideChannel(ctx, {
       estimatorMode: mode,
-      estimatorProvider: provider,
-      estimatorModel: model,
+      // Absent, not undefined (exactOptionalPropertyTypes): an empty host tier
+      // is resolved by the transport against the host default model.
+      ...(provider === undefined ? {} : { estimatorProvider: provider }),
+      ...(model === undefined ? {} : { estimatorModel: model }),
       ...(sediment?.foldBaseUrl === undefined ? {} : { estimatorBaseUrl: sediment.foldBaseUrl }),
       ...(sediment?.foldBaseUrlKey === undefined ? {} : { estimatorApiKey: sediment.foldBaseUrlKey }),
     }, { timeoutMs: 12_000, maxTokens: 300 })
     return {
-      model: `aux:${provider}/${model}`,
+      model: (provider?.trim().length ?? 0) > 0 && (model?.trim().length ?? 0) > 0
+        ? `aux:${provider}/${model}`
+        : 'aux:host-default',
       ask: (prompt, signal) => channel.ask({ system: prompt.system, user: prompt.user, signal }),
     }
   }

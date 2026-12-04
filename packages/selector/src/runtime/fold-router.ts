@@ -119,8 +119,19 @@ export class FoldRouter {
       const endpoint = tier === 'strata'
         ? { provider: this.settings.foldStrataProvider, model: this.settings.foldStrataModel }
         : { provider: this.settings.foldLocal35Provider, model: this.settings.foldLocal35Model }
-      if (endpoint.provider === undefined || endpoint.model === undefined) {
-        return { audit: { ok: false, latencyMs: 0, reason: `fold-endpoint-missing:${tier}` } }
+      // Route readiness is a per-mode question, not a per-key-pair one. The
+      // shared transport already resolves an empty tier pair in `host` mode
+      // (SideChannel.resolveHostRoute falls back to the host's current default
+      // model), which is exactly the「复用宿主模型」the estimator controls offer —
+      // refusing it up front made `llm-first` unreachable for any user who only
+      // selected the host channel. `direct` keeps the strict gate, because
+      // askDirect() cannot reach anything without a base URL and a model.
+      if (this.settings.foldMode === 'direct') {
+        const base = this.settings.foldBaseUrl?.trim() ?? ''
+        const model = endpoint.model?.trim() ?? ''
+        if (base === '' || model === '') {
+          return { audit: { ok: false, latencyMs: 0, reason: `fold-endpoint-missing:${tier}` } }
+        }
       }
       const timeoutMs = tier === 'strata' ? FOLD_TIMEOUT_MS.strata
         : prompt.inputTokens > FOLD_TIER_LIMITS.strataMax ? FOLD_TIMEOUT_MS.large : FOLD_TIMEOUT_MS.local35
@@ -128,8 +139,11 @@ export class FoldRouter {
         this.ctx,
         {
           estimatorMode: this.settings.foldMode,
-          estimatorProvider: endpoint.provider,
-          estimatorModel: endpoint.model,
+          // The host channel may legitimately carry no tier pair at all; the
+          // transport then resolves the host default model. Under
+          // exactOptionalPropertyTypes the keys must be absent, not undefined.
+          ...(endpoint.provider === undefined ? {} : { estimatorProvider: endpoint.provider }),
+          ...(endpoint.model === undefined ? {} : { estimatorModel: endpoint.model }),
           ...(this.settings.foldBaseUrl === undefined ? {} : { estimatorBaseUrl: this.settings.foldBaseUrl }),
           ...(this.settings.foldBaseUrlKey === undefined ? {} : { estimatorApiKey: this.settings.foldBaseUrlKey }),
         },

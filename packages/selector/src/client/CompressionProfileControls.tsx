@@ -17,8 +17,10 @@ import {
   isValidAutoCompactThresholdPercent,
   type CompressionProfile,
   type CustomCompressionPolicyV3,
+  type PresetOptionsSettings,
   type SedimentSettings,
 } from '../profiles.ts'
+import { foldRouteLabel } from './settings-routing-labels.ts'
 import type { CompressionProfileSelectorProps } from './CompressionProfileSelector.tsx'
 import { CustomPolicyEditor, editableCustom } from './CustomPolicyEditor.tsx'
 import { mountStarRow } from './star-row-copy'
@@ -287,6 +289,8 @@ interface SedimentControlsProps {
   value: boolean
   /** 轮尾折叠的完整配置（来自持久态 sediment）：只用于展示端点现状与费用提示。 */
   fold?: SedimentSettings | undefined
+  /** 持久态 presetOptions：估器通道就是折叠在 `llm-first` 下复用的那条路由。 */
+  estimator?: PresetOptionsSettings | undefined
   disabled: boolean
   save: (enabled: boolean) => Promise<void>
   settle: (operation: () => Promise<void>) => void
@@ -298,21 +302,10 @@ interface SedimentControlsProps {
  * select with the display-impact disclosure in its description (M13) —
  * replaced spans leave the transcript view; originals stay in the log.
  */
-export function SedimentControls({ value, fold, disabled, save, settle, t }: SedimentControlsProps) {
-  const foldLine = (() => {
-    if (fold === undefined) return null
-    const mode = fold.foldMode ?? ''
-    if (mode === '') return t('llm.route.off')
-    const strata = fold.foldStrataModel?.trim() ?? ''
-    const local35 = fold.foldLocal35Model?.trim() ?? ''
-    if (mode === 'direct') {
-      const base = fold.foldBaseUrl?.trim() ?? ''
-      const route = [base, strata === '' ? '' : `≤2K: ${strata}`, local35 === '' ? '' : `2–8K: ${local35}`].filter(part => part !== '').join(' · ') || '—'
-      return t('llm.route.direct').replace('{route}', route)
-    }
-    const route = [fold.foldStrataProvider ?? '', strata].filter(part => part !== '').join(' / ') || '—'
-    return t('llm.route.host').replace('{route}', route)
-  })()
+export function SedimentControls({ value, fold, estimator, disabled, save, settle, t }: SedimentControlsProps) {
+  // One wording source with the routing group, so the fold line cannot drift
+  // into claiming「未配置」for a channel the runtime actually uses.
+  const foldLine = fold === undefined ? null : foldRouteLabel(fold, t, estimator).label
   return (
     <section className={css.autoCompact} aria-labelledby="context-compression-sediment-title">
       <h3 id="context-compression-sediment-title" className={css.autoCompactTitle}>{t('sediment.title')}</h3>

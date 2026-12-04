@@ -27,7 +27,7 @@ export interface SettingsRoutingProps {
 
 /** The D group. */
 export function SettingsRouting({ profile, presetOptions, sediment, mode, disabled, savePresetOptions, settle, t }: SettingsRoutingProps) {
-  const fold = foldRouteLabel(sediment, t)
+  const fold = foldRouteLabel(sediment, t, presetOptions)
   return (
     <section id="context-compression-routing" aria-labelledby="context-compression-routing-title">
       <h3 id="context-compression-routing-title" className={css.autoCompactTitle}>{t('routing.title')}</h3>

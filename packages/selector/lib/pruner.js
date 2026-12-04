@@ -3,6 +3,7 @@ import { n as viewToolResult, o as eventBySeq, s as sessionEvents, t as compress
 import { n as PTC_BINDING_NOTE, r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
 import { $ as charsForTokens, A as normalizeToolPath, B as mergeExtraPatterns, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as estimateTokens, I as reduceFreshToolResult, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, K as estimateTextTokens, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, Q as PRUNE_MARKER, R as blockFailureVerdict, S as visibleTextOf, T as manifestFromCall, U as renderTurnCard, V as buildTurnCard, X as DEFAULTS, Y as ContextCompressionSettingsSchema, a as isDigestPaused, at as resolveConfig, c as noteSessionSediment, ct as DEFAULT_CUSTOM_COMPRESSION_POLICY, dt as deepFreeze, et as charsToTokens, ft as COMPRESSION_PROFILES, g as collectTurnMessages, it as parseContextCompressionSettings, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as resolveCustomPolicy, nt as isCompressionProfile, ot as resolvePolicy, q as AUTO_COMPACT_THRESHOLD_LIMITS, r as digestConfigFromSettings, rt as isValidAutoCompactThresholdPercent, s as noteSessionDigestConfig, st as CustomCompressionPolicySchema, tt as codePointLength, u as releaseSessionDigestConfig, ut as assertNever, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as linePool } from "./store.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
+import { n as resolveFoldChannel } from "./fold-route.js";
 import z from "@deepseek-ai/schemastery";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path, { join } from "node:path";
@@ -4409,7 +4410,8 @@ var ToolResultPruner = class extends Service {
 	forwardMemo;
 	/** Resolved denoise knobs for a session (cheap; off is the default). */
 	denoiseConfig(session) {
-		return denoiseConfigFromSettings(this.activeSettings(session).sediment);
+		const doc = this.activeSettings(session);
+		return denoiseConfigFromSettings(resolveFoldChannel(doc.sediment, doc.presetOptions));
 	}
 	/** The (lazily created) denoiser of one session; undefined when off. */
 	denoiserFor(session, config) {
@@ -4417,7 +4419,8 @@ var ToolResultPruner = class extends Service {
 		const id = String(session.id);
 		const existing = this.denoisers.get(id);
 		if (existing !== void 0) return existing;
-		const settings = this.activeSettings(session).sediment;
+		const doc = this.activeSettings(session);
+		const settings = resolveFoldChannel(doc.sediment, doc.presetOptions);
 		const digestConfig = {
 			...digestConfigFromSettings(settings),
 			providerKind: config.providerKind
@@ -4778,9 +4781,10 @@ var ToolResultPruner = class extends Service {
 	*/
 	scheduleTurnDigest(session, turn, settings, events) {
 		const sessionId = String(session.id);
-		const config = digestConfigFromSettings(settings.sediment);
+		const foldView = resolveFoldChannel(settings.sediment, settings.presetOptions);
+		const config = digestConfigFromSettings(foldView);
 		noteSessionDigestConfig(sessionId, config);
-		noteSessionSediment(sessionId, settings.sediment);
+		noteSessionSediment(sessionId, foldView);
 		if (!config.enabled || isDigestPaused(sessionId)) return;
 		let messages;
 		try {
@@ -4789,7 +4793,7 @@ var ToolResultPruner = class extends Service {
 			return;
 		}
 		if (messages.length === 0) return;
-		const { ask, model } = buildDigestAsk(this.ctx, settings.sediment, config, this.digestRoute(session));
+		const { ask, model } = buildDigestAsk(this.ctx, foldView, config, this.digestRoute(session));
 		scheduleTurnDigest({
 			sessionId,
 			turn,
@@ -4907,8 +4911,12 @@ var ToolResultPruner = class extends Service {
 	sedimentOrchestratorFor(session, settings) {
 		let orchestrator = this.sedimentOrchestrators.get(session);
 		if (orchestrator !== void 0) return orchestrator;
+		const foldSettings = resolveFoldChannel(settings, this.activeSettings(session).presetOptions) ?? settings;
 		orchestrator = new SedimentOrchestrator({
-			settingsFor: () => this.activeSettings(session).sediment,
+			settingsFor: () => {
+				const doc = this.activeSettings(session);
+				return resolveFoldChannel(doc.sediment, doc.presetOptions) ?? foldSettings;
+			},
 			eventsFor: (_s, turn) => looseEvents(session).filter((event) => looseData(event)?.turn === turn).map((event) => {
 				const data = looseData(event);
 				return {
@@ -4939,12 +4947,14 @@ var ToolResultPruner = class extends Service {
 				}
 				return tail;
 			},
-			...settings.foldMode === void 0 || settings.foldMode === "" ? {} : { fold: { run: async (sessionId, prompt, signal) => {
+			fold: { run: async (sessionId, prompt, signal) => {
 				const started = Date.now();
-				const outcome = await new FoldRouter(this.ctx, settings).fold(sessionId, prompt, signal);
+				const doc = this.activeSettings(session);
+				const live = resolveFoldChannel(doc.sediment, doc.presetOptions) ?? foldSettings;
+				const outcome = await new FoldRouter(this.ctx, live).fold(sessionId, prompt, signal);
 				this.ctx.logger.info("context-compression sediment fold (%s): tier=%s ok=%s latencyMs=%d%s", sessionId, foldTier(prompt.inputTokens), outcome.text !== void 0, Date.now() - started, outcome.audit.ok ? "" : ` reason=${outcome.audit.reason ?? "unknown"}`);
 				return outcome.text;
-			} } },
+			} },
 			feedback: () => {
 				const watcher = this.sedimentWatchers.get(session);
 				return watcher === void 0 ? {
