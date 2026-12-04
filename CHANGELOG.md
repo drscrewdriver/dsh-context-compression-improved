@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.21.0-rc.2 (pre-release, 2026-12-04)
+
+> Release record: npm `dsh-context-compression-improved@0.21.0-rc.2` (dist-tag `rc`; `latest` stays at `0.20.0`) · git tag `v0.21.0-rc.2`. Fix-only release on top of `0.21.0-rc.1`; the final `0.21.0` ships after this rc has run 48h in a real long session.
+
+**Turn-tail sedimentation could not be saved at all, and `llm-first` was rejected on the host channel** (report: selecting "LLM-first" snaps the control back to "mechanical").
+
+### Fixed
+
+- **Both settings arms accept any path-addressed write.** The legacy bridge scope and the 0.1.7+ configForms scope each carried their own copy of `mutate` that understood only the `presetOptions` head and returned `false` for anything else. Because the sediment switches write by path — so that saving one knob cannot erase its siblings — `['sediment','enabled']` and `['sediment','mode']` were dropped on the floor on **every supported host generation**: the revision never moved, `writeAndConfirm` threw `Context compression settings were not saved.`, and the control reverted to the stored value. One shared implementation (`client/path-ops.ts`) replaces both copies: it walks a path of any depth, copies every object on the way down, and fails closed instead of persisting a partial write. `presetOptions` behaviour is byte-for-byte unchanged.
+- **`llm-first` on the host channel counts as a configured route.** `FoldRouter` refused any tier whose provider/model pair was empty, even though the shared transport resolves the host's current default model in exactly that case (`SideChannel.resolveHostRoute`) — the same "reuse the host model" channel the estimator controls already offer. Readiness is now judged per mode: `host` may carry no tier pair, `direct` still needs a base URL and a model. The digest aux channel (`digest/scheduler.ts`) inherited the same over-strict test and is aligned; an empty host tier is recorded as `aux:host-default`.
+- **One LLM route per compression summary.** The fold, digest and denoise channels now borrow the estimator channel when a profile names no fold route of its own (`runtime/fold-route.ts`): a host already running `local-35 / Qwen3.6-35B-A3B` for the estimator narrates on `llm-first` instead of falling back to the mechanical card, and the routing row stops reading "not configured". The borrow fires only on an **explicit** `mode: 'llm-first'` — never on the derived default — so a profile that merely configured the estimator still spends nothing, and the resolved view is never written back, which keeps the estimator the single knob to change. Pinned by `tests/runtime/fold-route.spec.ts` (including a source-shape guard on the pruner legs) and `tests/settings-routing-labels.client.spec.ts`.
+- **Regression coverage where the bug lived**: `tests/sediment-mode-write.client.spec.ts` drives both arms through the real save path (mode, switch, sibling preservation, refused-commit reporting) plus the shared op walker; `tests/runtime/digest-ask-route.spec.ts` and two added `fold-router.spec.ts` cases pin the per-mode route rule. Four of these were red against `0.21.0-rc.1`.
+
+### Known and unchanged
+
+- **No new settings surface.** `sediment.foldMode` / `foldStrata*` / `foldLocal35*` stay deployment config and the routing group stays read-only — there is still no widget for a *dedicated* fold endpoint. What changed is that a dedicated endpoint is no longer required for `llm-first` to run: the estimator route serves it, and writing `sediment.foldMode` by hand still overrides the borrow.
+- `mechanical` still never calls an LLM, and the mechanical fallback tiers are untouched.
+
 ## 0.21.0-rc.1 (pre-release, 2026-12-04)
 
 > Release record: npm `dsh-context-compression-improved@0.21.0-rc.1` (dist-tag `rc`; `latest` intentionally stays at `0.20.0`) · git tag `v0.21.0-rc.1`. The final `0.21.0` ships separately after the rc has run 48h in a real long session.

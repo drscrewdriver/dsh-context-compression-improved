@@ -4,6 +4,23 @@
 
 Tutte le modifiche rilevanti sono annotate in questo file. Il progetto segue il versionamento semantico dopo `0.1.0`.
 
+## 0.21.0-rc.2 - 2026-12-04 (Versione preliminare)
+
+> Nota di rilascio: npm `dsh-context-compression-improved@0.21.0-rc.2` (dist-tag `rc`; `latest` resta volutamente a `0.20.0`) · tag git `v0.21.0-rc.2`. Rilascio solo correttivo sopra `0.21.0-rc.1`; la `0.21.0` finale arriverà dopo che questo rc avrà corso 48 h in una sessione lunga reale.
+
+**La sedimentazione di fine turno non si salvava affatto, e `llm-first` veniva rifiutato sul canale host** (segnalazione: scegliere «LLM prima» e ricadere su «meccanico»).
+
+### Corretto
+
+- **Entrambe le braccia delle impostazioni accettano qualsiasi scrittura per percorso.** Lo scope bridge ereditato e lo scope configForms (0.1.7+) portavano ciascuno una propria copia di `mutate`, che capiva solo la testa `presetOptions` e restituiva `false` per tutto il resto. Poiché gli interruttori di sedimentazione scrivono per percorso — perché salvare una manopola non cancelli le sorelle — `['sediment','enabled']` e `['sediment','mode']` finivano nel vuoto su **tutte le generazioni di host supportate**: la revisione non cambiava, `writeAndConfirm` sollevava `Context compression settings were not saved.`, e il controllo tornava al valore memorizzato. Un'implementazione condivisa (`client/path-ops.ts`) sostituisce le due copie: percorsi di qualsiasi profondità, copia oggetto per oggetto, e fallisce chiuso invece di persistere una scrittura parziale. Il comportamento di `presetOptions` resta identico.
+- **`llm-first` sul canale host conta ora come rotta configurata.** `FoldRouter` rifiutava qualsiasi livello con la coppia provider/modello vuota, mentre il trasporto condiviso risolve esattamente in quel caso il modello predefinito corrente dell'host (`SideChannel.resolveHostRoute`) — cioè il «modello host riusato» che i controlli dello stimatore offrono già. La prontezza si valuta per modalità: `host` può stare senza coppia, `direct` continua a richiedere URL base e modello. Il canale ausiliario del digest (`digest/scheduler.ts`) aveva la stessa verifica troppo severa ed è allineato; un livello host vuoto viene registrato come `aux:host-default`.
+- **Una rotta LLM per ogni riepilogo di compressione.** I canali di piegatura, digest e denoise prendono in prestito la rotta dello stimatore quando il profilo non dichiara una rotta propria (`runtime/fold-route.ts`): un host che già esegue `local-35 / Qwen3.6-35B-A3B` per lo stimatore narra davvero con `llm-first` invece di ripiegare sulla scheda meccanica, e la riga di routing non dice più «non configurata». Il prestito scatta solo con un `mode: 'llm-first'` **esplicito** — mai sul default derivato — quindi un profilo che ha configurato solo lo stimatore non spende nulla; la vista risolta non viene mai riscritta e lo stimatore resta l'unica manopola. Fissato da `tests/runtime/fold-route.spec.ts` (compresa una guardia di forma sui rami del pruner) e `tests/settings-routing-labels.client.spec.ts`.
+- **Copertura di regressione proprio dove sedeva il difetto**: `tests/sediment-mode-write.client.spec.ts` guida le due braccia lungo il vero percorso di salvataggio (modalità, interruttore, conservazione delle sorelle, segnalazione di un commit rifiutato dall'host) più lo scrivente di percorsi condiviso; `tests/runtime/digest-ask-route.spec.ts` e due casi aggiunti in `fold-router.spec.ts` fissano la regola per modalità. Quattro di questi erano rossi contro `0.21.0-rc.1`.
+
+### Nota e invariato
+
+- **Nessuna nuova superficie di impostazioni.** `sediment.foldMode` / `foldStrata*` / `foldLocal35*` restano configurazione di deployment e il gruppo routing resta in sola lettura: non c'è alcun controllo per un endpoint di piegatura *dedicato*. Ciò che cambia è che l'endpoint dedicato non serve più perché `llm-first` giri: gli serve la rotta dello stimatore, e scrivere `sediment.foldMode` a mano continua ad avere la precedenza.
+
 ## 0.21.0-rc.1 - 2026-12-04 (Versione preliminare)
 
 > Record di rilascio: npm `dsh-context-compression-improved@0.21.0-rc.1` (dist-tag `rc`; `latest` resta intenzionalmente su `0.20.0`) · git tag `v0.21.0-rc.1`. Lo `0.21.0` finale parte separatamente dopo che l'rc ha girato 48h in una vera sessione lunga.

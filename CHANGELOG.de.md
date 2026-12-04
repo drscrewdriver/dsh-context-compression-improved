@@ -4,6 +4,23 @@
 
 Alle nennenswerten Änderungen werden in dieser Datei festgehalten. Das Projekt folgt nach `0.1.0` der semantischen Versionierung.
 
+## 0.21.0-rc.2 - 2026-12-04（Vorabversion）
+
+> Release-Eintrag: npm `dsh-context-compression-improved@0.21.0-rc.2` (dist-tag `rc`; `latest` bleibt bewusst auf `0.20.0`) · git tag `v0.21.0-rc.2`. Reiner Fix-Release über `0.21.0-rc.1`; das finale `0.21.0` folgt, nachdem dieser rc 48 h in einer echten Langsitzung gelaufen ist.
+
+**Die Turn-End-Sedimentierung ließ sich überhaupt nicht speichern, und `llm-first` wurde auf dem Host-Kanal als unkonfiguriert abgelehnt** (Melde: „LLM bevorzugt“ wählen, springt zurück auf „mechanisch“).
+
+### Behoben
+
+- **Beide Settings-Arme akzeptieren jetzt beliebige pfadadressierte Schreibvorgänge.** Der Legacy-Bridge-Scope und der configForms-Scope (0.1.7+) trugen je eine eigene Kopie von `mutate`, die nur den `presetOptions`-Kopf verstand und für alles andere `false` zurückgab. Weil die Sediment-Schalter pfadadressiert schreiben — damit das Speichern eines Knopfs seine Geschwister nicht löscht — wurden `['sediment','enabled']` und `['sediment','mode']` auf **jeder unterstützten Host-Generation** ins Leere geschrieben: die Revision blieb gleich, `writeAndConfirm` warf `Context compression settings were not saved.`, und das Steuerelement rollte zurück. Eine gemeinsame Implementierung (`client/path-ops.ts`) ersetzt beide Kopien: Pfade beliebiger Tiefe, Objekt für Objekt kopiert, und fail-closed statt eines halben Schreibens. Das Verhalten von `presetOptions` ist unverändert.
+- **`llm-first` auf dem Host-Kanal gilt als konfigurierte Route.** `FoldRouter` lehnte jedes Tier ab, dessen Provider/Modell-Paar leer war, obwohl der gemeinsame Transport genau dann das aktuelle Host-Standardmodell auflöst (`SideChannel.resolveHostRoute`) — dasselbe „Host-Modell wiederverwenden“, das die Schätzer-Knöpfe längst bieten. Die Bereitschaft wird nun pro Modus beurteilt: `host` darf ohne Tier-Paar auskommen, `direct` braucht weiterhin Base-URL und Modell. Der Digest-Hilfskanal (`digest/scheduler.ts`) hatte dieselbe überstrenge Prüfung und ist angeglichen; ein leeres Host-Tier wird als `aux:host-default` vermerkt.
+- **Eine LLM-Route pro Kompressionszusammenfassung.** Faltung, Digest und Denoise leihen sich den Schätzer-Kanal, wenn ein Profil keine eigene Faltungs-Route nennt (`runtime/fold-route.ts`): ein Host, der für den Schätzer schon `local-35 / Qwen3.6-35B-A3B` fährt, narriert bei `llm-first` tatsächlich, statt auf die mechanische Karte zurückzufallen, und die Routenzeile liest nicht mehr „nicht konfiguriert“. Die Leihe greift nur bei **ausdrücklichem** `mode: 'llm-first'` — niemals bei der abgeleiteten Voreinstellung —, ein Profil, das nur den Schätzer setzte, gibt weiterhin nichts aus; die aufgelöste Sicht wird nie zurückgeschrieben, der Schätzer bleibt der einzige Knopf. Festgemacht durch `tests/runtime/fold-route.spec.ts` (inkl. Source-Formwächter über den Pruner-Zweigen) und `tests/settings-routing-labels.client.spec.ts`.
+- **Regressionstests genau dort, wo der Fehler saß**: `tests/sediment-mode-write.client.spec.ts` fährt beide Arme durch den echten Speicherpfad (Modus, Schalter, Erhalt der Geschwister, Meldung eines vom Host abgelehnten Commits) samt dem gemeinsamen Pfad-Schreiber; `tests/runtime/digest-ask-route.spec.ts` und zwei neue Fälle in `fold-router.spec.ts` festigen die Regel pro Modus. Vier davon waren gegen `0.21.0-rc.1` rot.
+
+### Bekannt und unverändert
+
+- **Keine neue Einstellungsfläche.** `sediment.foldMode` / `foldStrata*` / `foldLocal35*` bleiben Deployment-Konfiguration und die Routing-Gruppe bleibt schreibgeschützt — für einen *dedizierten* Faltungs-Endpunkt gibt es weiterhin kein Bedienelement. Was sich ändert: ein dedizierter Endpunkt ist nicht mehr nötig, damit `llm-first` läuft — der Schätzer-Route bedient sie. Ein per Hand gesetztes `sediment.foldMode` übersteuert die Leihe weiterhin.
+
 ## 0.21.0-rc.1 - 2026-12-04（Vorabversion）
 
 > Veröffentlichungsnachweis: npm `dsh-context-compression-improved@0.21.0-rc.1` (dist-tag `rc`; `latest` bleibt bewusst auf `0.20.0`) · git tag `v0.21.0-rc.1`. Das endgültige `0.21.0` folgt separat, nachdem der rc 48 h in einer echten langen Sitzung gelaufen ist.

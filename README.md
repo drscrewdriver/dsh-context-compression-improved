@@ -98,7 +98,7 @@ Light and dark themes: no colour literal remains under `client/` — everything 
 The turn-tail intent-summary channel (settings key, controls, `/ctx-summary`, monitor block, pruner postflight and state) is gone in 0.20.0.
 
 - Migration is **derived**: a document that still says `intentSummary.enabled === true` decodes as `sediment{enabled:true, mode:'llm-first'}`; a document that states `sediment.enabled` / `sediment.mode` explicitly is not migrated. Never written back, idempotent.
-- Migration **does not copy endpoints**: the intent summary used `estimatorMode`, the sediment narrative uses `foldMode`; moving the switch alone costs nothing until a route exists, and the page says "llm-first · route pending".
+- Migration **copies no endpoint keys**: the intent summary used `estimatorMode`, the sediment narrative names its own `foldMode`. Since 0.21.0-rc.2 the narrative **borrows the estimator channel** whenever no `foldMode` is declared, so flipping the switch on a profile that already runs an estimator does start calling — the same route, one summary per turn. The page falls back to "llm-first · route pending" only when neither channel exists.
 - Old documents keep decoding: `intentSummary` is tolerated and ignored.
 
 ### Sediment has two modes
@@ -110,7 +110,9 @@ The turn-tail intent-summary channel (settings key, controls, `/ctx-summary`, mo
 | `mechanical` (default) | Pure mechanical, **zero LLM calls**: qualifying closing → `closing`, else coverage decides `mechanical-only` / `skip` |
 | `llm-first` | **Always asks the LLM first** (not length-gated); failure / timeout / unconfigured / no residual narrative / open breaker → mechanical tiers |
 
-Only three skips: empty `foldMode`, no residual narrative span, or an open breaker. The breaker opens ten minutes after three consecutive failures, then admits one half-open probe (`runtime/sediment-fold-breaker.ts`).
+**One LLM route.** The settings surface only ever exposes the estimator channel, so on `llm-first` with no `sediment.foldMode` the narrative, the digest and the denoise tiers run on the estimator route (`runtime/fold-route.ts`). A hand-written `foldMode` still wins, the borrow never fires on a mode that was merely *derived* (a profile reading `mechanical` keeps spending nothing), and the resolved route is never written back — the estimator stays the single knob.
+
+Only three skips: no fold route (an own `foldMode`, **or** a borrowed estimator route on explicit `llm-first`), no residual narrative span, or an open breaker. The breaker opens ten minutes after three consecutive failures, then admits one half-open probe (`runtime/sediment-fold-breaker.ts`).
 
 ## Monitoring UI
 

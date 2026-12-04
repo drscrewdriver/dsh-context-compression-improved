@@ -85,7 +85,7 @@
 「回合末意图摘要」整条通道（设置键、控件、`/ctx-summary`、监控块、pruner postflight 与状态）在 0.20.0 全部删除。
 
 - 迁移是**推导式**的：文档仍带 `intentSummary.enabled === true` 时解码为 `sediment{enabled:true, mode:'llm-first'}`；显式写过 `sediment.enabled` / `sediment.mode` 的文档不再迁移。不写盘、幂等。
-- 迁移**不复制端点**：意图摘要走 `estimatorMode`，沉降叙事走 `foldMode`；只迁开关不会立刻产生调用，UI 显示「llm-first · 待配端点」并指向 D 组。
+- 迁移**不复制端点键**：意图摘要走 `estimatorMode`，沉降叙事另有 `foldMode`。自 0.21.0-rc.2 起，未声明 `foldMode` 时叙事**借用估计器通道**——已经在跑估计器的 profile 把开关拨到 `llm-first` 就会真开始调用，仍是同一条路由、每轮一次 summary；只有两条路由都不存在时，UI 才显示「llm-first · 待配端点」并指向 D 组。
 - 老文档不判损坏：`intentSummary` 进入「容忍但忽略」白名单。
 
 ### 沉降双模式
@@ -97,7 +97,9 @@
 | `mechanical`（默认） | 纯机械、**零 LLM 调用**：收尾够长 → `closing`；否则按覆盖度走 `mechanical-only` / `skip` |
 | `llm-first` | **每回合先调一次 LLM**（不看收尾长度）；失败/超时/未配置/无残余叙事/熔断 → 回落机械档位 |
 
-零调用条件仅三条：`foldMode` 为空、无残余叙事 span、熔断 open。熔断：连续 3 败 → 开 10 分钟 → 半开一次探测（`runtime/sediment-fold-breaker.ts`）。
+**只有一条 LLM 路由**：设置面只暴露估计器通道，所以没有 `sediment.foldMode` 时，叙事、摘要与降噪三档都走估计器路由（`runtime/fold-route.ts`）。手写 `foldMode` 仍优先；仅被**派生**出来的模式不会触发借用（读作 `mechanical` 的 profile 继续分文不花）；解析结果不回写，估计器仍是那个唯一旋钮。
+
+零调用条件仅三条：既无 `foldMode` 也无可借用的估计器路由（只有**显式** `mode: 'llm-first'` 才借）、无残余叙事 span、熔断 open。熔断：连续 3 败 → 开 10 分钟 → 半开一次探测（`runtime/sediment-fold-breaker.ts`）。
 
 ## 监控界面
 

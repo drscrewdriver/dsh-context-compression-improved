@@ -4,6 +4,23 @@
 
 Todas as mudanças notáveis são registradas neste arquivo. O projeto segue o versionamento semântico a partir de `0.1.0`.
 
+## 0.21.0-rc.2 - 2026-12-04 (versão preliminar)
+
+> Registro de publicação: npm `dsh-context-compression-improved@0.21.0-rc.2` (dist-tag `rc`; `latest` fica deliberadamente em `0.20.0`) · tag git `v0.21.0-rc.2`. Lançamento apenas de correções sobre `0.21.0-rc.1`; o `0.21.0` final sai depois que este rc rodar 48 h numa sessão longa real.
+
+**A sedimentação de fim de turno não salvava nada, e `llm-first` era recusado no canal do hospedeiro** (relato: escolher «LLM primeiro» e voltar sozinho para «mecânico»).
+
+### Corrigido
+
+- **Os dois braços de configurações aceitam qualquer escrita endereçada por caminho.** O scope bridge herdado e o scope configForms (0.1.7+) carregavam cada um sua cópia de `mutate`, e ambas só entendiam o cabeçalho `presetOptions`, devolvendo `false` para o resto. Como as chaves de sedimentação escrevem por caminho — para salvar um ajuste sem apagar os irmãos — `['sediment','enabled']` e `['sediment','mode']` batiam no vazio em **todas as gerações de hospedeiro suportadas**: a revisão não mudava, `writeAndConfirm` lançava `Context compression settings were not saved.`, e o controle voltava ao valor gravado. As duas cópias foram substituídas por uma implementação compartilhada (`client/path-ops.ts`): percorre caminhos de qualquer profundidade, copia objeto por objeto na descida, e falha fechado em vez de gravar uma escrita parcial. O comportamento de `presetOptions` está inalterado.
+- **`llm-first` no canal do hospedeiro passa a contar como rota configurada.** O `FoldRouter` recusava qualquer faixa com o par provider/model vazio, embora o transporte compartilhado resolva exatamente nesse caso o modelo padrão atual do hospedeiro (`SideChannel.resolveHostRoute`) — o mesmo «modelo hospedeiro reutilizado» que os controles do estimador já ofereciam. A prontidão é julgada por modo: `host` pode ficar sem par de faixa, `direct` ainda exige URL base e modelo. O canal auxiliar do resumo (`digest/scheduler.ts`) herdou a mesma checagem excessiva e foi alinhado; uma faixa hospedeira vazia é registrada como `aux:host-default`.
+- **Uma rota de LLM por resumo de compressão.** Os canais de dobra, digest e desruído passam a tomar emprestada a rota do estimador quando o perfil não declara rota própria (`runtime/fold-route.ts`): um hospedeiro que já roda `local-35 / Qwen3.6-35B-A3B` para o estimador narra de fato em `llm-first` em vez de cair no cartão mecânico, e a linha de roteamento deixa de ler "não configurada". O empréstimo só dispara com um `mode: 'llm-first'` **explícito** — nunca pelo padrão derivado —, então um perfil que só configurou o estimador não gasta nada; a vista resolvida nunca é gravada de volta, e o estimador continua sendo o único botão. Fixado por `tests/runtime/fold-route.spec.ts` (incluída uma guarda de forma do código nos ramos do pruner) e `tests/settings-routing-labels.client.spec.ts`.
+- **Cobertura de regressão onde o bug morava**: `tests/sediment-mode-write.client.spec.ts` conduz os dois braços pelo caminho real de gravação (modo, chave, preservação dos irmãos, relato de commit recusado pelo hospedeiro) e também o escritor de caminhos compartilhado; `tests/runtime/digest-ask-route.spec.ts` e dois casos novos em `fold-router.spec.ts` fixam a regra por modo. Quatro deles estão vermelhos contra `0.21.0-rc.1`.
+
+### Conhecido e inalterado
+
+- **Nenhuma superfície nova de configuração.** `sediment.foldMode` / `foldStrata*` / `foldLocal35*` permanecem configuração de implantação e o grupo de roteamento permanece somente leitura: ainda não há controle para um endpoint de dobra *dedicado*. O que mudou é que o endpoint dedicado não é mais obrigatório para o `llm-first` rodar — a rota do estimador atende — e escrever `sediment.foldMode` à mão ainda tem prioridade sobre o empréstimo.
+
 ## 0.21.0-rc.1 - 2026-12-04 (versão preliminar)
 
 > Registro de publicação: npm `dsh-context-compression-improved@0.21.0-rc.1` (dist-tag `rc`; `latest` fica deliberadamente em `0.20.0`) · git tag `v0.21.0-rc.1`. A versão final `0.21.0` sai à parte depois de o rc correr 48h numa sessão longa real.

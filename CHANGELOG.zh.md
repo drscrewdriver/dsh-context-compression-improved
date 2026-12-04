@@ -1,5 +1,23 @@
 # 更新日志（fork 新增条目）
 
+## 0.21.0-rc.2 - 2026-12-04（预发布）
+
+> 发布记录：npm `dsh-context-compression-improved@0.21.0-rc.2`（dist-tag `rc`；`latest` 有意留在 `0.20.0`）· git tag `v0.21.0-rc.2`。本版是在 `0.21.0-rc.1` 之上的纯修复版；正式 `0.21.0` 待本 rc 在真实长会话跑满 48h 后另发。
+
+**轮尾沉降根本存不进去，`llm-first` 在宿主模型通道上被判空拒绝**（反馈原话：模式选「LLM 优先」，点完弹回「机械」）。
+
+### 修复
+
+- **两个设置臂都接受任意路径寻址写**。legacy 桥 scope 与 0.1.7+ configForms scope 各自带一份 `mutate` 副本，都只认 `presetOptions` 这一个头，其他路径直接 `return false`。而沉降的两个开关为了「存一个旋钮不抹掉兄弟旋钮」改成了按路径写，于是 `['sediment','enabled']` 与 `['sediment','mode']` 在**全部受支持宿主代际**上空转：revision 不动，`writeAndConfirm` 抛 `Context compression settings were not saved.`，控件回滚到存量值。两份副本由一个共享实现（`client/path-ops.ts`）取代：它支持任意深度路径、逐级复制对象，遇到会踩掉非对象值的形状就 fail-closed 而不落半写。`presetOptions` 行为逐字节不变。
+- **`llm-first` 选宿主模型通道即算已配置路由**。`FoldRouter` 原先只要该档位的 provider/model 对为空就拒绝，而共享传输层在这种情况下本来就会回落到宿主当前默认模型（`SideChannel.resolveHostRoute`）——这正是估计器控件早已提供的「复用宿主模型」。就绪判定改为按模式：`host` 可以不带档位对，`direct` 仍需 base URL 与模型。摘要 aux 通道（`digest/scheduler.ts`）继承了同一条过严判据，一并对齐；空档位宿主通道记账为 `aux:host-default`。
+- **一条 LLM 路由对应一次压缩 summary**。折叠、摘要与降噪通道在 profile 未声明专属折叠路由时**借用估计器通道**（`runtime/fold-route.ts`）：估计器已经在用 `local-35 / Qwen3.6-35B-A3B` 的宿主，选 `llm-first` 就会真的出叙事卡，而不是退回机械卡，路由行也不再显示「未配置」。借用只在**显式** `mode: 'llm-first'` 时触发——绝不由派生默认值触发——所以只配了估计器的 profile 依旧分文不花；解析结果永不回写，估计器仍是那个唯一旋钮，改它即跟随。 由 `tests/runtime/fold-route.spec.ts`（含对 pruner 各支路的源码形状守卫）与 `tests/settings-routing-labels.client.spec.ts` 钉住。
+- **在 bug 所在层补了回归覆盖**：`tests/sediment-mode-write.client.spec.ts` 沿真实保存路径驱动两个臂（模式、开关、兄弟旋钮保留、宿主拒写时的报错）以及共享的路径写实现；`tests/runtime/digest-ask-route.spec.ts` 与 `fold-router.spec.ts` 新增两例钉住按模式的路由规则。其中 4 条对 `0.21.0-rc.1` 是红的。
+
+### 已知与未变
+
+- **未新增设置面**。`sediment.foldMode` / `foldStrata*` / `foldLocal35*` 仍是部署配置，路由与费用组仍为只读——依旧没有为**专属**折叠端点提供控件。变化在于 `llm-first` 不再必须先有专属端点：估计器路由即可服役；手写 `sediment.foldMode` 仍优先于借用。
+- `mechanical` 仍完全不叫 LLM，机械降级档位未动。
+
 ## 0.21.0-rc.1 - 2026-12-04（预发布）
 
 > 发布记录：npm `dsh-context-compression-improved@0.21.0-rc.1`（dist-tag `rc`；`latest` 有意留在 `0.20.0`）· git tag `v0.21.0-rc.1`。正式版 `0.21.0` 待本 rc 在真实长会话里跑满 48h 后另发。

@@ -4,6 +4,23 @@
 
 Tous les changements notables sont consignés dans ce fichier. Le projet suit le versionnement sémantique après `0.1.0`.
 
+## 0.21.0-rc.2 - 2026-12-04 (Préversion)
+
+> Mention de publication : npm `dsh-context-compression-improved@0.21.0-rc.2` (dist-tag `rc` ; `latest` reste volontairement à `0.20.0`) · étiquette git `v0.21.0-rc.2`. Version purement corrective par-dessus `0.21.0-rc.1` ; la version finale `0.21.0` suivra après 48 h de session réelle.
+
+**La sédimentation de fin de tour ne s'enregistrait pas du tout, et `llm-first` était refusé sur le canal hôte** (signalement : choisir « LLM d'abord » puis retomber sur « mécanique »).
+
+### Corrigé
+
+- **Les deux bras de réglages acceptent désormais toute écriture adressée par chemin.** La portée « pont » héritée et la portée configForms (0.1.7+) portaient chacune leur propre copie de `mutate`, qui ne comprenait que l'en-tête `presetOptions` et renvoyait `false` pour tout le reste. Comme les interrupteurs de sédimentation écrivent par chemin — pour qu'enregistrer un bouton n'efface pas ses voisins — `['sediment','enabled']` et `['sediment','mode']` partaient dans le vide sur **toutes les générations d'hôtes prises en charge** : la révision ne bougeait pas, `writeAndConfirm` levait `Context compression settings were not saved.`, et la commande revenait à la valeur stockée. Une implémentation commune (`client/path-ops.ts`) remplace les deux copies : chemins de n'importe quelle profondeur, copie objet par objet, et rejet franc plutôt qu'écriture partielle. Le comportement de `presetOptions` est inchangé.
+- **`llm-first` sur le canal hôte compte maintenant comme route configurée.** `FoldRouter` refusait tout palier dont la paire fournisseur/modèle était vide, alors que le transport partagé résout précisément dans ce cas le modèle par défaut courant de l'hôte (`SideChannel.resolveHostRoute`) — c'est le « modèle hôte partagé » que les commandes de l'estimateur offrent déjà. La préparation s'apprécie désormais par mode : `host` peut se passer de paire, `direct` exige toujours une URL de base et un modèle. Le canal auxiliaire de digest (`digest/scheduler.ts`) héritait de la même vérification trop stricte et est aligné ; un palier hôte vide est consigné comme `aux:host-default`.
+- **Une route LLM par résumé de compression.** Les canaux de pliage, de digest et de débruitage empruntent désormais la route de l'estimateur quand le profil ne déclare aucune route propre (`runtime/fold-route.ts`) : un hôte qui fait déjà tourner `local-35 / Qwen3.6-35B-A3B` pour l'estimateur narre vraiment en `llm-first` au lieu de retomber sur la carte mécanique, et la ligne de routage n'affiche plus « non configurée ». L'emprunt ne se déclenche que sur un `mode: 'llm-first'` **explicite** — jamais sur la valeur dérivée —, un profil qui n'a configuré que l'estimateur ne dépense donc rien ; la vue résolue n'est jamais réécrite, l'estimateur reste le seul réglage. Épinglé par `tests/runtime/fold-route.spec.ts` (avec une garde de forme sur les branches du pruner) et `tests/settings-routing-labels.client.spec.ts`.
+- **Couverture de régression exactement là où était le défaut** : `tests/sediment-mode-write.client.spec.ts` pilote les deux bras par le vrai chemin d'enregistrement (mode, interrupteur, préservation des voisins, signalement d'un commit refusé par l'hôte) ainsi que le rédacteur de chemins partagé ; `tests/runtime/digest-ask-route.spec.ts` et deux cas ajoutés dans `fold-router.spec.ts` fixent la règle par mode. Quatre d'entre eux étaient rouges contre `0.21.0-rc.1`.
+
+### Connu et inchangé
+
+- **Aucune nouvelle surface de réglage.** `sediment.foldMode` / `foldStrata*` / `foldLocal35*` restent de la configuration de déploiement et le groupe de routage reste en lecture seule : aucun contrôle n'existe pour un endpoint de pliage *dédié*. Ce qui change, c'est qu'un endpoint dédié n'est plus requis pour qu'`llm-first` fonctionne : la route de l'estimateur y pourvoit, et écrire `sediment.foldMode` à la main garde la priorité.
+
 ## 0.21.0-rc.1 - 2026-12-04 (Préversion)
 
 > Enregistrement de publication : npm `dsh-context-compression-improved@0.21.0-rc.1` (dist-tag `rc`; `latest` reste volontairement à `0.20.0`) · git tag `v0.21.0-rc.1`. La version définitive `0.21.0` suivra séparément, après 48 h de rc dans une vraie session longue.

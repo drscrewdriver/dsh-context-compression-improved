@@ -2,6 +2,23 @@
 
 > 전체 히스토리(업스트림 0.1.0 이전 포함)는 [CHANGELOG.md](CHANGELOG.md)를 참고하세요. 이 파일은 포크의 추가 항목만 번역한 것입니다. · [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [Português](CHANGELOG.pt.md)
 
+## 0.21.0-rc.2 - 2026-12-04（프리릴리스）
+
+> 릴리스 기록: npm `dsh-context-compression-improved@0.21.0-rc.2`（dist-tag `rc`; `latest`는 의도적으로 `0.20.0` 유지）· git 태그 `v0.21.0-rc.2`. `0.21.0-rc.1` 위의 수정 전용 릴리스입니다. 정식 `0.21.0`은 이 rc가 실제 긴 세션에서 48시간을 채운 뒤 별도로 배포합니다.
+
+**턴 끝 침전 설정이 아예 저장되지 않았고, `llm-first`는 호스트 채널에서 빈 경로로 거절됐습니다**（제보: 모드를 「LLM 우선」으로 고르면 「기계식」으로 돌아감）.
+
+### 수정
+
+- **두 설정 암(arm) 모두 임의 경로 지정 쓰기를 허용합니다.** 레거시 브리지 scope과 0.1.7+ configForms scope는 각자 `mutate` 사본을 들고 있었고, 둘 다 `presetOptions` 헤더만 알아본 뒤 나머지는 `false`를 반환했습니다. 침전 스위치는 형제 키를 지우지 않도록 경로 지정으로 쓰도록 바뀐 터라, `['sediment','enabled']`와 `['sediment','mode']`가 **지원되는 모든 호스트 세대**에서 허공에 써버렸습니다. revision은 움직이지 않고, `writeAndConfirm`이 `Context compression settings were not saved.`를 던지고, 컨트롤은 저장값으로 되돌아갔습니다. 두 사본은 공용 구현(`client/path-ops.ts`)으로 대체: 임의 깊이 경로 순회, 내려가며 객체 복사, 부분 쓰기를 남기지 않고 fail-closed. `presetOptions` 동작은 그대로입니다.
+- **호스트 채널의 `llm-first`를 설정된 경로로 취급합니다.** `FoldRouter`는 해당 티어의 provider/model 쌍이 비어 있으면 거절했지만, 공용 전송층(`SideChannel.resolveHostRoute`)은 바로 그 경우 호스트의 현재 기본 모델을 해석합니다——추정치 컨트롤이 이미 제공하던 「호스트 모델 재사용」입니다. 준비 판정을 모드로 구분: `host`는 티어 쌍 없이 가능, `direct`는 종전 대로 base URL과 모델 필요. 요약(digest) aux 채널(`digest/scheduler.ts`)도 같은 과도한 판정을 물려받아 맞췄고, 빈 호스트 티어는 `aux:host-default`로 기록합니다.
+- **압축 요약 1건당 LLM 경로 1개.** 프로필이 전용 폴드 경로를 지정하지 않으면 폴드·다이제스트·디노이즈 채널이 **추정기 채널을 빌려 씁니다**(`runtime/fold-route.ts`): 추정기에 이미 `local-35 / Qwen3.6-35B-A3B`를 쓰는 호스트에서 `llm-first`를 고르면 기계 카드로 밀리지 않고 실제로 서술이 나옵니다. 빌리기는 **명시적** `mode: 'llm-first'`에서만 발동되고 파생 기본값으로는 발동하지 않으므로, 추정기만 설정한 프로필은 계속 지출이 0입니다. 해석된 뷰는 절대 되돌려 저장되지 않아 추정기가 유일한 조절기로 남습니다. `tests/runtime/fold-route.spec.ts`(pruner 분기의 소스 모양 경비 포함)와 `tests/settings-routing-labels.client.spec.ts`으로 고정합니다.
+- **버그가 있던 자리까지 회귀 테스트**: `tests/sediment-mode-write.client.spec.ts`은 실제 저장 경로로 두 암을 구동（모드, 스위치, 형제 키 보존, 호스트가 커밋을 거부했을 때의 보고）하고 공용 경로 쓰기 구현도 검증합니다. `tests/runtime/digest-ask-route.spec.ts`와 `fold-router.spec.ts` 추가 2건으로 모드별 경로 규칙을 고정했습니다. 이 중 4건은 `0.21.0-rc.1`에 대해 빨갛습니다.
+
+### 알려진 사항과 미변경
+
+- **설정 면은 추가하지 않습니다.** `sediment.foldMode` / `foldStrata*` / `foldLocal35*`는 배포 설정으로 남고 라우팅 그룹은 읽기 전용입니다 — **전용** 폴드 엔드포인트용 컨트롤은 여전히 없습니다. 바뀐 점은 `llm-first` 실행에 전용 엔드포인트가 더 이상 필요 없다는 것이며, 추정기 경로가 이를 대신합니다. `sediment.foldMode`를 직접 쓰면 빌려 쓰기보다 우선합니다.
+
 ## 0.21.0-rc.1 - 2026-12-04（프리릴리스）
 
 > 출시 기록: npm `dsh-context-compression-improved@0.21.0-rc.1` (dist-tag `rc`; `latest`는 의도적으로 `0.20.0`에 둔다) · git tag `v0.21.0-rc.1`. 최종 `0.21.0`은 이 rc가 실제 긴 세션에서 48h를 돈 뒤에 별도로 출시한다.

@@ -2,6 +2,23 @@
 
 > 完全な履歴（アップストリーム 0.1.0 以前を含む）は [CHANGELOG.md](CHANGELOG.md) を参照。このファイルはフォークの追加エントリーのみを翻訳したものです。 · [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
 
+## 0.21.0-rc.2 - 2026-12-04（プレリリース）
+
+> リリース記録：npm `dsh-context-compression-improved@0.21.0-rc.2`（dist-tag `rc`；`latest` は意図的に `0.20.0` のまま）· git タグ `v0.21.0-rc.2`。`0.21.0-rc.1` に対する修正のみのリリースです。正式版 `0.21.0` は、本 rc が実環境の長いセッションで 48 時間走り切ってから別途公開します。
+
+**ターン末尾の沈殿設定がそもそも保存できず、`llm-first` はホストチャネルで「未設定」として拒否されていました**（報告：モードで「LLM 優先」を選ぶと「機械的」に戻る）。
+
+### 修正
+
+- **両方の設定アームが任意のパス指定書き込みを受け付けるようになりました。** レガシーのブリッジ scope と 0.1.7+ の configForms scope は、それぞれに `mutate` の複製を持っており、どちらも `presetOptions` 以外のヘッダーでは `false` を返すだけでした。沈殿のスイッチは兄弟キーを消さないようパス指定で書く方式に変わっていたため、`['sediment','enabled']` と `['sediment','mode']` は**サポートされるすべてのホスト世代**で空振りしていました。リビジョンは動かず、`writeAndConfirm` が `Context compression settings were not saved.` を投げ、コントロールは保存値に戻る、という挙動です。両複製は共有実装（`client/path-ops.ts`）に置き換え：任意深さのパスを辿り、下りながらオブジェクトを複製し、部分書き込みを残さず fail-closed します。`presetOptions` の挙動は一切変更なし。
+- **ホストチャネルでの `llm-first` を「設定済みルート」として扱います。** `FoldRouter` は、そのティアの provider/model が空だと拒否していましたが、共有トランスポート（`SideChannel.resolveHostRoute`）はその場合まさにホストの現在のデフォルトモデルを解決します——推定器のコントロールが以前から提供していた「ホストモデルの再利用」です。準備完了の判定はモード単位に変更：`host` はティアのペアなしで可、`direct` は従来どおり base URL とモデルが必要。ダイジェストの aux チャネル（`digest/scheduler.ts`）も同じ過剰判定を引き継いでいたため揃え、空のホストティアは `aux:host-default` として記録します。
+- **圧縮サマリー 1 件につき LLM ルート 1 本**。プロファイルが専用のフォールドルートを宣言していない場合、フォールド・ダイジェスト・ノイズ除去の各チャネルは**推定器チャネルを借用**します（`runtime/fold-route.ts`）。推定器で既に `local-35 / Qwen3.6-35B-A3B` を動かしているホストでは、`llm-first` を選べば機械カードに落ちず実際にナラティブが出ます。借用は**明示的な** `mode: 'llm-first'` でのみ発火し、導出された既定値では発火しないため、推定器だけ設定したプロファイルは引き続き一切消費しません。解決済みのビューは決して書き戻されないため、推定器が唯一のツマミのままです。 `tests/runtime/fold-route.spec.ts`（pruner の各分岐のソース形状ガードを含む）と `tests/settings-routing-labels.client.spec.ts` で固定します。
+- **不具合が存在した層回りの回帰テスト**：`tests/sediment-mode-write.client.spec.ts` は実際の保存経路で両アームを駆動（モード、スイッチ、兄弟キーの保持、ホストが拒否した際の報告）し、共有のパス書き込み実装も検証。`tests/runtime/digest-ask-route.spec.ts` と `fold-router.spec.ts` の追加分 2 例でモード別のルート規則を固定しています。うち 4 例は `0.21.0-rc.1` に対して赤になります。
+
+### 既知事項と変更なし
+
+- **設定面は追加していません。** `sediment.foldMode` / `foldStrata*` / `foldLocal35*` はデプロイ設定のまま、ルーティンググループも読み取り専用です——**専用**フォールドエンドポイント用のコントロールは引き続きありません。変わったのは、`llm-first` を動かすために専用エンドポイントが必須ではなくなった点で、推定器ルートがそれを兼任します。手で `sediment.foldMode` を書けば借用より優先されます。
+
 ## 0.21.0-rc.1 - 2026-12-04（プレリリース）
 
 > リリース記録：npm `dsh-context-compression-improved@0.21.0-rc.1`（dist-tag `rc`；`latest` は意図的に `0.20.0` のまま）· git tag `v0.21.0-rc.1`。最終版 `0.21.0` は、rc が実ロングセッションで 48h 走ったあとに別途出荷する。
