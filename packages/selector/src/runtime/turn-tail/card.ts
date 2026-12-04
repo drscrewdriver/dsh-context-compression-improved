@@ -116,15 +116,20 @@ export function buildTurnTailCard(
   // A RECALL POINTER, not decoration: the card's whole promise is "the原文 is
   // still in the log", and a bare seq range cannot be opened by a reader or an
   // agent. The session:// form is the host's retrievable reference.
-  // IMPORTANT: the pointer must cite a TOOL/RESULT seq, not the span start —
-  // cardSpan().start is min(omittedSeqs), which is usually the turn's
-  // `turn/start` event. retrieve only serves `tool/result` events, so a
-  // turn/start pointer made every recall attempt throw
-  // "event N is not a tool/result" (real-corpus screenshot, three identical
-  // failures in a row). Prefer the newest tool/result the card stands for;
-  // fall back to the span start only when the turn has none.
+  //
+  // Two defects shaped this choice, both from real corpus:
+  //  1. `cardSpan().start` is min(omittedSeqs) — usually the turn's
+  //     `turn/start`, which retrieve cannot serve, so every recall threw
+  //     "event N is not a tool/result".
+  //  2. Pointing at the newest TOOL result (the old fix) is servable but
+  //     answers the wrong question: the reader of a turn card usually wants
+  //     the turn's closing answer. One corpus run read `event/922` (a tool
+  //     result), then guessed `event/923` hoping for the answer — a
+  //     `step/end` — and failed again.
+  // So the pointer is the LAST recoverable seq the card stands for: the
+  // closing assistant message when the turn has one, else the newest tool
+  // result. `retrieve` serves assistant/user text too, so this handle opens.
   const recoverableSeqs = delta.segments
-    .filter(segment => segment.kind !== 'assistant')
     .flatMap(segment => segment.seqs)
     .sort((a, b) => b - a)
   const pointerSeq = recoverableSeqs[0] ?? span.start

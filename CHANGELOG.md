@@ -1,4 +1,22 @@
 # Changelog
+## 0.21.3 (2026-12-04)
+
+> Bug-fix release on top of `0.21.2`. Fixes the remaining dead end in compression recovery: a card could advertise a turn span that `context_compression_retrieve` refused to open.
+
+### Fixed
+
+- **Recovery refused every event that was not a `tool/result`.** A turn-tail card promises "原文仍在会话日志里" for a whole turn, but the tool only served `tool/result` events, so the turn's closing assistant answer — the thing a reader of a turn card usually wants — was unreachable by construction. Real corpus: the reader opened the card's pointer (`event/922`, a tool result), then guessed `event/923` hoping for the answer, hit the turn's `step/end`, and got `Error: context_compression_retrieve: event 923 is not a tool/result in the current session`. `assistant/message` and `user/message` are now recoverable too; `tool/result` keeps its generation-gated triple view (content blocks / error flag / call id), and message events are read from their own `data.message` / `data.content` shape.
+- **The refusal named no alternative.** A genuinely unreadable seq (`turn/start`, `step/end`, `tool/call`) now fails with `event <n> is not a recoverable text event (<type>); previous recoverable seq <a>; next recoverable seq <b>; recoverable events in session: <n>`, so one retry lands instead of a guessing loop.
+- **The card pointer answered the wrong question.** `buildTurnTailCard` had been pinned to the newest **tool-result** segment, which is readable but usually not what the card's span is about. The pointer is now the LAST recoverable seq the card stands for — the closing assistant message when the turn has one, else the newest tool result.
+
+### Added
+
+- `tests/runtime/retrieve-recoverable-events.spec.ts`: pins the recoverable-event contract (assistant/user served, structural events refused, hint names the neighbouring seqs) and the card's closing-answer preference.
+
+### Version carriers
+
+- root `package.json` / `packages/selector/package.json` / `packages/selector/dsh.plugin.json` / `STAR_VERSION` — all `0.21.3`.
+
 ## 0.21.2 (2026-12-04)
 
 > Bug-fix release on top of `0.21.0`. Also records `0.21.1`, which was published to npm **without a git source**: its `gitHead` (`b9f4e36`) exists in no clone, no tag and no dangling object of this repository. `0.21.2` re-establishes a traceable commit that carries everything `0.21.1` shipped **plus** the compression-recovery fix it was missing.

@@ -17,6 +17,20 @@ z.object({
 	maxQueryChars: z.number().step(1).min(1).default(256)
 });
 const REF_PATTERN$1 = /^session:\/\/([^/]+)\/event\/(\d+)$/;
+/**
+* Event types whose message text is recoverable by `event/N`.
+*
+* `tool/result` is the primary target (a compacted tool result is what the
+* placeholder cites), but a turn-tail card promises "the original text is
+* still in the log" for a WHOLE turn — including the assistant's closing
+* answer, which is not a tool/result. Restricting recovery to tool/result made
+* every attempt to open the answer fail with "event N is not a tool/result"
+* (real corpus: the model read the card's span, guessed seq 923 = the answer,
+* and the tool refused it). Text-bearing message events are therefore served
+* too, and every other type gets a pointer to the nearest servable seq instead
+* of a dead end.
+*/
+const TEXT_EVENT_TYPES = /* @__PURE__ */ new Set(["assistant/message", "user/message"]);
 const MAX_LINES = 1e3;
 const DEFAULT_MAX_CHARS = 12e3;
 const DEFAULT_MAX_SCAN_CHARS = 25e4;
@@ -98,11 +112,12 @@ function installContextCompressionRetrieve(ctx, config = {}) {
 				});
 			}
 			const seq = Number(match?.[2]);
-			const event = eventBySeq(sessionEvents(exec.agent.session), seq);
-			if (event?.type !== "tool/result") throw new Error(`${RUNTIME_TOOL_NAMES.RETRIEVE}: event ${String(seq)} is not a tool/result in the current session`);
+			const events = sessionEvents(exec.agent.session);
+			const event = eventBySeq(events, seq);
+			const recoverable = recoverableView(event);
+			if (recoverable === null) throw new Error(`${RUNTIME_TOOL_NAMES.RETRIEVE}: event ${String(seq)} is not a recoverable text event (${event === void 0 ? "no such seq" : `type ${String(event.type)}`}); ` + nearestRecoverableHint(events, seq));
 			const maxLines = resolveMaxLines(args.max_lines);
-			const resultView = viewToolResult(event.data.message);
-			const scan = scanBlocks(resultView.blocks, maxScanChars);
+			const scan = scanBlocks(recoverable.blocks, maxScanChars);
 			const scannedLines = splitScannedLines(scan);
 			const lines = scannedLines.lines;
 			const query = args.query;
@@ -111,13 +126,13 @@ function installContextCompressionRetrieve(ctx, config = {}) {
 			const total = scan.complete ? String(lines.length) : `at least ${String(lines.length)}`;
 			const bounded = boundCodePoints(`${[
 				`source: ${args.ref}`,
-				`tool_call_id: ${resultView.callId}`,
-				`status: ${resultView.isError ? "error" : "completed"}`,
+				`event: ${String(recoverable.type)} (seq ${String(seq)})`,
+				...recoverable.facets.map((facet) => `${facet.label}: ${facet.value}`),
 				`lines: ${String(selected.start)}-${String(selected.end)} of ${total}`,
 				scan.complete ? "" : "note: source scan limit reached; later lines were not inspected",
 				selected.partialLine === void 0 ? "" : `note: line ${String(selected.partialLine)} is a partial prefix ending at the source scan limit`,
 				selected.omitted ? query === void 0 || query === "" ? "note: additional source lines were omitted" : "note: additional matching or neighboring lines were omitted" : "",
-				"--- original tool result ---"
+				`--- original ${recoverable.type} ---`
 			].filter(Boolean).join("\n")}\n${selected.text}`, maxChars);
 			const offsetTokens = Math.ceil(codePointLength$1(bounded) / 4);
 			getSavingsLedger().foldRecall(String(exec.agent.session.id), seq, offsetTokens, "characters", {
@@ -156,6 +171,62 @@ function recoverTailTrim(session, ref, manifestSeq, query, startLine, requestedM
 		selected.omitted ? "note: additional group records were omitted" : "",
 		"--- original tool group (jsonl) ---"
 	].filter(Boolean).join("\n")}\n${selected.text}`, bounds.maxChars);
+}
+/**
+* Reduce one event to its recoverable text view, or `null` when the event
+* carries no readable message text.
+*
+* `tool/result` goes through the generation-gated triple view (content blocks,
+* error flag and call id move together across the 0.1.x envelope and the flat
+* 0.2.0 message). Text-bearing message events are served from their own
+* `data.message` / `data.content` shape, because a turn-tail card's promise
+* covers the whole turn — the closing assistant answer included.
+*/
+function recoverableView(event) {
+	if (event === void 0) return null;
+	if (event.type === "tool/result") {
+		const resultView = viewToolResult(event.data.message);
+		return {
+			type: "tool/result",
+			blocks: resultView.blocks,
+			facets: [{
+				label: "tool_call_id",
+				value: String(resultView.callId)
+			}, {
+				label: "status",
+				value: resultView.isError ? "error" : "completed"
+			}]
+		};
+	}
+	if (!TEXT_EVENT_TYPES.has(event.type)) return null;
+	const data = event.data;
+	const message = data.message ?? data;
+	const content = message.content;
+	if (!Array.isArray(content)) return null;
+	return {
+		type: event.type,
+		blocks: content,
+		facets: [{
+			label: "role",
+			value: String(message.role ?? data.role ?? "unknown")
+		}]
+	};
+}
+/**
+* Point at the servable seqs around a refused one.
+*
+* The card cites one pointer seq for a whole turn, so a reader that lands on a
+* `step/end` or `turn/start` between messages has no way to know which nearby
+* seqs are readable. Naming them turns a dead end into one retry.
+*/
+function nearestRecoverableHint(events, seq) {
+	const servable = events.filter((event) => event.type === "tool/result" || TEXT_EVENT_TYPES.has(event.type)).map((event) => Number(event.seq)).filter((value) => Number.isFinite(value));
+	if (servable.length === 0) return "this session has no recoverable events";
+	const before = servable.filter((value) => value < seq);
+	const after = servable.filter((value) => value > seq);
+	const nearest = [...before.length === 0 ? [] : [`previous recoverable seq ${String(before[before.length - 1])}`], ...after.length === 0 ? [] : [`next recoverable seq ${String(after[0])}`]];
+	const total = `recoverable events in session: ${String(servable.length)}`;
+	return nearest.length === 0 ? total : `${nearest.join("; ")}; ${total}`;
 }
 function resolvePositiveInteger(name, value, fallback) {
 	const resolved = value ?? fallback;
@@ -1380,7 +1451,7 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 	const semanticLines = semantics === void 0 ? [] : semanticBullets(semantics);
 	if (segments.length === 0 && delta.errorLines.length === 0 && semanticLines.length === 0) return null;
 	const span = cardSpan(delta);
-	const pointerSeq = delta.segments.filter((segment) => segment.kind !== "assistant").flatMap((segment) => segment.seqs).sort((a, b) => b - a)[0] ?? span.start;
+	const pointerSeq = delta.segments.flatMap((segment) => segment.seqs).sort((a, b) => b - a)[0] ?? span.start;
 	const pointer = sessionId === void 0 || span.start <= 0 ? "" : ` 原文: session://${sessionId}/event/${String(pointerSeq)}`;
 	const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。${pointer}`;
 	const errorLines = delta.errorLines.map((entry) => `- ${entry.line}`);

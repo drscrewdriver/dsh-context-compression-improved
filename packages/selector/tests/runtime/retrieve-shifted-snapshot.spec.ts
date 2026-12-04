@@ -91,13 +91,16 @@ describe('eventBySeq resolves by seq on every snapshot shape', () => {
   })
 })
 
-describe('turn-tail card recall pointer cites a tool/result', () => {
+describe('turn-tail card recall pointer cites a recoverable event', () => {
   /**
    * The card's `原文: session://…/event/N` pointer is the ONLY handle a reader
    * has on the shadowed original. It used to be `min(omittedSeqs)`, which is
-   * normally the turn's `turn/start` event — retrieve serves only
-   * `tool/result`, so every recall attempt threw. This pins the pointer to the
-   * newest tool-result segment instead.
+   * normally the turn's `turn/start` event — not servable, so every recall
+   * attempt threw. It then pointed at the newest tool result, which is servable
+   * but answers the wrong question: a real corpus run opened `event/922` (a
+   * tool result), then guessed `event/923` hoping for the closing answer and
+   * hit a `step/end`. The pointer is now the LAST recoverable seq the card
+   * stands for, and retrieve serves assistant/user text as well.
    */
   function deltaWith(omittedSeqs: readonly number[], segmentSeqs: readonly number[]): TurnDelta {
     return {
@@ -117,7 +120,7 @@ describe('turn-tail card recall pointer cites a tool/result', () => {
     }
   }
 
-  it('points at the newest tool-result segment, not the span start', () => {
+  it('points at the newest segment, not the span start', () => {
     // omittedSeqs[0] is the turn/start event; the tool results are 41 and 43.
     const card = buildTurnTailCard(deltaWith([40, 41, 42, 43], [41, 43]), undefined, undefined, 'sess-1')
     expect(card).not.toBeNull()
@@ -127,7 +130,9 @@ describe('turn-tail card recall pointer cites a tool/result', () => {
     expect(card?.endSeq).toBe(43)
   })
 
-  it('skips assistant-only segments when choosing the pointer', () => {
+  it('prefers the closing assistant message over an earlier tool result', () => {
+    // The reader of a turn card wants the turn's answer; assistant text is now
+    // recoverable, so the pointer can cite it directly.
     const delta: TurnDelta = {
       turn: 8,
       segments: [
@@ -141,7 +146,7 @@ describe('turn-tail card recall pointer cites a tool/result', () => {
       hasRichBlocks: false,
     }
     const card = buildTurnTailCard(delta, undefined, undefined, 'sess-2')
-    expect(/session:\/\/sess-2\/event\/(\d+)/u.exec(card?.text ?? '')?.[1]).toBe('12')
+    expect(/session:\/\/sess-2\/event\/(\d+)/u.exec(card?.text ?? '')?.[1]).toBe('20')
   })
 
   it('emits no pointer without a session id', () => {

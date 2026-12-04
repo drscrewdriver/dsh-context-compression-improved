@@ -12,6 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import {
   parseTailTrimRef,
@@ -45,6 +46,20 @@ export const Config: z<Config> = z.object({
 })
 
 const REF_PATTERN = /^session:\/\/([^/]+)\/event\/(\d+)$/
+/**
+ * Event types whose message text is recoverable by `event/N`.
+ *
+ * `tool/result` is the primary target (a compacted tool result is what the
+ * placeholder cites), but a turn-tail card promises "the original text is
+ * still in the log" for a WHOLE turn — including the assistant's closing
+ * answer, which is not a tool/result. Restricting recovery to tool/result made
+ * every attempt to open the answer fail with "event N is not a tool/result"
+ * (real corpus: the model read the card's span, guessed seq 923 = the answer,
+ * and the tool refused it). Text-bearing message events are therefore served
+ * too, and every other type gets a pointer to the nearest servable seq instead
+ * of a dead end.
+ */
+const TEXT_EVENT_TYPES: ReadonlySet<string> = new Set(['assistant/message', 'user/message'])
 const MAX_LINES = 1_000
 const DEFAULT_MAX_CHARS = 12_000
 const DEFAULT_MAX_SCAN_CHARS = 250_000
@@ -136,15 +151,20 @@ export function installContextCompressionRetrieve(ctx: Context, config: Config =
       // 按 seq 解析,不按数组下标:真实快照的 index 0 常是 seq-less session
       // header,整体后移一位;裸下标会取到相邻事件(如 seq 41)再因类型不符
       // 抛"event N is not a tool/result"(实机截图连续三次同一错误的根因)。
-      const event = eventBySeq(sessionEvents(exec.agent.session), seq)
-      if (event?.type !== 'tool/result') {
-        throw new Error(`${RUNTIME_TOOL_NAMES.RETRIEVE}: event ${String(seq)} is not a tool/result in the current session`)
+      const events = sessionEvents(exec.agent.session)
+      const event = eventBySeq(events, seq)
+      const recoverable = recoverableView(event)
+      if (recoverable === null) {
+        // A dead end is a defect, not a user error: the card advertised a turn
+        // span, so say WHICH seqs are servable instead of only refusing.
+        throw new Error(
+          `${RUNTIME_TOOL_NAMES.RETRIEVE}: event ${String(seq)} is not a recoverable text event `
+          + `(${event === undefined ? 'no such seq' : `type ${String(event.type)}`}); `
+          + nearestRecoverableHint(events, seq),
+        )
       }
       const maxLines = resolveMaxLines(args.max_lines)
-      // Generation-gated triple view: content blocks / error flag / call id
-      // move together across the 0.1.x envelope and the flat 0.2.0 message.
-      const resultView = viewToolResult(event.data.message)
-      const scan = scanBlocks(resultView.blocks as ContentBlock[], maxScanChars)
+      const scan = scanBlocks(recoverable.blocks, maxScanChars)
       const scannedLines = splitScannedLines(scan)
       const lines = scannedLines.lines
       const query = args.query
@@ -159,8 +179,8 @@ export function installContextCompressionRetrieve(ctx: Context, config: Config =
       const total = scan.complete ? String(lines.length) : `at least ${String(lines.length)}`
       const header = [
         `source: ${args.ref}`,
-        `tool_call_id: ${resultView.callId}`,
-        `status: ${resultView.isError ? 'error' : 'completed'}`,
+        `event: ${String(recoverable.type)} (seq ${String(seq)})`,
+        ...recoverable.facets.map(facet => `${facet.label}: ${facet.value}`),
         `lines: ${String(selected.start)}-${String(selected.end)} of ${total}`,
         scan.complete ? '' : 'note: source scan limit reached; later lines were not inspected',
         selected.partialLine === undefined
@@ -171,7 +191,7 @@ export function installContextCompressionRetrieve(ctx: Context, config: Config =
             ? 'note: additional source lines were omitted'
             : 'note: additional matching or neighboring lines were omitted'
           : '',
-        '--- original tool result ---',
+        `--- original ${recoverable.type} ---`,
       ].filter(Boolean).join('\n')
       const output = `${header}\n${selected.text}`
       const bounded = boundCodePoints(output, maxChars)
@@ -266,8 +286,78 @@ interface Selection {
   readonly partialLine?: number
 }
 
-function resolvePositiveInteger(name: string, value: number | undefined, fallback: number): number {
-  const resolved = value ?? fallback
+/** One recoverable event reduced to what the header prints. */
+interface RecoverableView {
+  readonly type: string
+  readonly blocks: readonly ContentBlock[]
+  readonly facets: readonly { readonly label: string; readonly value: string }[]
+}
+
+/**
+ * Reduce one event to its recoverable text view, or `null` when the event
+ * carries no readable message text.
+ *
+ * `tool/result` goes through the generation-gated triple view (content blocks,
+ * error flag and call id move together across the 0.1.x envelope and the flat
+ * 0.2.0 message). Text-bearing message events are served from their own
+ * `data.message` / `data.content` shape, because a turn-tail card's promise
+ * covers the whole turn — the closing assistant answer included.
+ */
+export function recoverableView(event: SessionEvent | undefined): RecoverableView | null {
+  if (event === undefined) return null
+  if (event.type === 'tool/result') {
+    const resultView = viewToolResult(event.data.message)
+    return {
+      type: 'tool/result',
+      blocks: resultView.blocks as ContentBlock[],
+      facets: [
+        { label: 'tool_call_id', value: String(resultView.callId) },
+        { label: 'status', value: resultView.isError ? 'error' : 'completed' },
+      ],
+    }
+  }
+  if (!TEXT_EVENT_TYPES.has(event.type)) return null
+  const data = event.data as unknown as {
+    message?: { role?: unknown; content?: unknown }
+    content?: unknown
+    role?: unknown
+  }
+  const message = data.message ?? data
+  const content = message.content
+  if (!Array.isArray(content)) return null
+  return {
+    type: event.type,
+    blocks: content as ContentBlock[],
+    facets: [
+      { label: 'role', value: String(message.role ?? data.role ?? 'unknown') },
+    ],
+  }
+}
+
+/**
+ * Point at the servable seqs around a refused one.
+ *
+ * The card cites one pointer seq for a whole turn, so a reader that lands on a
+ * `step/end` or `turn/start` between messages has no way to know which nearby
+ * seqs are readable. Naming them turns a dead end into one retry.
+ */
+export function nearestRecoverableHint(events: readonly SessionEvent[], seq: number): string {
+  const servable = events
+    .filter(event => event.type === 'tool/result' || TEXT_EVENT_TYPES.has(event.type))
+    .map(event => Number(event.seq))
+    .filter(value => Number.isFinite(value))
+  if (servable.length === 0) return 'this session has no recoverable events'
+  const before = servable.filter(value => value < seq)
+  const after = servable.filter(value => value > seq)
+  const nearest = [
+    ...(before.length === 0 ? [] : [`previous recoverable seq ${String(before[before.length - 1])}`]),
+    ...(after.length === 0 ? [] : [`next recoverable seq ${String(after[0])}`]),
+  ]
+  const total = `recoverable events in session: ${String(servable.length)}`
+  return nearest.length === 0 ? total : `${nearest.join('; ')}; ${total}`
+}
+
+function resolvePositiveInteger(name: string, value: number | undefined, fallback: number): number {  const resolved = value ?? fallback
   if (!Number.isSafeInteger(resolved) || resolved <= 0) {
     throw new TypeError(`tool-context-retrieve: ${name} must be a positive safe integer`)
   }
