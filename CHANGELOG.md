@@ -1,4 +1,22 @@
 # Changelog
+## 0.21.2 (2026-12-04)
+
+> Bug-fix release on top of `0.21.0`. Also records `0.21.1`, which was published to npm **without a git source**: its `gitHead` (`b9f4e36`) exists in no clone, no tag and no dangling object of this repository. `0.21.2` re-establishes a traceable commit that carries everything `0.21.1` shipped **plus** the compression-recovery fix it was missing.
+
+### Fixed
+
+- **`context_compression_retrieve` rejected valid references.** The tool resolved an event ref by indexing the session-event array with the sequence number (`sessionEvents(session)[seq]`). The array index equals the sequence number only while the log starts at seq 0 with no gaps; on a shifted snapshot every later event sits one slot further, so a ref that named a real `tool/result` resolved to a different event and threw `event <n> is not a tool/result`. All seq-keyed lookups now go through `eventBySeq`, which matches on the event's own `seq`: `runtime/retrieve.ts`, `runtime/tail-trim.ts` (`validatePublishedTailTrim`), `runtime/shallow-tools.ts`, `runtime/turn-tail/card.ts`, `runtime/tokenpilot/locator.ts`, `runtime/tokenpilot/read-state.ts`, `pruner/session.ts`. Two of those sites also used `events.length` as a **seq** bound — an array length is not a sequence bound once the log is shifted; both now bound on the highest observed `seq`.
+- **Turn-tail cards pointed at the span start instead of a recoverable event.** `buildTurnTailCard` emitted `session://<id>/event/<span.start>`, which is the first sequence in the compressed span and need not be a `tool/result`. The pointer now uses the first sequence in the span that a `retrieve` can actually read, falling back to the span start only when the span holds no recoverable event.
+- **`sessionId` attribution on side-channel calls.** The passthrough published in `0.21.1` was re-implemented locally as an `overrides.sessionId` field that **no call site ever set**, so the host stream lost the session id again. The transport now resolves it from the host `agent` service (the shape `0.21.1` shipped) with the explicit override still winning, so the estimator, advisor, fold and digest channels all forward an id without threading one through every caller.
+
+### Added
+
+- `tests/runtime/retrieve-shifted-snapshot.spec.ts`: pins the shifted-snapshot resolution for `retrieve`, TailTrim manifest validation and turn-tail card pointers. Each case was verified to go red against the array-index implementation.
+
+### Version carriers
+
+- root `package.json` / `packages/selector/package.json` / `packages/selector/dsh.plugin.json` / `STAR_VERSION` — all `0.21.2`.
+
 ## 0.21.0 (2026-12-04)
 
 > Stable promotion of `0.21.0-rc.2` (dist-tag `latest` moves from `0.20.0`; `rc` retains `0.21.0-rc.2`) · git tag `v0.21.0`. Source is byte-identical to the rc.2 tag; only the version carriers and this release record change.
