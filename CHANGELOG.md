@@ -1,4 +1,13 @@
 # Changelog
+## 0.22.0-rc.3 (2026-12-06)
+
+> RC3: synchronizes the Chinese README and CHANGELOG with the recall-hardening contract. No behavioral change — rc.1 and rc.2 already carry the tool changes and the audit. Kept as a distinct rc node so the release chain has three reviewable checkpoints.
+
+### Changed
+
+- `README.zh.md`: added the recall section (parameters, match disclosure, trust frame, repeat note, classified refusals), mirroring the English README.
+- `CHANGELOG.zh.md`: added the 0.22.0 recall-hardening entry (the localized changelogs had not been updated since 0.21.0-rc.2).
+
 ## 0.22.0-rc.2 (2026-12-06)
 
 > RC2: adds the multi-term A/B measurement to the recall audit and records the §17 before/after report. No behavioral change to the tool itself — rc.1 already carries the full hardening.
