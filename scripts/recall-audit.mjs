@@ -140,7 +140,9 @@ function auditLog(text) {
       continue
     }
     if (record.type === 'tool/call') {
-      calls.set(String(record.data?.callId), String(record.data?.name ?? ''))
+      const callId = String(record.data?.callId)
+      calls.set(callId, String(record.data?.name ?? ''))
+      calls.set(`args:${callId}`, String(record.data?.arguments ?? record.data?.args ?? ''))
       continue
     }
     if (record.type !== 'tool/result') continue
@@ -150,10 +152,14 @@ function auditLog(text) {
     const resultText = Array.isArray(blocks)
       ? blocks.filter(block => block?.type === 'text').map(block => block.text).join('\n')
       : ''
+    // Recover the original arguments from the paired tool/call when present,
+    // so the multi-term A/B split can be measured without a second index.
+    const callRecord = calls.get(`args:${callId}`)
     verdicts.push({
       callId,
       at: Number(record.time) || 0,
       verdict: classify(resultText),
+      query: callRecord,
     })
   }
   return verdicts
@@ -179,12 +185,45 @@ function printSummary(label, summary) {
   return ratio
 }
 
+/**
+ * Split queries into multi-term / single-term / direct (no query) and print
+ * the hit rate per group. This is the §17 A/B: a multi-term query used to be
+ * an exact-substring lookup, so a spaced query almost always returned
+ * `[no matches]`; the fallback modes should now land a disclosed hit.
+ */
+function printMultiTermAB(verdicts) {
+  const groups = new Map([['multi-term', []], ['single-term', []], ['direct (no query)', []]])
+  for (const entry of verdicts) {
+    let raw = entry.query
+    if (typeof raw !== 'string') raw = ''
+    let parsed = {}
+    try {
+      parsed = JSON.parse(raw)
+    } catch { /* a non-JSON argument string is treated as no query */ }
+    const query = typeof parsed.query === 'string' ? parsed.query.trim() : ''
+    const bucket = query === ''
+      ? 'direct (no query)'
+      : (/\s/u.test(query) ? 'multi-term' : 'single-term')
+    groups.get(bucket).push(entry)
+  }
+  console.log('query A/B (hit = ok verdict, not no-match/error):')
+  for (const [label, rows] of groups) {
+    if (rows.length === 0) continue
+    const hits = rows.filter(entry => entry.verdict === CLASSES.OK).length
+    const misses = rows.filter(entry => isNoMatch(entry.verdict)).length
+    const errors = rows.length - hits - misses
+    const rate = ((hits / rows.length) * 100).toFixed(1)
+    console.log(`  ${label}: ${String(rows.length)} calls — ${String(hits)} hit / ${String(misses)} no-match / ${String(errors)} error (hit rate ${rate}%)`)
+  }
+}
+
 function runExpect(json) {
   const rows = JSON.parse(readFileSync(json, 'utf8'))
   const retrieves = rows.filter(row => row.name === RETRIEVE)
-  const verdicts = retrieves.map(row => ({ callId: row.file, verdict: classify(row.res) }))
+  const verdicts = retrieves.map(row => ({ callId: row.file, verdict: classify(row.res), query: row.args }))
   const summary = summarize(verdicts)
   printSummary('--expect', summary)
+  printMultiTermAB(verdicts)
   return summary
 }
 

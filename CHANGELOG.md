@@ -1,4 +1,13 @@
 # Changelog
+## 0.22.0-rc.2 (2026-12-06)
+
+> RC2: adds the multi-term A/B measurement to the recall audit and records the §17 before/after report. No behavioral change to the tool itself — rc.1 already carries the full hardening.
+
+### Added
+
+- `scripts/recall-audit.mjs` now splits recall calls into multi-term / single-term / direct groups and prints a per-group hit rate (`query A/B`). On the frozen 67-call sample: multi-term 11 calls — 3 hit / 2 no-match / 6 error (27.3% hit rate) versus single-term 13/16 (81.3%) and direct 31/40 (77.5%). This is the measured justification for the multi-term fallback that rc.1 shipped.
+- `notes/cci-vs-live-compact-vs-billion-context.md` §17: before/after report with the post-fix window measurement (7 calls, 0.0% no-match+error) and the multi-term A/B table.
+
 ## 0.22.0-rc.1 (2026-12-06)
 
 > Release candidate 1 of the recall-surface hardening (plan `cci-recall-hardening`). No storage change: the tool still reads the append-only session log. What changes is that a recall is now *executable, disclosed, and bounded* — and that a miss is an answer instead of a dead end.
