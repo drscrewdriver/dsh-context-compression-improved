@@ -1,4 +1,10 @@
 # Changelog
+## 0.22.0 (2026-12-06)
+
+> Stable promotion of `0.22.0-rc.3` (dist-tag `latest` moves from `0.21.3`; `rc` retains `0.22.0-rc.3`) · git tag `v0.22.0`. Source is byte-identical to the rc.3 tag; only the version carriers, `publishConfig.tag` and this release record change.
+
+All rc.1–rc.3 notes apply: disclosed multi-term query fallback, classified refusals, clamped `start_line`, untrusted-data trust frame, pinned `to_file`, actionable recall sentences on cards, the multi-term A/B audit and the §17 before/after report.
+
 ## 0.22.0-rc.3 (2026-12-06)
 
 > RC3: synchronizes the Chinese README and CHANGELOG with the recall-hardening contract. No behavioral change — rc.1 and rc.2 already carry the tool changes and the audit. Kept as a distinct rc node so the release chain has three reviewable checkpoints.
