@@ -153,4 +153,12 @@ describe('turn-tail card recall pointer cites a recoverable event', () => {
     const card = buildTurnTailCard(deltaWith([40, 41], [41]), undefined, undefined, undefined)
     expect(card?.text).not.toContain('session://')
   })
+
+  it('phrases the pointer as a callable recall sentence, not a bare handle', () => {
+    const card = buildTurnTailCard(deltaWith([40, 41], [41]), undefined, undefined, 'sess-3')
+    // The ref alone was read but never opened; the sentence names the tool and
+    // the exact call shape so the next step is unambiguous.
+    expect(card?.text).toContain('context_compression_retrieve(ref="session://sess-3/event/41"')
+    expect(card?.head.startsWith('CCI turn 尾卡')).toBe(true)
+  })
 })

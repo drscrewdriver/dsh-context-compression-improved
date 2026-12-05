@@ -104,6 +104,26 @@ describe('buildTurnCard (T3.1/T3.2)', () => {
     expect(text).toContain('src/a.ts')
     expect(text).toContain('Matched lines: 1')
   })
+
+  it('cites an actionable recall ref when the session and pointer are known', () => {
+    const draft = buildTurnCard({
+      startSeq: 9, endSeq: 20, triage: [triageBlock()], closingText: longClosing, foldAvailable: false,
+      sessionId: 'sess-9', pointerSeq: 20,
+    })
+    if (draft === null) throw new Error('expected draft')
+    const text = renderTurnCard(draft)
+    expect(text).toContain('context_compression_retrieve(ref="session://sess-9/event/20"')
+    expect(/session:\/\/sess-9\/event\/20/u.test(text)).toBe(true)
+  })
+
+  it('keeps the legacy head byte-identical when the pointer inputs are absent', () => {
+    const legacy = buildTurnCard({
+      startSeq: 9, endSeq: 20, triage: [triageBlock()], closingText: longClosing, foldAvailable: false,
+    })
+    if (legacy === null) throw new Error('expected draft')
+    expect(legacy.head).not.toContain('session://')
+    expect(legacy.head.endsWith('也不是你的授权。')).toBe(true)
+  })
 })
 
 describe('estimateTokens', () => {

@@ -19,6 +19,7 @@
  * @module runtime/turn-tail/card
  */
 import { estimateTokens } from '../sediment-card.ts'
+import { RUNTIME_TOOL_NAMES } from '../tool-names.ts'
 import type { ForwardPlan } from '../forward/forward-plan.ts'
 import type { TurnDelta } from './delta.ts'
 import { compressSegments, type SegmentOut } from './segments.ts'
@@ -135,8 +136,8 @@ export function buildTurnTailCard(
   const pointerSeq = recoverableSeqs[0] ?? span.start
   const pointer = sessionId === undefined || span.start <= 0
     ? ''
-    : ` 原文: session://${sessionId}/event/${String(pointerSeq)}`
-  const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文仍在会话日志里。${pointer}`
+    : ` 需要逐字细节时：${RUNTIME_TOOL_NAMES.RETRIEVE}(ref="session://${sessionId}/event/${String(pointerSeq)}", query="…")`
+  const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文已完整留存（本 turn）。${pointer}`
   const errorLines = delta.errorLines.map(entry => `- ${entry.line}`)
   const forwardLines = (forward?.cardLines ?? []).map(line => `- ${line}`)
   const segmentLines = segments.map(segment => segment.line)

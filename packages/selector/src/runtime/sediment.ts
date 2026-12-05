@@ -209,6 +209,10 @@ export class SedimentOrchestrator {
       foldAvailable: foldReady,
       ...(foldText === undefined ? {} : { foldText }),
       minClosingTokens: settings.minClosingTokens,
+      // A card that cannot be opened is a dead end: cite the session and the
+      // span's last seq so the head carries a real recall handle.
+      sessionId,
+      pointerSeq: plan.endSeq,
     })
     if (draft === null) {
       this.options.onSkip?.(sessionId, 'tier-skip')
