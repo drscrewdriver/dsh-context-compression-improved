@@ -1,4 +1,21 @@
 # Changelog
+## 0.22.1 (2026-12-08)
+
+> Fix: the forward view (后续任务) had **never** produced a single plan on any host, and a session that never opened its own board now borrows one — labelled.
+
+### Fixed
+
+- **`progressAnchor` was always read as absent.** The provider registered a *factory* (`ctx.provide('progressAnchor', () => anchorApi)`); cordis stores a provided value verbatim (`lib/index.js:799`, `get` → `getTraceable` at `:84`) and never invokes a function. Consumers therefore received a `function`, `asRecord(service)` was `undefined`, and every read ended in `onSkip('service-absent')`. Live evidence before the fix: 320/320 forward trace records `skipped: "service-absent"`, zero cards with a `后续任务` section. Fixed on both sides: the provider now provides the object, and this package unwraps a function once (`resolveAnchorService`) so an already-installed older provider also works. Tests: a factory-shaped provider now yields a plan (this assertion is red without the unwrap).
+
+### Added
+
+- **Cross-session fallback.** When — and only when — this session's read ends in `board-disabled`, the reader borrows the most recently active OPEN board from `list()` (`updatedAt` descending, up to 3 candidates, first one with content wins). A borrowed view is labelled on both surfaces: the card's first bullet reads `来自会话 session-xxxxxxxx 的进度板（当前会话未开板）` and the prompt block carries a `[session-xxxxxxxx]` prefix, still within the 280-char cap. `forward.fromSessionId` records the source in the trace. Absence / version mismatch / malformed skeleton never fall back, and `list()` is never called while this session's own board is open (spy-counted).
+- Tests: 8 new cases across `forward-plan.spec.ts` (factory unwrap, fallback ordering, own-board `list()` count 0, no-borrow paths, cap preservation) and `forward-section.spec.ts` (borrowed plan renders the source line and still counts as a `forward` section). Byte-identity of the card without a forward view is unchanged.
+
+### Changed
+
+- `README.md` / `README.zh.md`: forward section documents the fallback, its label and the `forward.fromSessionId` trace field.
+
 ## 0.22.0 (2026-12-06)
 
 > Stable promotion of `0.22.0-rc.3` (dist-tag `latest` moves from `0.21.3`; `rc` retains `0.22.0-rc.3`) · git tag `v0.22.0`. Source is byte-identical to the rc.3 tag; only the version carriers, `publishConfig.tag` and this release record change.

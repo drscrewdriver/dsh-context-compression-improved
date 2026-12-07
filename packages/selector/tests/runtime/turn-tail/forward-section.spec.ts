@@ -14,7 +14,7 @@ import {
 } from '../../../src/runtime/turn-tail/card.ts'
 import { computeTurnDelta } from '../../../src/runtime/turn-tail/delta.ts'
 import { planAndPublishTurnTail } from '../../../src/runtime/turn-tail/index.ts'
-import { buildForwardPlan, type ForwardPlan } from '../../../src/runtime/forward/forward-plan.ts'
+import { buildForwardPlan, readForwardPlan, type ForwardPlan } from '../../../src/runtime/forward/forward-plan.ts'
 
 function deltaOf(size: number) {
   return computeTurnDelta([
@@ -74,6 +74,45 @@ describe('turn-tail forward section', () => {
   it('caps at four lines so the section cannot bloat the card', () => {
     const plan = forwardOf(Array.from({ length: 9 }, (_, index) => `待办 ${String(index)}`))
     expect((plan as NonNullable<typeof plan>).cardLines.length).toBeLessThanOrEqual(4)
+  })
+
+  it('labels a borrowed cross-session plan and still counts as a forward section', () => {
+    const closed = (sid: string) => ({
+      version: 1,
+      sessionId: sid,
+      revision: 0,
+      updatedAt: 0,
+      board: { enabled: false, summary: { total: 0, done: 0, percent: 0 }, inFlight: [] },
+      time: { startedAt: 0, steps: 0, etaBasis: 'none' },
+    })
+    const borrowed = {
+      version: 1,
+      sessionId: 'session-4566b3e2-aaaa-bbbb',
+      revision: 3,
+      updatedAt: 5,
+      board: {
+        enabled: true,
+        summary: { total: 4, done: 1, doing: 1, todo: 2, blocked: 0, percent: 25 },
+        inFlight: [{ id: 'a', title: '发正式 0.22.1', status: 'doing', percent: 40, current: '', next: '跑全量门禁' }],
+      },
+      time: { startedAt: 0, steps: 2, etaBasis: 'none' },
+    }
+    const plan = readForwardPlan({
+      get: () => ({
+        version: 1,
+        get: (sid: string) => closed(sid),
+        handoff: () => ({ nextItems: ['发正式 0.22.1'], inFlight: [], filesTouched: [] }),
+        list: () => [borrowed],
+      }),
+    }, 'session-own') as ForwardPlan
+    expect(plan.provenance.fromSessionId).toBe('session-4566b3e2-aaaa-bbbb')
+
+    const card = buildTurnTailCard(deltaOf(4_000), undefined, undefined, 'session-own', plan)!
+    const text = renderTurnTailCard(card)
+    expect(card.forwardLines[0]).toBe('- 来自会话 session-4566b3e2 的进度板（当前会话未开板）')
+    expect(cardSectionsOf(card)).toContain('forward')
+    expect(text).toContain(FORWARD_HEADING)
+    expect(text).toContain('来自会话 session-4566b3e2')
   })
 
   it('cannot buy its own way in: a section that outgrows its span is refused', () => {

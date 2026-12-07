@@ -16,6 +16,7 @@ import {
   createForwardPromptMemo,
   FORWARD_LIMITS,
   readForwardPlan,
+  resolveAnchorService,
   sanitizePath,
   type ForwardPlan,
 } from '../../../src/runtime/forward/forward-plan.ts'
@@ -303,6 +304,162 @@ describe('readForwardPlan', () => {
     expect(readForwardPlan({
       get: () => ({ version: 1, get: () => anchorOf({ board: { enabled: false, summary: { total: 0, done: 0, percent: 0 }, inFlight: [] } }) }),
     }, 's1')).toBeNull()
+  })
+})
+
+/** The anchor a session that never opened its board has. */
+const CLOSED_BOARD = { enabled: false, summary: { total: 0, done: 0, percent: 0 }, inFlight: [] }
+
+function closedAnchorOf(sid: string): Record<string, unknown> {
+  return anchorOf({ sessionId: sid, revision: 0, updatedAt: 0, board: CLOSED_BOARD })
+}
+
+function openAnchorOf(sid: string, updatedAt: number): Record<string, unknown> {
+  return anchorOf({ sessionId: sid, updatedAt })
+}
+
+describe('resolveAnchorService', () => {
+  it('passes an object straight through', () => {
+    const svc = { version: 1, get: () => anchorOf() }
+    expect(resolveAnchorService({ get: () => svc })).toBe(svc)
+  })
+
+  it('invokes a factory: progress-union <= 0.11.1 registered `() => api`', () => {
+    const svc = { version: 1, get: () => anchorOf(), handoff: () => REAL_HANDOFF }
+    expect(resolveAnchorService({ get: () => () => svc })).toBe(svc)
+  })
+
+  it('returns undefined for absence, a throwing get and a throwing factory', () => {
+    expect(resolveAnchorService({ get: () => undefined })).toBeUndefined()
+    expect(resolveAnchorService({ get: () => { throw new Error('absent') } })).toBeUndefined()
+    expect(resolveAnchorService({ get: () => (() => { throw new Error('boom') }) as never })).toBeUndefined()
+  })
+})
+
+describe('readForwardPlan — factory-shaped provider', () => {
+  it('reads a plan when the provider registered a factory instead of the object', () => {
+    const plan = readForwardPlan({
+      get: () => () => ({ version: 1, get: () => anchorOf(), handoff: () => REAL_HANDOFF }),
+    }, 's1') as ForwardPlan
+    expect(plan).not.toBeNull()
+    expect(plan.provenance.source).toBe('handoff')
+    expect(plan.pending).toContain(REAL_NEXT_ITEMS[0])
+    expect(plan.provenance.fromSessionId).toBeUndefined()
+  })
+
+  it('still reports a throwing factory as an absent service', () => {
+    const reasons: string[] = []
+    const plan = readForwardPlan({ get: () => (() => { throw new Error('boom') }) as never }, 's1',
+      reason => { reasons.push(reason) })
+    expect(plan).toBeNull()
+    expect(reasons).toEqual(['service-absent'])
+  })
+})
+
+describe('readForwardPlan — cross-session fallback', () => {
+  it('never calls list() when this session board is open', () => {
+    let listCalls = 0
+    const plan = readForwardPlan({
+      get: () => ({
+        version: 1,
+        get: () => anchorOf(),
+        handoff: () => REAL_HANDOFF,
+        list: () => {
+          listCalls += 1
+          return [openAnchorOf('session-other', 9)]
+        },
+      }),
+    }, 's1') as ForwardPlan
+    expect(plan.provenance.fromSessionId).toBeUndefined()
+    expect(listCalls).toBe(0)
+  })
+
+  it('borrows the most recently updated OPEN board and labels it', () => {
+    const plan = readForwardPlan({
+      get: () => ({
+        version: 1,
+        get: (sid: string) => closedAnchorOf(sid),
+        handoff: () => REAL_HANDOFF,
+        list: () => [
+          openAnchorOf('session-older', 100),
+          openAnchorOf('session-newest', 300),
+          openAnchorOf('session-middle', 200),
+        ],
+      }),
+    }, 'session-own', () => undefined) as ForwardPlan
+    expect(plan).not.toBeNull()
+    expect(plan.provenance.fromSessionId).toBe('session-newest')
+    expect(plan.cardLines[0]).toBe('来自会话 session-newest 的进度板（当前会话未开板）')
+    expect(plan.promptText.startsWith('[session-newest]')).toBe(true)
+    expect(plan.provenance.promptChars).toBe(plan.promptText.length)
+  })
+
+  it('skips closed and foreign-version boards, and never borrows its own', () => {
+    const plan = readForwardPlan({
+      get: () => ({
+        version: 1,
+        get: (sid: string) => closedAnchorOf(sid),
+        handoff: () => REAL_HANDOFF,
+        list: () => [
+          { ...openAnchorOf('session-own', 900) },
+          { ...openAnchorOf('session-wrong-version', 800), version: 2 },
+          { ...openAnchorOf('session-closed', 700), board: CLOSED_BOARD },
+          { ...openAnchorOf('session-usable', 50) },
+        ],
+      }),
+    }, 'session-own') as ForwardPlan
+    expect(plan.provenance.fromSessionId).toBe('session-usable')
+  })
+
+  it('returns null and keeps reporting board-disabled when no board can be borrowed', () => {
+    const cases = [
+      // list() absent
+      { version: 1, get: (sid: string) => closedAnchorOf(sid) },
+      // list() throws
+      { version: 1, get: (sid: string) => closedAnchorOf(sid), list: () => { throw new Error('boom') } },
+      // every board closed
+      { version: 1, get: (sid: string) => closedAnchorOf(sid), list: () => [{ ...openAnchorOf('session-a', 1), board: CLOSED_BOARD }] },
+    ]
+    for (const svc of cases) {
+      const reasons: string[] = []
+      const plan = readForwardPlan({ get: () => svc }, 'session-own', reason => { reasons.push(reason) })
+      expect(plan).toBeNull()
+      expect(reasons).toEqual(['board-disabled'])
+    }
+  })
+
+  it('does not borrow for absence, version mismatch or a malformed skeleton', () => {
+    /** A service that would answer a fallback, so the count proves it was not asked. */
+    const withList = (base: Record<string, unknown>) => ({
+      ...base,
+      list: () => { throw new Error('list must not be called') },
+    })
+    const scenarios: Array<Record<string, unknown>> = [
+      withList({ version: 2, get: () => anchorOf() }),
+      withList({ version: 1 }),
+      withList({ version: 1, get: () => null }),
+      withList({ version: 1, get: () => ({ version: 9 }) }),
+    ]
+    for (const svc of scenarios) {
+      expect(() => readForwardPlan({ get: () => svc }, 's1')).not.toThrow()
+      expect(readForwardPlan({ get: () => svc }, 's1')).toBeNull()
+    }
+  })
+
+  it('keeps the prompt and the card inside their hard caps when borrowing', () => {
+    const longItems = Array.from({ length: FORWARD_LIMITS.pending }, () => 'x'.repeat(FORWARD_LIMITS.itemMax))
+    const plan = readForwardPlan({
+      get: () => ({
+        version: 1,
+        get: (sid: string) => closedAnchorOf(sid),
+        handoff: () => ({ nextItems: longItems, inFlight: [], filesTouched: [] }),
+        list: () => [openAnchorOf('session-verbose', 5)],
+      }),
+    }, 'session-own') as ForwardPlan
+    expect(plan).not.toBeNull()
+    expect(plan.promptText.length).toBeLessThanOrEqual(FORWARD_LIMITS.promptChars)
+    expect(plan.cardLines.length).toBeLessThanOrEqual(FORWARD_LIMITS.cardLines)
+    expect(plan.cardLines[0]).toContain('当前会话未开板')
   })
 })
 

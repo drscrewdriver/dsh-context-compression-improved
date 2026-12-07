@@ -63,6 +63,13 @@ export interface ForwardProvenance {
   readonly promptChars: number
   /** Set when nothing was produced; the plan itself is then null. */
   readonly skipped?: ForwardSkipReason
+  /**
+   * Set only when the view was BORROWED from another session: this session's
+   * board was never opened, so the reader fell back to the most recently
+   * active board among the registered sessions. The card and the prompt say
+   * so explicitly — a borrowed expectation must never pass as this session's.
+   */
+  readonly fromSessionId?: string
 }
 
 /** The forward view handed to the card, the prompt and the trace log. */
@@ -327,16 +334,185 @@ export function buildForwardPlan(
 interface ForwardAnchorService {
   readonly version?: unknown
   get?: (sessionId: string) => unknown
+  list?: (atMs?: number) => unknown
   handoff?: (sessionId: string) => unknown
   archive?: (sessionId: string) => unknown
 }
 
 /**
+ * How many foreign boards one fallback read may build.
+ *
+ * `list()` builds an anchor per registered session, and `archiveViewOf` caches
+ * its head, so a handful is cheap — but "a handful" has to be a constant, or a
+ * host with many boards pays for every one of them on every turn/end.
+ */
+const FALLBACK_CANDIDATES = 3
+
+/**
+ * Read the anchor service, tolerating a provider that registered a FACTORY.
+ *
+ * cordis stores a provided value verbatim (`lib/index.js:799`) and `get` only
+ * traces objects that carry a tracker, so a provider written as
+ * `provide(name, () => api)` hands consumers a FUNCTION. progress-union
+ * <= 0.11.1 did exactly that; this unwrap keeps an already-shipped consumer
+ * working against it. Remove once the fixed provider (0.11.2+) is everywhere.
+ * @param ctx - the plugin context (only `get` is used).
+ * @returns the service value, or undefined when it is absent or unreadable.
+ */
+export function resolveAnchorService(
+  ctx: { get: (key: string) => unknown },
+): unknown {
+  let raw: unknown
+  try {
+    raw = ctx.get('progressAnchor')
+  } catch {
+    return undefined
+  }
+  if (typeof raw !== 'function') return raw
+  try {
+    return (raw as () => unknown)()
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The handoff view of one session: the service's own reader, then the archive
+ * reader, then whatever the anchor snapshot carried.
+ * @param svc - the anchor service.
+ * @param sid - the session id as a string.
+ * @param snap - that session's anchor record, for the last-resort read.
+ * @returns the handoff object, or undefined.
+ */
+function handoffOf(
+  svc: ForwardAnchorService,
+  sid: string,
+  snap: Record<string, unknown>,
+): unknown {
+  try {
+    const direct = svc.handoff?.(sid)
+    if (direct !== undefined && direct !== null) return direct
+    const archiveView = asRecord(svc.archive?.(sid))
+    return archiveView?.handoff
+  } catch {
+    return snap.archive === undefined ? undefined : asRecord(snap.archive)?.handoff
+  }
+}
+
+/**
+ * One session's forward view, with its skip reason CAPTURED rather than
+ * reported: a fallback attempt must not log the failures it then repairs.
+ * @param svc - the anchor service.
+ * @param sid - the session id as a string.
+ * @param capture - receives the first reason nothing was produced.
+ * @returns the plan, or null.
+ */
+function readOne(
+  svc: ForwardAnchorService,
+  sid: string,
+  capture: (reason: ForwardSkipReason) => void,
+): ForwardPlan | null {
+  let anchor: unknown
+  try {
+    anchor = svc.get?.(sid)
+  } catch {
+    capture('skeleton-invalid')
+    return null
+  }
+  const snap = asRecord(anchor)
+  if (snap === undefined) {
+    capture('skeleton-invalid')
+    return null
+  }
+  if (snap.version !== SUPPORTED_ANCHOR_VERSION) {
+    capture('version-mismatch')
+    return null
+  }
+  return buildForwardPlan(snap, handoffOf(svc, sid, snap), capture)
+}
+
+/** `session-` + the first 8 characters of the id — short enough for one line. */
+function shortSessionId(sid: string): string {
+  const bare = sid.startsWith('session-') ? sid.slice('session-'.length) : sid
+  return `session-${bare.slice(0, 8)}`
+}
+
+/**
+ * Re-label a borrowed plan so neither the card nor the prompt can pass another
+ * session's expectations off as this session's.
+ *
+ * The source line takes the first card slot (the view still stops at
+ * `cardLines`) and the prompt gets a `[session-xxxxxxxx]` prefix, re-trimmed to
+ * the same hard cap.
+ * @param plan - the plan built from the foreign anchor.
+ * @param sid - the session it was borrowed FROM.
+ * @returns the relabelled plan.
+ */
+function withSource(plan: ForwardPlan, sid: string): ForwardPlan {
+  const short = shortSessionId(sid)
+  const promptText = trimBlock(`[${short}] ${plan.promptText}`, FORWARD_LIMITS.promptChars)
+  const cardLines = [
+    `来自会话 ${short} 的进度板（当前会话未开板）`,
+    ...plan.cardLines,
+  ].slice(0, FORWARD_LIMITS.cardLines)
+  return {
+    ...plan,
+    promptText,
+    cardLines,
+    provenance: { ...plan.provenance, promptChars: promptText.length, fromSessionId: sid },
+  }
+}
+
+/**
+ * Borrow the most recently active OPEN board from another session.
+ *
+ * Only enabled boards whose anchor version matches are considered, ordered by
+ * the anchor's own `updatedAt` (newest first, session id breaking ties), and at
+ * most `FALLBACK_CANDIDATES` of them are built. The first candidate that yields
+ * a plan wins; a candidate with nothing to say is skipped, not reported.
+ * @param svc - the anchor service.
+ * @param ownSid - this session's id, never eligible as a source.
+ * @returns the relabelled plan, or null when no other board has anything.
+ */
+function readFallback(svc: ForwardAnchorService, ownSid: string): ForwardPlan | null {
+  if (typeof svc.list !== 'function') return null
+  let anchors: unknown
+  try {
+    anchors = svc.list(Date.now())
+  } catch {
+    return null
+  }
+  if (!Array.isArray(anchors)) return null
+  const candidates = anchors
+    .map(asRecord)
+    .filter((a): a is Record<string, unknown> => a !== undefined
+      && a.version === SUPPORTED_ANCHOR_VERSION
+      && String(a.sessionId) !== ownSid
+      && asRecord(a.board)?.enabled === true)
+    .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)
+      || String(a.sessionId).localeCompare(String(b.sessionId)))
+    .slice(0, FALLBACK_CANDIDATES)
+  for (const snap of candidates) {
+    const sid = String(snap.sessionId)
+    const plan = buildForwardPlan(snap, handoffOf(svc, sid, snap))
+    if (plan !== null) return withSource(plan, sid)
+  }
+  return null
+}
+
+/**
  * Read the forward view of one session through the host's service registry.
  *
- * `ctx.get` on an absent service may throw depending on the host build, and the
- * provider is an optional plugin, so every path is guarded. The function is
- * synchronous: `turn/end` must never wait on anything.
+ * The function is a pure synchronous read: `turn/end` must never wait on
+ * anything, and it never writes to the board.
+ *
+ * A session whose board was never opened has no expectation of its own — that
+ * is the common case on a host where only one session ever ran the board. Only
+ * then (and only then) does the reader borrow another session's OPEN board, and
+ * the borrow is labelled on both the card and the prompt. Absence, a foreign
+ * version and a malformed skeleton are NOT repairable by borrowing: they are
+ * reported as they are, because pooling unrelated boards would dilute this
+ * turn's focus with somebody else's.
  * @param ctx - the plugin context (only `get` is used).
  * @param sid - the session id as a string.
  * @param onSkip - receives the reason when nothing was produced (for the trace).
@@ -347,13 +523,7 @@ export function readForwardPlan(
   sid: string,
   onSkip?: (reason: ForwardSkipReason) => void,
 ): ForwardPlan | null {
-  let service: unknown
-  try {
-    service = ctx.get('progressAnchor')
-  } catch {
-    onSkip?.('service-absent')
-    return null
-  }
+  const service = resolveAnchorService(ctx)
   const api = asRecord(service)
   if (api === undefined) {
     onSkip?.('service-absent')
@@ -363,38 +533,23 @@ export function readForwardPlan(
     onSkip?.('version-mismatch')
     return null
   }
-  if (typeof (service as ForwardAnchorService).get !== 'function') {
+  const svc = service as ForwardAnchorService
+  if (typeof svc.get !== 'function') {
     onSkip?.('skeleton-invalid')
-    return null
-  }
-  let anchor: unknown
-  try {
-    anchor = (service as ForwardAnchorService).get?.(sid)
-  } catch {
-    onSkip?.('skeleton-invalid')
-    return null
-  }
-  const snap = asRecord(anchor)
-  if (snap === undefined) {
-    onSkip?.('skeleton-invalid')
-    return null
-  }
-  if (snap.version !== SUPPORTED_ANCHOR_VERSION) {
-    onSkip?.('version-mismatch')
     return null
   }
 
-  let handoff: unknown
-  try {
-    handoff = (service as ForwardAnchorService).handoff?.(sid)
-    if (handoff === undefined || handoff === null) {
-      const archiveView = asRecord((service as ForwardAnchorService).archive?.(sid))
-      handoff = archiveView?.handoff
-    }
-  } catch {
-    handoff = snap.archive === undefined ? undefined : asRecord(snap.archive)?.handoff
+  let reason: ForwardSkipReason | undefined
+  const capture = (next: ForwardSkipReason): void => { reason ??= next }
+  const own = readOne(svc, sid, capture)
+  if (own !== null) return own
+  // Only "this session never opened its board" is fixable across sessions.
+  if (reason === 'board-disabled') {
+    const borrowed = readFallback(svc, sid)
+    if (borrowed !== null) return borrowed
   }
-  return buildForwardPlan(snap, handoff, onSkip)
+  if (reason !== undefined) onSkip?.(reason)
+  return null
 }
 
 /** Compact record for the turn-tail index line (content-free by construction). */

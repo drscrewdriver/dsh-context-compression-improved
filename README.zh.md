@@ -154,6 +154,10 @@
 
 任一前置不满足即整段缺席、卡片与提示词逐字退回旧形状（fail-open）：服务未装、`version !== 1`、骨架缺字段、`board.enabled !== true`、或清洗后没有任何可说的前瞻。`turn/end` 是同步缝，因此这次读取绝不等待。
 
+**跨会话兜底。** 本会话从未开板时仍能借到一份前瞻：**只有**本次读取以 `board-disabled` 结束时，才回退到 `list()` 里**最近活跃的已开板会话**（按锚点 `updatedAt` 降序，至多 3 个候选，取第一个能出视图的）。借来的视图在两个面上都标注来源，绝不把别的会话的预期伪装成本会话的：卡片首行为 `- 来自会话 session-xxxxxxxx 的进度板（当前会话未开板）`，提示词块加 `[session-xxxxxxxx]` 前缀（仍 ≤280 字）。服务缺席、锚点版本不符、骨架畸形**不**走兜底，按原样上报；trace 在 `forward.fromSessionId` 记录来源会话。
+
+供方把服务登记成**工厂函数**而不是对象时（`dsh-progress-union` ≤ 0.11.1 如此；cordis 原样存值、永不调用）也能读：读取侧解包一次函数，旧供方同样出视图，而不是恒为 `service-absent`。
+
 ### 沉降追溯日志
 
 两个 JSONL 都在 `~/.dsh/storages/dsh-context-compression/` 下，**内容无关**：只记枚举、计数、长度与耗时，从不写摘要正文、文件内容或前瞻标题。写失败只 warn，永不阻塞压缩；删文件即可完全重置。
@@ -167,6 +171,7 @@
 | `forward.pending` / `nextSteps` / `files` | 三类前瞻条数 |
 | `forward.promptChars` | 注入提示词的字符数 |
 | `forward.skipped` | 没有视图时的原因：`service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` |
+| `forward.fromSessionId` | 视图借自别的会话时才有（本会话从未开板） |
 | `cardSections` | 该卡实际落地的段：`head` / `errors` / `forward` / `semantics` / `segments` / `narrative` / `redundancy` |
 
 `segments-<sessionId>.jsonl`（每段一条，上限 4000 行，超限保留较新的一半）回答「哪一段降级了、为什么」：

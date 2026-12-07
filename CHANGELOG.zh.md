@@ -1,5 +1,23 @@
 # 更新日志（fork 新增条目）
 
+## 0.22.1（2026-12-08，前瞻面首次真正可用 + 跨会话兜底）
+
+> 修复「后续任务」在任何宿主上从未出过一次视图的恒态缺陷，并给「本会话没开板」补上带标注的跨会话兜底。
+
+### 修复
+
+- **`progressAnchor` 恒被读成缺席。** 供方登记的是**工厂函数**（`ctx.provide('progressAnchor', () => anchorApi)`）；cordis 原样存值（`lib/index.js:799`，`get` 走 `getTraceable` `:84`），永不调用函数。消费方拿到 `function`，`asRecord(service)` 为 `undefined`，每次都以 `onSkip('service-absent')` 结束。修复前实测：forward trace **320/320** 全为 `"skipped":"service-absent"`，带 `后续任务` 段的卡片 **0** 张。双侧修复——供方改为直接 provide 对象，本包新增 `resolveAnchorService` 解包一次函数，已装的旧供方同样恢复可用（无解包时该用例必红）。
+
+### 新增
+
+- **跨会话兜底**：**只有**本会话读取以 `board-disabled` 结束时，才从 `list()` 借「最近活跃的已开板会话」（`updatedAt` 降序、至多 3 个候选、取第一个能出视图的）。借来的视图两面都标注：卡片首行 `- 来自会话 session-xxxxxxxx 的进度板（当前会话未开板）`，提示词块加 `[session-xxxxxxxx]` 前缀（仍受 280 字硬帽）；trace 记 `forward.fromSessionId`。服务缺席 / 版本不符 / 骨架畸形**不**兜底；本会话开板时**绝不**调用 `list()`（spy 计次为 0）。
+- 测试：`forward-plan.spec.ts` 新增 8 条（工厂解包、兜底排序、开板时 `list()` 计次 0、不兜底路径、硬帽保持），`forward-section.spec.ts` 新增 1 条（借来的 plan 渲染来源行且 `cardSections` 仍含 `forward`）。无 forward 时卡片逐字一致不变。
+
+### 变更
+
+- `README.md` / `README.zh.md`：前瞻段补兜底、标注与 `forward.fromSessionId` 字段说明。
+
+
 ## 0.22.0（2026-12-06，召回面硬化）
 
 > plan \`cci-recall-hardening\`。不改存储架构，只改 \`retrieve.ts\` 及其卡片/提示面，把召回变成「可执行、可披露、有边界」的操作，并让「没匹配」成为一个答案而不是死路。
