@@ -1,10 +1,12 @@
 /**
  * CCI per-session 统计持久层的 SQLite 句柄与读写缝(spec 持久层主干 T1/T3/T5)。
  *
- * 双驱动缝:better-sqlite3(optional 优先,同步语句分派更快)→ `node:sqlite`
- * DatabaseSync 兜底(engines 钉 ^22.19 || >=24,native 内置恒可用)→ null
- * (两代驱动都拿不到 = 可见降级:warn 恰一次 + persisted:false,禁静默吞,
- * BC dsh-compaction-guard / digest-drift 教训)。
+ * 单驱动:`node:sqlite` DatabaseSync(engines 钉 ^22.19 || >=24,native 内置)。
+ * 不再嗅探 better-sqlite3 —— 那个 optional 原生依赖只在批量语句吞吐上有收益,
+ * 而本插件的落库面是「每轮几十行 claims + 少量聚合读」,量级根本用不上;
+ * 代价却是 profile 里多一个 node-gyp 原生依赖(装不上、重编译、Windows 句柄锁),
+ * 与 issue #13/#14 那类安装失败同源。拿不到 node:sqlite = 可见降级:
+ * warn 恰一次 + persisted:false,禁静默吞(BC dsh-compaction-guard / digest-drift 教训)。
  *
  * open 纪律(照 SI schema.ts + BC driver.ts):
  *  - `journal_mode=wal, synchronous=NORMAL, busy_timeout=5000, temp_store=MEMORY`;
@@ -35,7 +37,7 @@ import {
 } from './stats-schema.ts'
 
 /** 服务当前句柄的 SQLite 驱动;null = 无可用驱动(降级态)。 */
-export type StatsSqliteDriver = 'better-sqlite3' | 'node:sqlite'
+export type StatsSqliteDriver = 'node:sqlite'
 
 /** open 成功后的句柄包。 */
 export interface StatsOpenResult {
@@ -44,24 +46,17 @@ export interface StatsOpenResult {
 }
 
 /**
- * 驱动探测顺序打开裸句柄。非字面量 specifier 让 optional 原生依赖缺席时
- * typecheck/build 全绿(tsdown neverBundle 也不会把它打进产物);
- * `node:sqlite` 带前缀,verify-release 依赖闸对其零成本跳过。
+ * 打开裸句柄:`node:sqlite` 是唯一驱动(Node 内置,engines 已钉 ^22.19 || >=24)。
+ * 不保留「先 try 一个 optional 原生包」的分支——那会让「profile 里有没有那个包」
+ * 改变持久化行为,并把 node-gyp 的失败面引进本插件的安装路径。
  */
 async function openRawHandle(actual: string): Promise<StatsOpenResult | null> {
   try {
-    const spec = 'better-sqlite3'
-    const mod = (await import(spec)) as unknown as { default?: new (p: string) => DatabaseSync }
-    const Ctor = mod.default ?? (mod as unknown as new (p: string) => DatabaseSync)
-    return { db: new Ctor(actual), driver: 'better-sqlite3' }
+    const { DatabaseSync: NodeDatabaseSync } = await import('node:sqlite')
+    return { db: new NodeDatabaseSync(actual), driver: 'node:sqlite' }
   } catch {
-    try {
-      const { DatabaseSync: NodeDatabaseSync } = await import('node:sqlite')
-      return { db: new NodeDatabaseSync(actual), driver: 'node:sqlite' }
-    } catch {
-      // 双驱动皆不可用:可见降级由调用方落 state + warn,绝不静默。
-      return null
-    }
+    // 驱动不可用:可见降级由调用方落 state + warn,绝不静默。
+    return null
   }
 }
 
@@ -469,7 +464,7 @@ export async function ensureStatsStore(dbPath?: string): Promise<StatsStore | nu
     const opened = await openStatsDatabase(path)
     if (opened === null) {
       lastState = { persisted: false, reason: 'no-driver', driver: null }
-      warnStatsDegradedOnce('no SQLite driver available (better-sqlite3 absent and node:sqlite unsupported)')
+      warnStatsDegradedOnce('no SQLite driver available (node:sqlite is unavailable in this Node build)')
       return null
     }
     activeStore = new StatsStore(opened.db, opened.driver)

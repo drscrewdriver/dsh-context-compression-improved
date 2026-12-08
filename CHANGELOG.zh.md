@@ -16,6 +16,7 @@
 ### 变更
 
 - `README.md` / `README.zh.md`：前瞻段补兜底、标注与 `forward.fromSessionId` 字段说明。
+- **`stats.sqlite` 改为只走 `node:sqlite`。** 删掉「先 try 一下 `better-sqlite3`」那条分支：它只在批量语句吞吐上有收益，而本插件每轮就几十行 claims 加少量聚合读；代价却是让「持久化到底能不能用」取决于 profile 里恰好有没有那个 optional 原生包，还把 node-gyp 安装步骤挂到本插件自己的安装路径上——issue #13/#14 的现场就是这个失败面。`StatsSqliteDriver` 收敛为字面量 `'node:sqlite'`；可见降级（`persisted:false` / `reason:'no-driver'`）与进程级 warn 恰一次不变。测试：`stats-db.spec.ts` 按值断言驱动，并守源码形状——`stats-db.ts` 里每个动态 `import()` 必须是 `node:` 字面量，重新引入「嗅探可选包」即红（已按回退实验验证）。
 
 
 ## 0.22.0（2026-12-06，召回面硬化）

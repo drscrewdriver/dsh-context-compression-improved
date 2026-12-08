@@ -15,6 +15,7 @@
 ### Changed
 
 - `README.md` / `README.zh.md`: forward section documents the fallback, its label and the `forward.fromSessionId` trace field.
+- **`stats.sqlite` now opens with `node:sqlite` only.** The opportunistic `better-sqlite3` attempt is gone: it only ever bought bulk-statement throughput, while this plugin's write surface is a few dozen claim rows per turn plus small aggregate reads. In exchange it made *whether persistence works* depend on the profile happening to contain an optional native package, and put a `node-gyp` install step on this plugin's own install path — the failure surface behind issues #13/#14. `StatsSqliteDriver` is now the literal `'node:sqlite'`; the visible degraded state (`persisted:false` / `reason:'no-driver'`) and its once-per-process warn are unchanged. Tests: `stats-db.spec.ts` asserts the driver by value and guards the source shape — every dynamic `import()` in `stats-db.ts` must be a literal `node:` specifier, so re-introducing a probe for an optional package turns the suite red (verified by reverting the change).
 
 ## 0.22.0 (2026-12-06)
 

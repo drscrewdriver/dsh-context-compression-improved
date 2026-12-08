@@ -4,7 +4,7 @@
  *
  * 全部用临时目录注入路径,绝不触碰真实 `~/.dsh`。
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -67,7 +67,7 @@ describe('stats-db 开关纪律(T1:打开/拒他人库/版本不符重建)', () 
     const opened = await openStatsDatabase(tempDbPath('open'))
     expect(opened).not.toBeNull()
     const { db, driver } = opened!
-    expect(['better-sqlite3', 'node:sqlite']).toContain(driver)
+    expect(driver).toBe('node:sqlite')
     try {
       expect(Number(pragma(db, 'PRAGMA application_id').application_id)).toBe(CCI_STATS_APPLICATION_ID)
       expect(Number(pragma(db, 'PRAGMA user_version').user_version)).toBe(STATS_SCHEMA_VERSION)
@@ -357,5 +357,29 @@ describe('生命周期与可见降级(T5:warn 恰一次 + persisted 状态导出
     rmSync(dir, { recursive: true, force: true })
     expect(getStatsStore()).toBeNull()
     expect(statsPersistenceState()).toMatchObject({ persisted: false, reason: 'not-opened' })
+  })
+})
+describe('stats-db 单驱动纪律(只走 node:sqlite)', () => {
+  const source = readFileSync(new URL('../../src/runtime/stats-db.ts', import.meta.url), 'utf8')
+
+  it('开成即 driver=node:sqlite:profile 里装着 optional 原生包也不改变驱动', async () => {
+    const opened = await openStatsDatabase(tempDbPath('single-driver'))
+    expect(opened).not.toBeNull()
+    // 本机 profile 里确实存在 better-sqlite3(见 issue #13/#14 的安装现场);
+    // 旧实现会优先用它,新实现必须无视它。
+    expect(opened!.driver).toBe('node:sqlite')
+    opened!.db.close()
+  })
+
+  it('每个动态 import 都是 node: 内建字面量——重新引入 optional 原生驱动即红', () => {
+    const anyImport = source.match(/\bimport\s*\(/g) ?? []
+    const literalImport = source.match(/\bimport\s*\(\s*['"]/g) ?? []
+    // 非字面量 specifier 就是「先 try 一个可选包」的写法:这里必须没有。
+    expect(literalImport.length).toBe(anyImport.length)
+    const specs = [...source.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]/g)].flatMap(match =>
+      typeof match[1] === 'string' ? [match[1]] : [],
+    )
+    expect(specs.length).toBeGreaterThan(0)
+    expect(specs.filter(spec => !spec.startsWith('node:'))).toEqual([])
   })
 })

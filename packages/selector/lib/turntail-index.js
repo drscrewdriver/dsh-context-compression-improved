@@ -2321,27 +2321,19 @@ function resetStatsSchema(db) {
 //#endregion
 //#region src/runtime/stats-db.ts
 /**
-* 驱动探测顺序打开裸句柄。非字面量 specifier 让 optional 原生依赖缺席时
-* typecheck/build 全绿(tsdown neverBundle 也不会把它打进产物);
-* `node:sqlite` 带前缀,verify-release 依赖闸对其零成本跳过。
+* 打开裸句柄:`node:sqlite` 是唯一驱动(Node 内置,engines 已钉 ^22.19 || >=24)。
+* 不保留「先 try 一个 optional 原生包」的分支——那会让「profile 里有没有那个包」
+* 改变持久化行为,并把 node-gyp 的失败面引进本插件的安装路径。
 */
 async function openRawHandle(actual) {
 	try {
-		const mod = await import("better-sqlite3");
+		const { DatabaseSync: NodeDatabaseSync } = await import("node:sqlite");
 		return {
-			db: new (mod.default ?? mod)(actual),
-			driver: "better-sqlite3"
+			db: new NodeDatabaseSync(actual),
+			driver: "node:sqlite"
 		};
 	} catch {
-		try {
-			const { DatabaseSync: NodeDatabaseSync } = await import("node:sqlite");
-			return {
-				db: new NodeDatabaseSync(actual),
-				driver: "node:sqlite"
-			};
-		} catch {
-			return null;
-		}
+		return null;
 	}
 }
 /**
@@ -2671,7 +2663,7 @@ async function ensureStatsStore(dbPath) {
 				reason: "no-driver",
 				driver: null
 			};
-			warnStatsDegradedOnce("no SQLite driver available (better-sqlite3 absent and node:sqlite unsupported)");
+			warnStatsDegradedOnce("no SQLite driver available (node:sqlite is unavailable in this Node build)");
 			return null;
 		}
 		activeStore = new StatsStore(opened.db, opened.driver);
