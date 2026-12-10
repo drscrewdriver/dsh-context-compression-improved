@@ -1,5 +1,31 @@
 # 更新日志（fork 新增条目）
 
+## 0.22.2（2026-12-10，include 1.2.0 线适配）
+
+> 修复：在 include 1.2.0 线上插件根本加载不起来（issue #14）。peer 区间本来就是对的，缺的是对宿主自有 YAML 方言与 `applyEntryPatches` 新返回形状的适配。
+
+### 修复
+
+- **在 `cordis-plugin-include` 1.2.0 线（dsh ≥ `0.2.3-alpha.1`）上插件根本加载不起来——issue #14。** `preset-overlay.ts` 用具名导入取 `entryListSchema`，而 1.2.0 不再导出它（`lib/index.js`：`export { ConfigFileError, Include, applyPatches as applyEntryPatches, entryYamlErrorPosition, parseEntryYaml, stringifyEntryYaml }`）。具名导入缺成员是 ESM **链接期**失败，两个组件在组合任何东西之前就以 `SyntaxError: The requested module '@deepseek-ai/cordis-plugin-include' does not provide an export named 'entryListSchema'` 死掉。peer 区间从来不是问题：`>=1.0.6 <2` 本就覆盖 1.2.0，缺的是下面这份适配。清单、引擎与依赖均未改动。
+- 同一条 1.2.0 线还把 `applyEntryPatches` 的返回从 `EntryOptions[]` 改成 `{ data, index }`。只修导入会更糟：信封会被直接赋进预设的 `plugins`（以及写进 overlay 文件），静默写坏用户预设，而不是响亮地失败。
+
+### 新增
+
+- `src/compat/entry-list-yaml.ts`：宿主预设方言的唯一缝。`selectEntryListCodec(namespace)` 走能力探测（不读版本号——`-alpha` 线上版本判断最不可靠），返回**同臂**的 `parse`/`render` 对：**modern 臂**调宿主自己的 `parseEntryYaml` / `stringifyEntryYaml`（`lineWidth: 0`，即 `yaml` 包里「不折行」的写法，js-yaml 则写作 `-1`）；**legacy 臂**与改造前逐字相同的 `js-yaml` 调用。解析与渲染从同一个命名空间一次性选定，`!!js` 表达式节点不可能跨臂。
+- `src/compat/entry-patch.ts`：`patchedRows(result)` 接受两种返回形状，其余形状点名抛错。`PatchIndex` 刻意不外露——本包只做「插入一组行」。
+- `preset-overlay.ts` 改为**命名空间**导入（`import * as includeNamespace`），缺导出从链接期崩溃降级为适配器可分类的运行期事实；并且不再导入 `js-yaml`。
+- 测试：`tests/compat/entry-list-yaml.spec.ts`（9 条——两臂各选一次、同时带两面的命名空间、`lineWidth` 语义、modern 臂 js-yaml 零调用、legacy 渲染与改造前逐字节相等、非数组 `TypeError`、`!!js` 同臂往返）与 `tests/compat/entry-patch.spec.ts`（6 条——两种返回形状、六种拒收形状，外加三条源码形状接线闸：两处 `applyEntryPatches` 必须被 `patchedRows` 包住、include 必须是命名空间导入、`entryListSchema` 与 `js-yaml` 不得回流）。变异已验证：关掉 modern 臂红 6 条，摘掉一处 `patchedRows` 红接线闸，改动 legacy 渲染选项红逐字节用例。
+- legacy 线逐字节不变：同一 fixture 改造前后渲染均为 `sha256 e1525869e308742309823cb779aadfae3fe9840ec0854a6c71f0fa50c0adde1b`（483 字节），故 `identity`、落盘文件名与 `disambiguateStamp` 的 `{mtimeMs,size}` 观测全不受影响。`preset-overlay.host.spec.ts` 与 `preset-overlay-loader.e2e.host.spec.ts` 未改任何断言即通过。
+- 未在真实 1.2.0 宿主上实测：CI 只带 include 1.0.6，modern 臂由假 face 覆盖。因此 `scripts/hosts.mjs` 的 `supportedHosts` **未**新增 `0.2.3-alpha.2`——那份名单的含义是「已实测」，不是「应当能用」。
+
+### 新增
+
+- **`sediment.forwardEnabled`（默认 `true`）——前瞻面终于有了自己的开关。** 此前进度板参考只由供方决定：`progressAnchor` 是否存在、该会话 `board.enabled` 是否为真。装板但不想让压缩读板的宿主无路可走。这个开关就是设置面「能力开关矩阵」里的「进度板前瞻」一行（路径寻址写入，切换不会抹掉 `foldMode`/digest/denoise 等同级键），也可直接写进配置文档。
+- 关掉意味着**根本不读板**——卡片路径与去噪提示词路径都在 `readForwardPlan` 之前返回，装了插件也是零调用。决策行记 `forward.skipped: "disabled"`，与 `service-absent` 刻意区分：「用户关了」绝不能被读成「供方没装」。
+- 默认开是空操作默认：没装板时开关两侧行为完全一致，未配置的宿主保持原样。
+- 测试：`tests/runtime/forward/forward-switch.spec.ts`（2 条，真 Session + 真 pruner）。去掉卡片路径的门，关闭用例变红；去掉 `disabled` 记录，再次变红（两处均以变异验证）。`settings-capabilities.client.spec.tsx` 钉住新行（九行、`saveForward` 接线），`sediment-settings.spec.ts` / `behavior-lock-profiles.spec.ts` 钉住默认值与严格布尔解析。
+- 文档：README / README.zh 前瞻段补开关与 `disabled` 跳过原因。
+
 ## 0.22.1（2026-12-08，前瞻面首次真正可用 + 跨会话兜底）
 
 > 修复「后续任务」在任何宿主上从未出过一次视图的恒态缺陷，并给「本会话没开板」补上带标注的跨会话兜底。

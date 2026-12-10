@@ -1,4 +1,30 @@
 # Changelog
+## 0.22.2 (2026-12-10)
+
+> Fix: the plugin could not load on the include 1.2.0 line at all (issue #14). The peer range was already right; what was missing is an adapter over the host's own YAML dialect and over `applyEntryPatches`'s new return shape.
+
+### Fixed
+
+- **The plugin could not load at all on the `cordis-plugin-include` 1.2.0 line (dsh >= `0.2.3-alpha.1`) — issue #14.** `preset-overlay.ts` imported `entryListSchema` by name, and 1.2.0 no longer exports it (`lib/index.js`: `export { ConfigFileError, Include, applyPatches as applyEntryPatches, entryYamlErrorPosition, parseEntryYaml, stringifyEntryYaml }`). A named import of a missing member is an ESM *link-time* failure, so both rows died with `SyntaxError: The requested module '@deepseek-ai/cordis-plugin-include' does not provide an export named 'entryListSchema'` before composing anything. The peer range was never the problem: `>=1.0.6 <2` already admits 1.2.0 — what was missing is the adaptation below. No manifest, engine or dependency change.
+- The same 1.2.0 line also changed `applyEntryPatches` from `EntryOptions[]` to `{ data, index }`. Fixing only the import would have been the worse outcome: the envelope would have been assigned straight into a preset's `plugins` (and rendered into the overlay file) and silently corrupted the user's preset instead of failing loudly.
+
+### Added
+
+- `src/compat/entry-list-yaml.ts`: the one seam over the host's preset dialect. `selectEntryListCodec(namespace)` probes capabilities (never a version string, which is unreliable on `-alpha` tags) and returns a matched `parse`/`render` pair: the **modern** arm calls the host's own `parseEntryYaml` / `stringifyEntryYaml` (`lineWidth: 0` — the `yaml` package's spelling of "never fold", where js-yaml spells it `-1`), the **legacy** arm makes exactly the pre-adapter `js-yaml` calls. Parse and render are selected once from one namespace, so a `!!js` expression node can never cross arms.
+- `src/compat/entry-patch.ts`: `patchedRows(result)` accepts either return shape and rejects anything else by name. `PatchIndex` is deliberately not exposed — this package only inserts one group of rows.
+- `preset-overlay.ts` now imports include as a **namespace** (`import * as includeNamespace`), so a missing export degrades from a link-time crash into a runtime fact the adapter can classify; it no longer imports `js-yaml` at all.
+- Tests: `tests/compat/entry-list-yaml.spec.ts` (9 cases — arm selection both ways, a namespace carrying both faces, `lineWidth` semantics, zero js-yaml traffic on the modern arm, the legacy render asserted byte-identical to the pre-adapter call, the non-array `TypeError`, and a `!!js` same-arm round-trip) and `tests/compat/entry-patch.spec.ts` (6 cases — both return shapes, six rejected shapes, plus three source-shape wiring guards: both `applyEntryPatches` calls stay wrapped in `patchedRows`, the include import stays a namespace, and neither `entryListSchema` nor `js-yaml` comes back). Mutation-verified: disabling the modern arm turns 6 cases red, dropping one `patchedRows` turns the wiring guard red, drifting the legacy render options turns the byte-identity case red.
+- Byte-identity holds for the legacy line: the same fixture renders to `sha256 e1525869e308742309823cb779aadfae3fe9840ec0854a6c71f0fa50c0adde1b` (483 bytes) before and after the change, so `identity`, the published file name and the `disambiguateStamp` `{mtimeMs,size}` observation are untouched. `preset-overlay.host.spec.ts` and `preset-overlay-loader.e2e.host.spec.ts` pass with no assertion modified.
+- Not verified on a real 1.2.0 host: CI only carries include 1.0.6, so the modern arm is covered by a fake face. `0.2.3-alpha.2` is therefore **not** added to `supportedHosts` in `scripts/hosts.mjs` — that list means "measured", not "expected to work".
+
+### Added
+
+- **`sediment.forwardEnabled` (default `true`) — the forward view finally has a switch of its own.** Until now the progress-board reference was gated only by the provider: whether `progressAnchor` existed and whether that session's `board.enabled` was true. A host that has a board but must not consult it had no way to say so. The switch is the "Progress-board reference" row of the capability matrix (path-addressed write, so a toggle can never erase `foldMode`/digest/denoise siblings) and a plain config key.
+- Off means the board is **never read** — the card path and the denoise prompt path both return before `readForwardPlan`, so a host with the plugin installed pays zero calls. The decision line records `forward.skipped: "disabled"`, deliberately distinct from `service-absent`: "the user turned it off" must never be read as "the provider is missing".
+- Default ON is the no-op default: with no board installed nothing is read either way, so an unconfigured host keeps the behaviour it had.
+- Tests: `tests/runtime/forward/forward-switch.spec.ts` (2 cases, real Session + real pruner). Removing the card-path gate turns the off case red; dropping the `disabled` record turns it red again (both verified by mutation). `settings-capabilities.client.spec.tsx` pins the new row (nine rows, `saveForward` wiring), and `sediment-settings.spec.ts` / `behavior-lock-profiles.spec.ts` pin the default and the strict boolean parse.
+- Docs: README/README.zh forward section documents the switch and the `disabled` skip reason.
+
 ## 0.22.1 (2026-12-08)
 
 > Fix: the forward view (后续任务) had **never** produced a single plan on any host, and a session that never opened its own board now borrows one — labelled.

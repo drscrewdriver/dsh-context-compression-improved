@@ -462,6 +462,7 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	floorCapTokens: 0,
 	noiseProgressNotice: true,
 	noiseKeepRecentNotices: 1,
+	forwardEnabled: true,
 	digestEnabled: false,
 	digestProviderKind: "aux",
 	digestChunkMaxTokens: 3500,
@@ -490,6 +491,7 @@ const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"floorCapTokens",
 	"noiseProgressNotice",
 	"noiseKeepRecentNotices",
+	"forwardEnabled",
 	"foldMode",
 	"foldBaseUrl",
 	"foldBaseUrlKey",
@@ -564,6 +566,7 @@ function parseSedimentSettings(value) {
 	if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) throw new TypeError("Context-compression sediment.floorFraction must be a number in [0, 1] (0 = no floor)");
 	if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) throw new TypeError("Context-compression sediment.floorCapTokens must be a non-negative integer (0 = no floor)");
 	if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") throw new TypeError("Context-compression sediment.noiseProgressNotice must be a boolean");
+	if (value.forwardEnabled !== void 0 && typeof value.forwardEnabled !== "boolean") throw new TypeError("Context-compression sediment.forwardEnabled must be a boolean");
 	if (value.foldMode !== void 0 && value.foldMode !== "" && value.foldMode !== "host" && value.foldMode !== "direct") throw new TypeError("Context-compression sediment.foldMode must be \"\", \"host\", or \"direct\"");
 	for (const key of [
 		"foldBaseUrl",
@@ -650,6 +653,7 @@ function parseSedimentSettings(value) {
 		floorCapTokens: value.floorCapTokens ?? 0,
 		noiseProgressNotice: value.noiseProgressNotice ?? true,
 		noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
+		forwardEnabled: value.forwardEnabled ?? true,
 		...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
 		...value.foldMode === void 0 ? {} : { foldMode: value.foldMode },
 		...value.foldBaseUrl === void 0 ? {} : { foldBaseUrl: value.foldBaseUrl },

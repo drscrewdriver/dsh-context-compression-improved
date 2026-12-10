@@ -108,6 +108,7 @@ window.__ModuleLoader__.load({
 			floorCapTokens: 0,
 			noiseProgressNotice: true,
 			noiseKeepRecentNotices: 1,
+			forwardEnabled: true,
 			digestEnabled: false,
 			digestProviderKind: "aux",
 			digestChunkMaxTokens: 3500,
@@ -143,6 +144,7 @@ window.__ModuleLoader__.load({
 				"floorCapTokens",
 				"noiseProgressNotice",
 				"noiseKeepRecentNotices",
+				"forwardEnabled",
 				"mode",
 				"foldMode",
 				"foldBaseUrl",
@@ -207,6 +209,7 @@ window.__ModuleLoader__.load({
 			if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) return void 0;
 			if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) return void 0;
 			if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") return void 0;
+			if (value.forwardEnabled !== void 0 && typeof value.forwardEnabled !== "boolean") return void 0;
 			if (value.digestEnabled !== void 0 && typeof value.digestEnabled !== "boolean") return void 0;
 			if (value.digestProviderKind !== void 0 && value.digestProviderKind !== "aux" && value.digestProviderKind !== "main") return void 0;
 			for (const [entry, min, max] of [
@@ -272,6 +275,7 @@ window.__ModuleLoader__.load({
 				floorCapTokens: value.floorCapTokens ?? 0,
 				noiseProgressNotice: value.noiseProgressNotice ?? true,
 				noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
+				forwardEnabled: value.forwardEnabled ?? true,
 				...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
 				mode: value.mode ?? ((value.foldMode ?? "") === "" ? "mechanical" : "llm-first"),
 				...value.foldMode === void 0 ? {} : { foldMode: value.foldMode },
@@ -1042,7 +1046,7 @@ window.__ModuleLoader__.load({
 		/** A locked row is only meaningful under the tokenpilot-inspired profile. */
 		const TOKENPILOT_ONLY = "tokenpilot-inspired";
 		function SettingsCapabilities(props) {
-			const { profile, codeSkeleton, sedimentEnabled, sedimentMode, sedimentRouteConfigured, monitorPanel, presetOptions, cardMerge, disabled, saveCodeSkeleton, saveSediment, saveSedimentMode, saveMonitorPanel, savePresetOptions, settle, t } = props;
+			const { profile, codeSkeleton, sedimentEnabled, sedimentMode, sedimentRouteConfigured, forwardEnabled, monitorPanel, presetOptions, cardMerge, disabled, saveCodeSkeleton, saveSediment, saveSedimentMode, saveForward, saveMonitorPanel, savePresetOptions, settle, t } = props;
 			const tokenpilot = profile === TOKENPILOT_ONLY;
 			const lockHint = tokenpilot ? "" : t("capabilities.locked");
 			const switchFor = (id, checked, locked, onChange) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
@@ -1143,6 +1147,10 @@ window.__ModuleLoader__.load({
 									]
 								}) : null
 							]
+						})),
+						row("forward", switchFor("forward", forwardEnabled, false, saveForward), false, /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+							children: t("capabilities.forward.note")
 						})),
 						row("monitor-panel", switchFor("monitor-panel", monitorPanel, false, saveMonitorPanel), false),
 						row("dedupe", switchFor("dedupe", presetOptions?.dedupeToolResults === true, !tokenpilot, (next) => savePresetOptions({ dedupeToolResults: next })), !tokenpilot),
@@ -2596,7 +2604,7 @@ window.__ModuleLoader__.load({
 				]
 			});
 		}
-		function SettingsCompressionProfileControls({ useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, saveAutoCompact, saveCodeSkeleton, saveSediment, saveSedimentMode, saveMonitorPanel, savePresetOptions, t }) {
+		function SettingsCompressionProfileControls({ useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, saveAutoCompact, saveCodeSkeleton, saveSediment, saveSedimentMode, saveForward, saveMonitorPanel, savePresetOptions, t }) {
 			const state = useCompression((snapshot) => snapshot);
 			const selectorAvailable = true;
 			const [saving, setSaving] = (0, react.useState)(false);
@@ -2708,6 +2716,7 @@ window.__ModuleLoader__.load({
 							sedimentEnabled: sediment?.enabled ?? false,
 							sedimentMode,
 							sedimentRouteConfigured,
+							forwardEnabled: sediment?.forwardEnabled !== false,
 							monitorPanel: state.value?.monitorPanel?.enabled ?? false,
 							presetOptions: state.value?.presetOptions,
 							cardMerge,
@@ -2715,6 +2724,7 @@ window.__ModuleLoader__.load({
 							saveCodeSkeleton,
 							saveSediment,
 							saveSedimentMode,
+							saveForward,
 							saveMonitorPanel,
 							savePresetOptions,
 							settle,
@@ -3410,6 +3420,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "轮尾沉降",
 			"capabilities.sediment.impact": "整个回合压成一张沉降卡",
 			"capabilities.sediment.hint": "模式可选机械（零 LLM）或 LLM 优先（先调模型，失败退机械）。",
+			"capabilities.forward": "进度板前瞻",
+			"capabilities.forward.impact": "压缩时参考进度表的「接下来要做什么」",
+			"capabilities.forward.hint": "需装 dsh-progress-union 且该会话进度板已开启；未装时此开关无效果。关闭后既不读板，卡片也不出「后续任务」段。",
+			"capabilities.forward.note": "需 dsh-progress-union 活板",
 			"capabilities.monitor-panel": "监控面板",
 			"capabilities.monitor-panel.impact": "显示浮窗，不改变压缩行为",
 			"capabilities.monitor-panel.hint": "只影响可见性。",
@@ -3637,6 +3651,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -3866,6 +3884,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -4095,6 +4117,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -4324,6 +4350,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -4553,6 +4583,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -4782,6 +4816,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -5011,6 +5049,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -5240,6 +5282,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -5469,6 +5515,10 @@ window.__ModuleLoader__.load({
 			"capabilities.sediment": "Turn-tail sediment",
 			"capabilities.sediment.impact": "Replace a whole turn with one sediment card",
 			"capabilities.sediment.hint": "Mode is mechanical (zero LLM) or LLM first (ask the model, fall back on failure).",
+			"capabilities.forward": "Progress-board reference",
+			"capabilities.forward.impact": "Let compression see what comes next, not only what happened",
+			"capabilities.forward.hint": "Needs dsh-progress-union with the session board enabled; with no board the switch does nothing. When off, the board is not read at all and the card loses its 后续任务 section.",
+			"capabilities.forward.note": "Needs a live dsh-progress-union board",
 			"capabilities.monitor-panel": "Monitor panel",
 			"capabilities.monitor-panel.impact": "Show the floating panel; no behaviour change",
 			"capabilities.monitor-panel.hint": "Visibility only.",
@@ -5974,6 +6024,18 @@ window.__ModuleLoader__.load({
 							...current ?? { enabled: false },
 							mode
 						}), (settings) => settings.sediment?.mode === mode);
+					},
+					saveForward: (enabled) => {
+						const ops = [{
+							path: ["sediment", "forwardEnabled"],
+							op: "set",
+							value: enabled
+						}];
+						const current = scope.getSnapshot().value?.sediment;
+						return writeAndConfirm(() => scope.mutate?.(ops) ?? scope.set("sediment", {
+							...current ?? { enabled: false },
+							forwardEnabled: enabled
+						}), (settings) => (settings.sediment?.forwardEnabled ?? true) === enabled);
 					},
 					saveMonitorPanel: (enabled) => writeAndConfirm(() => scope.set("monitorPanel", { enabled }), (settings) => settings.monitorPanel?.enabled === enabled),
 					savePresetOptions: (options) => {

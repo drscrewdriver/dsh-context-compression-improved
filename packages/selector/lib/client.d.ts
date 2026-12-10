@@ -202,6 +202,10 @@ declare const zh: {
   'capabilities.sediment': string;
   'capabilities.sediment.impact': string;
   'capabilities.sediment.hint': string;
+  'capabilities.forward': string;
+  'capabilities.forward.impact': string;
+  'capabilities.forward.hint': string;
+  'capabilities.forward.note': string;
   'capabilities.monitor-panel': string;
   'capabilities.monitor-panel.impact': string;
   'capabilities.monitor-panel.hint': string;
@@ -280,6 +284,8 @@ interface CompressionSelectorInjected {
   saveCodeSkeleton: (enabled: boolean) => Promise<void>;
   saveSediment: (enabled: boolean) => Promise<void>;
   saveSedimentMode: (mode: 'mechanical' | 'llm-first') => Promise<void>;
+  /** `sediment.forwardEnabled`: read the progress board's forward view. */
+  saveForward: (enabled: boolean) => Promise<void>;
   saveMonitorPanel: (enabled: boolean) => Promise<void>;
   /** Patch of `presetOptions` members; an explicit `undefined` clears that field. */
   savePresetOptions: (options: PresetOptionsPatch) => Promise<void>;

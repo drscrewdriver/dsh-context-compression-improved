@@ -5011,6 +5011,7 @@ var ToolResultPruner = class extends Service {
 	* @returns the single-line expectation block, or ''.
 	*/
 	forwardPrompt(session, turn) {
+		if (this.activeSettings(session).sediment?.forwardEnabled === false) return "";
 		this.forwardMemo ??= createForwardPromptMemo((sid) => readForwardPlan(this.ctx, sid));
 		return this.forwardMemo.prompt(String(session.id), turn);
 	}
@@ -5217,7 +5218,10 @@ var ToolResultPruner = class extends Service {
 		const sediment = settings.sediment;
 		let forward;
 		let forwardSkipped;
-		try {
+		if (sediment?.forwardEnabled === false) {
+			forward = null;
+			forwardSkipped = forwardSkipRecord("disabled");
+		} else try {
 			forward = readForwardPlan(this.ctx, String(session.id), (reason) => {
 				forwardSkipped = forwardSkipRecord(reason);
 			});

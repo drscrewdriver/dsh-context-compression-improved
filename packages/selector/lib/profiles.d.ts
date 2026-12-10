@@ -114,6 +114,8 @@ interface SedimentSettings {
   floorFraction?: number;
   /** Absolute floor cap in tokens (450k is the 1M-window figure). */
   floorCapTokens?: number;
+  /** Read the progress board's forward view; on by default (plan cci-forward-task-reference). */
+  forwardEnabled?: boolean;
   /** Fold historical progress-union protocol reminders as noise. */
   noiseProgressNotice?: boolean;
   /** How many newest protocol reminders stay verbatim. */

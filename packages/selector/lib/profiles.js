@@ -99,6 +99,7 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	floorCapTokens: 0,
 	noiseProgressNotice: true,
 	noiseKeepRecentNotices: 1,
+	forwardEnabled: true,
 	digestEnabled: false,
 	digestProviderKind: "aux",
 	digestChunkMaxTokens: 3500,
@@ -134,6 +135,7 @@ function decodeSedimentSettings(value) {
 		"floorCapTokens",
 		"noiseProgressNotice",
 		"noiseKeepRecentNotices",
+		"forwardEnabled",
 		"mode",
 		"foldMode",
 		"foldBaseUrl",
@@ -198,6 +200,7 @@ function decodeSedimentSettings(value) {
 	if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) return void 0;
 	if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) return void 0;
 	if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") return void 0;
+	if (value.forwardEnabled !== void 0 && typeof value.forwardEnabled !== "boolean") return void 0;
 	if (value.digestEnabled !== void 0 && typeof value.digestEnabled !== "boolean") return void 0;
 	if (value.digestProviderKind !== void 0 && value.digestProviderKind !== "aux" && value.digestProviderKind !== "main") return void 0;
 	for (const [entry, min, max] of [
@@ -263,6 +266,7 @@ function decodeSedimentSettings(value) {
 		floorCapTokens: value.floorCapTokens ?? 0,
 		noiseProgressNotice: value.noiseProgressNotice ?? true,
 		noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
+		forwardEnabled: value.forwardEnabled ?? true,
 		...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
 		mode: value.mode ?? ((value.foldMode ?? "") === "" ? "mechanical" : "llm-first"),
 		...value.foldMode === void 0 ? {} : { foldMode: value.foldMode },

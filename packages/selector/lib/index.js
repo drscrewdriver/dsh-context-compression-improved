@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { chmod, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { fileURLToPath } from "node:url";
-import { applyEntryPatches, entryListSchema } from "@deepseek-ai/cordis-plugin-include";
+import * as includeNamespace from "@deepseek-ai/cordis-plugin-include";
 import { dump, load } from "js-yaml";
 //#region src/estimator-catalog.ts
 function str(value) {
@@ -1344,10 +1344,99 @@ function registerPanelCommand(ctx) {
 	});
 }
 //#endregion
+//#region src/compat/entry-patch.ts
+/**
+* Unwrap whatever `applyEntryPatches` returned into plain entry rows.
+*
+* `PatchIndex` is deliberately not exposed: this package only ever inserts one
+* group of rows, so it has no use for the ownership index. If a future call
+* site needs it, widen this return type here rather than at the call sites.
+*/
+function patchedRows(result) {
+	if (Array.isArray(result)) return result;
+	const envelope = result;
+	if (envelope !== null && typeof envelope === "object" && Array.isArray(envelope.data)) return envelope.data;
+	throw new TypeError("context-compression selector: applyEntryPatches returned neither an entry list nor a { data } envelope");
+}
+//#endregion
+//#region src/compat/entry-list-yaml.ts
+/**
+* Include entry-list YAML codec — the ONE seam where this package touches the
+* host's preset dialect.
+*
+* `@deepseek-ai/cordis-plugin-include` swapped its YAML implementation on the
+* 1.2.0 line (dsh >= 0.2.3-alpha.1): the 1.0/1.1 lines exported the configured
+* `js-yaml` schema (`entryListSchema`, "*Exported so config tooling parses and
+* prints exactly the dialect this include mounts*"), while 1.2.0 exports two
+* functions over the `yaml` package instead (`parseEntryYaml` /
+* `stringifyEntryYaml`) and no longer exports `entryListSchema` at all.
+*
+* A named import of the missing member is an ESM link-time failure — the whole
+* module dies with "does not provide an export named 'entryListSchema'" before
+* a single row is composed (issue #14). Hence:
+*
+*  - the caller imports the package as a NAMESPACE and hands it here, so a
+*    missing member degrades to a runtime fact this module can classify;
+*  - both arms call the host's own dialect rather than re-implementing one
+*    (the whole point of `entryListSchema` being exported in the first place);
+*  - parse and render are selected ONCE, from one namespace, so `!!js`
+*    expression nodes never cross arms (`{ __jsExpr }` means the same thing to
+*    both arms' resolver, but only a matched pair round-trips).
+*/
+/**
+* Pick the codec arm from the include package namespace.
+*
+* Capability probe, never a version read: the 1.2.0 line is still on its
+* `-alpha` tags, where a version comparison is the least reliable signal this
+* package could use (the sibling `compat/host-generation.ts` probe makes the
+* same choice for the same reason).
+*/
+function selectEntryListCodec(namespace) {
+	const modern = namespace;
+	if (typeof modern?.parseEntryYaml === "function" && typeof modern.stringifyEntryYaml === "function") {
+		const parse = modern.parseEntryYaml;
+		const stringify = modern.stringifyEntryYaml;
+		return {
+			parse: (source, path) => {
+				const parsed = parse(source);
+				if (!Array.isArray(parsed)) throw notAnEntryList(path);
+				return parsed;
+			},
+			render: (rows) => stringify(rows, { lineWidth: 0 })
+		};
+	}
+	const schema = namespace?.entryListSchema;
+	if (schema !== void 0 && schema !== null) return {
+		parse: (source, path) => {
+			const parsed = load(source, { schema });
+			if (!Array.isArray(parsed)) throw notAnEntryList(path);
+			return parsed;
+		},
+		render: (rows) => dump(rows, {
+			schema,
+			noRefs: true,
+			lineWidth: -1,
+			sortKeys: false
+		})
+	};
+	throw new Error("context-compression selector: unsupported @deepseek-ai/cordis-plugin-include — neither parseEntryYaml/stringifyEntryYaml (1.2.0+) nor entryListSchema (<=1.1.0) is exported");
+}
+function notAnEntryList(path) {
+	return /* @__PURE__ */ new TypeError(`context-compression selector: preset ${path} is not a top-level entry list`);
+}
+//#endregion
 //#region src/preset-overlay.ts
 /** Plugin-owned, reversible compression overlays for native agent presets. */
 /** Cordis 把未被代理的原始 service 暴露在该 symbol 下(见 cordis createTraceable 的 get 陷阱)。 */
 const CORDIS_ORIGINAL = Symbol.for("cordis.original");
+/**
+* The host's own preset YAML dialect, selected once and reused so parse and
+* render always share one arm. Lazy on purpose: selecting eagerly would put the
+* "neither export exists" failure back at module evaluation time, which is the
+* very failure mode this adapter removes (issue #14).
+*/
+let entryListCodec;
+const codec = () => entryListCodec ??= selectEntryListCodec(includeNamespace);
 /**
 * 取得 Cordis traceable 代理背后的原始 service。原始对象是宿主内部调用
 * (`this.resolveMountable → this.resolve`) 时的接收者;只有装饰它,压缩栈补丁才能
@@ -1453,18 +1542,13 @@ var PresetOverlayStore = class {
 		if (this.disposed) throw new Error("context-compression selector: preset overlay is disposed");
 		if (preset.broken !== void 0) return preset;
 		const source = await readFile(preset.path, "utf8");
-		const rows = parseRows(source, preset.path);
+		const rows = codec().parse(source, preset.path);
 		const thresholdPercent = this.options.autoCompactThresholdPercent?.();
 		if (thresholdPercent !== void 0 && !Number.isFinite(thresholdPercent)) throw new Error(`context-compression selector: Auto Compact threshold percent must be finite, got ${String(thresholdPercent)}`);
-		const patched = applyEntryPatches(stripCompressionRows(rows), [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent, this.options.digestEnabled?.() === true) }], (message, ...args) => {
+		const patched = patchedRows(includeNamespace.applyEntryPatches(stripCompressionRows(rows), [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent, this.options.digestEnabled?.() === true) }], (message, ...args) => {
 			throw new Error(renderPatchWarning(message, args));
-		});
-		const rendered = dump(patched, {
-			schema: entryListSchema,
-			noRefs: true,
-			lineWidth: -1,
-			sortKeys: false
-		});
+		}));
+		const rendered = codec().render(patched);
 		const identity = createHash("sha256").update(preset.id).update("\0").update(source).update("\0").update(JSON.stringify({
 			modules: this.options.modules,
 			autoCompactThresholdPercent: thresholdPercent ?? null
@@ -1575,12 +1659,6 @@ var PresetOverlayStore = class {
 		return await this.rootTask;
 	}
 };
-/** Parse one native preset with exactly the Loader's YAML dialect. */
-function parseRows(source, path) {
-	const parsed = load(source, { schema: entryListSchema });
-	if (!Array.isArray(parsed)) throw new TypeError(`context-compression selector: preset ${path} is not a top-level entry list`);
-	return parsed;
-}
 /** Remove any prior compression implementation before adding the canonical one. */
 function stripCompressionRows(rows) {
 	const kept = [];
@@ -1666,9 +1744,9 @@ function injectCompressionRows(definition, options, excluded) {
 	if (!Array.isArray(plugins)) return;
 	try {
 		const thresholdPercent = options.autoCompactThresholdPercent?.();
-		definition.plugins = applyEntryPatches(stripCompressionRows(plugins), [{ insert: compressionRowsBySpecifier(thresholdPercent, options.digestEnabled?.() === true) }], (message, ...args) => {
+		definition.plugins = patchedRows(includeNamespace.applyEntryPatches(stripCompressionRows(plugins), [{ insert: compressionRowsBySpecifier(thresholdPercent, options.digestEnabled?.() === true) }], (message, ...args) => {
 			throw new Error(renderPatchWarning(message, args));
-		});
+		}));
 	} catch {}
 }
 /**
