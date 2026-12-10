@@ -357,6 +357,16 @@ let readMonitorPanelEnabled = (): boolean => monitorPanelEnabledCache
           settings => settings.sediment?.mode === mode,
         )
       },
+      // Forward board reference (plan cci-forward-task-reference): path-addressed
+      // like its siblings so a toggle cannot erase foldMode/digest/denoise.
+      saveForward: enabled => {
+        const ops = [{ path: ['sediment', 'forwardEnabled'], op: 'set', value: enabled }]
+        const current = scope.getSnapshot().value?.sediment
+        return writeAndConfirm(
+          () => scope.mutate?.(ops) ?? scope.set('sediment', { ...(current ?? { enabled: false }), forwardEnabled: enabled }),
+          settings => (settings.sediment?.forwardEnabled ?? true) === enabled,
+        )
+      },
       saveMonitorPanel: enabled => writeAndConfirm(
         () => scope.set('monitorPanel', { enabled }),
         settings => settings.monitorPanel?.enabled === enabled,

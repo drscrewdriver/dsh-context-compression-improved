@@ -31,6 +31,7 @@ describe('decodeSedimentSettings (plan cci-sedimentation-triage T0.2/T0.3)', () 
       floorCapTokens: 500_000,
       noiseProgressNotice: false,
       noiseKeepRecentNotices: 2,
+      forwardEnabled: false,
       digestEnabled: true,
       digestProviderKind: 'main',
       digestChunkMaxTokens: 2_048,
@@ -74,6 +75,13 @@ describe('decodeSedimentSettings (plan cci-sedimentation-triage T0.2/T0.3)', () 
     expect(decodeSedimentSettings(null)).toBeUndefined()
     expect(decodeSedimentSettings([])).toBeUndefined()
     expect(decodeSedimentSettings(new Date())).toBeUndefined()
+  })
+
+  it('forwardEnabled defaults on and only accepts a boolean', () => {
+    expect(DEFAULT_SEDIMENT_SETTINGS.forwardEnabled).toBe(true)
+    expect(decodeSedimentSettings({})?.forwardEnabled).toBe(true)
+    expect(decodeSedimentSettings({ forwardEnabled: false })?.forwardEnabled).toBe(false)
+    expect(decodeSedimentSettings({ forwardEnabled: 'off' })).toBeUndefined()
   })
 
   it('extraSignalPatterns: invalid entries reject the whole section', () => {

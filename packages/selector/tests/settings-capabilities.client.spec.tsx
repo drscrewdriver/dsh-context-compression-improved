@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * C group contract (task_34): exactly EIGHT rows in the spec's order, the four
- * tokenpilot-only rows locked off profile, and the sediment row driving
- * `saveSedimentMode` inline.
+ * C group contract (task_34): exactly NINE rows in the spec's order, the four
+ * tokenpilot-only rows locked off profile, the sediment row driving
+ * `saveSedimentMode` inline, and the forward row driving `saveForward`.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ function renderMatrix(overrides: Partial<Parameters<typeof SettingsCapabilities>
     saveCodeSkeleton: vi.fn(() => Promise.resolve()),
     saveSediment: vi.fn(() => Promise.resolve()),
     saveSedimentMode: vi.fn(() => Promise.resolve()),
+    saveForward: vi.fn(() => Promise.resolve()),
     saveMonitorPanel: vi.fn(() => Promise.resolve()),
     savePresetOptions: vi.fn(() => Promise.resolve()),
   }
@@ -27,6 +28,7 @@ function renderMatrix(overrides: Partial<Parameters<typeof SettingsCapabilities>
     sedimentEnabled: true,
     sedimentMode: 'mechanical' as const,
     sedimentRouteConfigured: true,
+    forwardEnabled: true,
     monitorPanel: false,
     presetOptions: {},
     cardMerge: { enabled: false, mergeMaxCards: 3, mergeMinTokens: 1000, mergeBreakEven: 2 },
@@ -41,12 +43,13 @@ function renderMatrix(overrides: Partial<Parameters<typeof SettingsCapabilities>
 }
 
 describe('SettingsCapabilities (C group matrix)', () => {
-  it('renders exactly the eight spec rows in order', () => {
+  it('renders exactly the nine spec rows in order', () => {
     renderMatrix()
     const rows = screen.getAllByRole('row').slice(1) // drop the header row
     expect(rows.map(row => row.getAttribute('data-row') ?? row.querySelector('th')?.textContent)).toEqual([
       'capabilities.code-skeleton',
       'capabilities.sediment',
+      'capabilities.forward',
       'capabilities.monitor-panel',
       'capabilities.dedupe',
       'capabilities.summary-locator',
@@ -54,6 +57,15 @@ describe('SettingsCapabilities (C group matrix)', () => {
       'capabilities.read-state',
       'capabilities.card-merge',
     ])
+  })
+
+  it('the forward row drives saveForward and shows the board precondition', () => {
+    const handlers = renderMatrix({ forwardEnabled: false })
+    const toggle = screen.getByRole('switch', { name: 'capabilities.forward' }) as HTMLInputElement
+    expect(toggle.checked).toBe(false)
+    fireEvent.click(toggle)
+    expect(handlers.saveForward).toHaveBeenCalledWith(true)
+    expect(screen.getByText('capabilities.forward.note')).toBeTruthy()
   })
 
   it('locks the four tokenpilot-only rows off that profile, and unlocks them on it', () => {

@@ -170,6 +170,13 @@ export interface SedimentSettings {
   floorFraction?: number
   /** Absolute floor cap in tokens (default 450_000 — the 1M-window figure). */
   floorCapTokens?: number
+  /**
+   * Read the progress board's forward view (plan cci-forward-task-reference).
+   * On by default: an absent board already yields nothing, so the switch only
+   * exists to stop the read itself (and its trace row) on a host that has a
+   * board but must not consult it.
+   */
+  forwardEnabled?: boolean
   /** Fold historical progress-union protocol reminders as noise (default true). */
   noiseProgressNotice?: boolean
   /** How many newest protocol reminders the noise rule keeps (default 1). */

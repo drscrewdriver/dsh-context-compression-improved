@@ -175,6 +175,8 @@ export interface SedimentSettings {
   floorFraction?: number
   /** Absolute floor cap in tokens (450k is the 1M-window figure). */
   floorCapTokens?: number
+  /** Read the progress board's forward view; on by default (plan cci-forward-task-reference). */
+  forwardEnabled?: boolean
   /** Fold historical progress-union protocol reminders as noise. */
   noiseProgressNotice?: boolean
   /** How many newest protocol reminders stay verbatim. */
@@ -240,6 +242,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   floorCapTokens: 0,
   noiseProgressNotice: true,
   noiseKeepRecentNotices: 1,
+  forwardEnabled: true,
   digestEnabled: false,
   digestProviderKind: 'aux',
   digestChunkMaxTokens: 3_500,
@@ -264,7 +267,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 export function decodeSedimentSettings(value: unknown): SedimentSettings | undefined {
   if (value === undefined) return { ...DEFAULT_SEDIMENT_SETTINGS }
   if (!isPlainRecord(value)) return undefined
-  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'mode', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens'])
+  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'forwardEnabled', 'mode', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens'])
   if (Object.keys(value).some(key => !allowed.has(key))) return undefined
   if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return undefined
   if (value.granularity !== undefined && value.granularity !== 'turn' && value.granularity !== 'span') return undefined
@@ -298,6 +301,7 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     && (typeof value.floorCapTokens !== 'number' || !Number.isSafeInteger(value.floorCapTokens)
       || value.floorCapTokens < 0)) return undefined
   if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') return undefined
+  if (value.forwardEnabled !== undefined && typeof value.forwardEnabled !== 'boolean') return undefined
   if (value.digestEnabled !== undefined && typeof value.digestEnabled !== 'boolean') return undefined
   if (value.digestProviderKind !== undefined
     && value.digestProviderKind !== 'aux' && value.digestProviderKind !== 'main') return undefined
@@ -337,6 +341,7 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     floorCapTokens: (value.floorCapTokens as number | undefined) ?? 0,
     noiseProgressNotice: (value.noiseProgressNotice as boolean | undefined) ?? true,
     noiseKeepRecentNotices: (value.noiseKeepRecentNotices as number | undefined) ?? 1,
+    forwardEnabled: (value.forwardEnabled as boolean | undefined) ?? true,
     ...value.extraSignalPatterns === undefined
       ? {}
       : { extraSignalPatterns: [...value.extraSignalPatterns as string[]] },

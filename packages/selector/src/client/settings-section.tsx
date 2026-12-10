@@ -80,7 +80,7 @@ export function IntentSummaryRetiredNotice({ t }: { t: (key: ContextCompressionL
 
 export function SettingsCompressionProfileControls({
   useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, saveAutoCompact,
-  saveCodeSkeleton, saveSediment, saveSedimentMode, saveMonitorPanel,
+  saveCodeSkeleton, saveSediment, saveSedimentMode, saveForward, saveMonitorPanel,
   savePresetOptions, t,
 }: CompressionProfileSelectorProps) {
   const state = useCompression(snapshot => snapshot)
@@ -185,6 +185,7 @@ export function SettingsCompressionProfileControls({
           sedimentEnabled={sediment?.enabled ?? false}
           sedimentMode={sedimentMode}
           sedimentRouteConfigured={sedimentRouteConfigured}
+          forwardEnabled={sediment?.forwardEnabled !== false}
           monitorPanel={state.value?.monitorPanel?.enabled ?? false}
           presetOptions={state.value?.presetOptions}
           cardMerge={cardMerge}
@@ -192,6 +193,7 @@ export function SettingsCompressionProfileControls({
           saveCodeSkeleton={saveCodeSkeleton}
           saveSediment={saveSediment}
           saveSedimentMode={saveSedimentMode}
+          saveForward={saveForward}
           saveMonitorPanel={saveMonitorPanel}
           savePresetOptions={savePresetOptions}
           settle={settle}

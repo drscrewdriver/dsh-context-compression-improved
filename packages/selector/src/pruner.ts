@@ -891,6 +891,10 @@ export class ToolResultPruner extends Service {
    * @returns the single-line expectation block, or ''.
    */
   private forwardPrompt(session: Session, turn: number): string {
+    // Same switch as the card path: `forwardEnabled: false` means no read, and
+    // the memo is never created (a later turn that flips the switch back on
+    // builds it then — the memo has no staleness contract of its own).
+    if (this.activeSettings(session).sediment?.forwardEnabled === false) return ''
     this.forwardMemo ??= createForwardPromptMemo(sid => readForwardPlan(
       this.ctx as unknown as { get: (key: string) => unknown },
       sid,
@@ -1131,16 +1135,24 @@ export class ToolResultPruner extends Service {
     // task_2.3): a synchronous read of an OPTIONAL plugin, so it must never
     // throw and must not change the card when it yields nothing. The skip reason
     // travels with it so the index can answer "why no 后续任务 段".
+    // `sediment.forwardEnabled` (default true) is the cci-side switch: off means
+    // the read never happens, and the index records `disabled` instead of a
+    // reason that would misattribute the absence to the provider.
     let forward: ForwardPlan | null
     let forwardSkipped: ForwardProvenance | undefined
-    try {
-      forward = readForwardPlan(
-        this.ctx as unknown as { get: (key: string) => unknown },
-        String(session.id),
-        (reason) => { forwardSkipped = forwardSkipRecord(reason) },
-      )
-    } catch {
+    if (sediment?.forwardEnabled === false) {
       forward = null
+      forwardSkipped = forwardSkipRecord('disabled')
+    } else {
+      try {
+        forward = readForwardPlan(
+          this.ctx as unknown as { get: (key: string) => unknown },
+          String(session.id),
+          (reason) => { forwardSkipped = forwardSkipRecord(reason) },
+        )
+      } catch {
+        forward = null
+      }
     }
     // The deps object is built ONCE and shared by the synchronous plan/land and
     // by the deferred semantic landing, so a card can never be published from a

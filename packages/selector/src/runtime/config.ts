@@ -182,6 +182,10 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   floorCapTokens: 0,
   noiseProgressNotice: true,
   noiseKeepRecentNotices: 1,
+  // Forward view of the progress board (plan cci-forward-task-reference): ON by
+  // default. A host without the board already produces nothing, so the switch
+  // only suppresses the read itself, never a behaviour users had before.
+  forwardEnabled: true,
   // Per-turn digest (plan turntail-compaction-takeover): every knob is neutral
   // by default — the feature is inert until `digestEnabled` is turned on.
   digestEnabled: false,
@@ -203,6 +207,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 const SEDIMENT_KEYS: ReadonlySet<string> = new Set([
   'enabled', 'mode', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns',
   'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices',
+  'forwardEnabled',
   'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model',
   'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs',
   'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind',
@@ -277,6 +282,9 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
   if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') {
     throw new TypeError('Context-compression sediment.noiseProgressNotice must be a boolean')
   }
+  if (value.forwardEnabled !== undefined && typeof value.forwardEnabled !== 'boolean') {
+    throw new TypeError('Context-compression sediment.forwardEnabled must be a boolean')
+  }
   if (value.foldMode !== undefined && value.foldMode !== '' && value.foldMode !== 'host' && value.foldMode !== 'direct') {
     throw new TypeError('Context-compression sediment.foldMode must be "", "host", or "direct"')
   }
@@ -349,6 +357,7 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
     floorCapTokens: value.floorCapTokens as number | undefined ?? 0,
     noiseProgressNotice: value.noiseProgressNotice as boolean | undefined ?? true,
     noiseKeepRecentNotices: value.noiseKeepRecentNotices as number | undefined ?? 1,
+    forwardEnabled: value.forwardEnabled as boolean | undefined ?? true,
     ...value.extraSignalPatterns === undefined
       ? {}
       : { extraSignalPatterns: [...value.extraSignalPatterns as string[]] },

@@ -33,6 +33,8 @@ export type ForwardSkipReason =
   | 'skeleton-invalid'
   | 'board-disabled'
   | 'no-forward-content'
+  /** `sediment.forwardEnabled === false`: the read never happened at all. */
+  | 'disabled'
 
 /** Upper bounds (spec §清洗规则 / §风险识别 3). */
 export const FORWARD_LIMITS = {

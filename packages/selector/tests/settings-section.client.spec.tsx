@@ -44,6 +44,7 @@ function stubProps(overrides: Record<string, unknown> = {}) {
     select: vi.fn(noop), saveCustom: vi.fn(noop), resetCustom: vi.fn(noop),
     savePtcCustom: vi.fn(noop), resetPtcCustom: vi.fn(noop), saveAutoCompact: vi.fn(noop),
     saveCodeSkeleton: vi.fn(noop), saveSediment: vi.fn(noop), saveSedimentMode: vi.fn(noop),
+    saveForward: vi.fn(noop),
     saveMonitorPanel: vi.fn(noop), savePresetOptions: vi.fn(noop), t,
     ...overrides,
   }

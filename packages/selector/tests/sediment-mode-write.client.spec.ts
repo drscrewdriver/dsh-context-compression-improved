@@ -139,8 +139,20 @@ describe('sediment writes on the configForms arm (0.1.7+)', () => {
     expect(stub.commits.length).toBe(2)
   })
 
-  it('leaves the presetOptions head exactly as capable as before', async () => {
+  it('saves the forward switch without erasing its siblings', async () => {
     const { injected, stub } = bindInjected()
+    await injected.saveForward(false)
+    expect(stub.commits.length).toBe(1)
+    const sediment = sedimentOf(stub.snapshot())
+    expect(sediment['forwardEnabled']).toBe(false)
+    expect(sediment['mode']).toBe('mechanical')
+    expect(sediment['foldMode']).toBe('host')
+    expect(sediment['tailRoundsKept']).toBe(2)
+    expect(sediment['floorFraction']).toBe(0.8)
+    expect(sediment['enabled']).toBe(true)
+  })
+
+  it('leaves the presetOptions head exactly as capable as before', async () => {    const { injected, stub } = bindInjected()
     await injected.savePresetOptions({ estimatorModel: 'Qwen3.6-35B-A3B' })
     const preset = stub.snapshot()['presetOptions'] as Record<string, unknown>
     expect(preset['estimatorModel']).toBe('Qwen3.6-35B-A3B')

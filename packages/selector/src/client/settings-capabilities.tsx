@@ -15,7 +15,7 @@ import type { PresetOptionsSettings, SedimentMode } from '../profiles.ts'
 
 /** Row ids, in the spec's order. */
 export type CapabilityRowId =
-  | 'code-skeleton' | 'sediment' | 'monitor-panel'
+  | 'code-skeleton' | 'sediment' | 'forward' | 'monitor-panel'
   | 'dedupe' | 'summary-locator' | 'prefix-stabilizer' | 'read-state' | 'card-merge'
 
 export interface SettingsCapabilitiesProps {
@@ -24,6 +24,8 @@ export interface SettingsCapabilitiesProps {
   readonly sedimentEnabled: boolean
   readonly sedimentMode: SedimentMode
   readonly sedimentRouteConfigured: boolean
+  /** `sediment.forwardEnabled`: read the progress board's forward view. */
+  readonly forwardEnabled: boolean
   readonly monitorPanel: boolean
   readonly presetOptions: PresetOptionsSettings | undefined
   readonly cardMerge: { enabled?: boolean, mergeMaxCards?: number, mergeMinTokens?: number, mergeBreakEven?: number } | undefined
@@ -31,6 +33,8 @@ export interface SettingsCapabilitiesProps {
   readonly saveCodeSkeleton: (enabled: boolean) => Promise<void>
   readonly saveSediment: (enabled: boolean) => Promise<void>
   readonly saveSedimentMode: (mode: SedimentMode) => Promise<void>
+  /** `sediment.forwardEnabled`: read the progress board's forward view. */
+  readonly saveForward: (enabled: boolean) => Promise<void>
   readonly saveMonitorPanel: (enabled: boolean) => Promise<void>
   readonly savePresetOptions: (patch: { dedupeToolResults?: boolean, summaryLocator?: boolean, prefixStabilizer?: boolean, readState?: boolean }) => Promise<void>
   readonly settle: (operation: () => Promise<void>) => void
@@ -42,8 +46,8 @@ const TOKENPILOT_ONLY = 'tokenpilot-inspired'
 
 export function SettingsCapabilities(props: SettingsCapabilitiesProps) {
   const {
-    profile, codeSkeleton, sedimentEnabled, sedimentMode, sedimentRouteConfigured, monitorPanel,
-    presetOptions, cardMerge, disabled, saveCodeSkeleton, saveSediment, saveSedimentMode,
+    profile, codeSkeleton, sedimentEnabled, sedimentMode, sedimentRouteConfigured, forwardEnabled, monitorPanel,
+    presetOptions, cardMerge, disabled, saveCodeSkeleton, saveSediment, saveSedimentMode, saveForward,
     saveMonitorPanel, savePresetOptions, settle, t,
   } = props
   const tokenpilot = profile === TOKENPILOT_ONLY
@@ -106,6 +110,9 @@ export function SettingsCapabilities(props: SettingsCapabilitiesProps) {
               </div>
             ) : null}
           </div>
+        ))}
+        {row('forward', switchFor('forward', forwardEnabled, false, saveForward), false, (
+          <div className={css.savingsMuted}>{t('capabilities.forward.note')}</div>
         ))}
         {row('monitor-panel', switchFor('monitor-panel', monitorPanel, false, saveMonitorPanel), false)}
         {row('dedupe', switchFor('dedupe', presetOptions?.dedupeToolResults === true, !tokenpilot,

@@ -86,6 +86,8 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       floorCapTokens: 0,
       noiseProgressNotice: true,
       noiseKeepRecentNotices: 1,
+      // plan cci-forward-task-reference: the board's forward view is read by
+      // default (an absent board already yields nothing, so ON is the no-op).
       // plan turntail-compaction-takeover: per-turn digest, every knob neutral.
       digestEnabled: false,
       digestProviderKind: 'aux',
@@ -102,6 +104,7 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       denoiseChunkTokens: 8_000,
       denoiseMaxChunks: 4,
       denoiseReasoningTokens: 2_000,
+      forwardEnabled: true,
     })
   })
 })

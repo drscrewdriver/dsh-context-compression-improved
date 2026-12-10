@@ -33,6 +33,8 @@ export interface CompressionSelectorInjected {
   saveCodeSkeleton: (enabled: boolean) => Promise<void>
   saveSediment: (enabled: boolean) => Promise<void>
   saveSedimentMode: (mode: 'mechanical' | 'llm-first') => Promise<void>
+  /** `sediment.forwardEnabled`: read the progress board's forward view. */
+  saveForward: (enabled: boolean) => Promise<void>
   saveMonitorPanel: (enabled: boolean) => Promise<void>
   /** Patch of `presetOptions` members; an explicit `undefined` clears that field. */
   savePresetOptions: (options: import('./preset-options.ts').PresetOptionsPatch) => Promise<void>

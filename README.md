@@ -179,6 +179,8 @@ The provider contract is read-only, with three hard edges: **`handoff.objective`
 
 If any precondition fails, the section is simply absent and the card and prompt stay byte-for-byte what they were: service not installed, `version !== 1`, a missing skeleton field, `board.enabled !== true`, or nothing left to say after cleaning. `turn/end` is a synchronous seam, so this read never waits.
 
+**The cci-side switch `sediment.forwardEnabled` (default `true`).** It is the "Progress-board reference" row of the capability matrix, and it can also be written straight into the config document. It governs *whether the board is read at all*: with it off, neither surface touches `progressAnchor` (not one call), the card loses its `后续任务` section, and the decision line records `forward.skipped: "disabled"` — distinct from `service-absent`, so "the user turned it off" is never misread as "the provider is missing". It defaults ON because a host without a board already reads nothing: on and off are exactly equivalent there.
+
 **Cross-session fallback.** A session that never opened its own board still benefits from one: when — and only when — the read of *this* session ends in `board-disabled`, the reader borrows the **most recently active open board** among the registered sessions (`list()` ordered by anchor `updatedAt`, up to three candidates, first one that yields a view wins). A borrowed view is labelled on both surfaces, so another session's expectations can never pass as this session's: the card's first bullet reads `来自会话 session-xxxxxxxx 的进度板（当前会话未开板）`, and the prompt block is prefixed `[session-xxxxxxxx]` (still ≤280 chars). Absence, a foreign anchor version and a malformed skeleton are *not* repairable this way and are reported as-is. The trace records the source on `forward.fromSessionId`.
 
 Providers that registered the service as a **factory** instead of the object (`dsh-progress-union` ≤ 0.11.1 did; cordis stores the provided value verbatim and never invokes it) are tolerated: the reader unwraps a function once, so an older provider also produces a view instead of a permanent `service-absent`.
@@ -195,7 +197,7 @@ Both JSONL files live under `~/.dsh/storages/dsh-context-compression/` and are *
 | `forward.revision` | anchor revision at read time |
 | `forward.pending` / `nextSteps` / `files` | item counts of the three groups |
 | `forward.promptChars` | characters injected into the prompt |
-| `forward.skipped` | why there was no view: `service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` |
+| `forward.skipped` | why there was no view: `service-absent` / `version-mismatch` / `skeleton-invalid` / `board-disabled` / `no-forward-content` / `disabled` (`sediment.forwardEnabled: false`, so nothing was read) |
 | `forward.fromSessionId` | set when the view was borrowed from another session (this session never opened its board) |
 | `cardSections` | the sections that actually landed: `head` / `errors` / `forward` / `semantics` / `segments` / `narrative` / `redundancy` |
 
