@@ -6,13 +6,23 @@ import { chmod, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from 'n
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { applyEntryPatches, entryListSchema } from '@deepseek-ai/cordis-plugin-include'
+import * as includeNamespace from '@deepseek-ai/cordis-plugin-include'
 import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import type { AgentPreset } from '@deepseek-ai/dsh-agent-presets'
-import { dump, load } from 'js-yaml'
+import { patchedRows } from './compat/entry-patch.ts'
+import { selectEntryListCodec, type EntryListCodec } from './compat/entry-list-yaml.ts'
 
 /** Cordis 把未被代理的原始 service 暴露在该 symbol 下(见 cordis createTraceable 的 get 陷阱)。 */
 const CORDIS_ORIGINAL = Symbol.for('cordis.original')
+
+/**
+ * The host's own preset YAML dialect, selected once and reused so parse and
+ * render always share one arm. Lazy on purpose: selecting eagerly would put the
+ * "neither export exists" failure back at module evaluation time, which is the
+ * very failure mode this adapter removes (issue #14).
+ */
+let entryListCodec: EntryListCodec | undefined
+const codec = (): EntryListCodec => (entryListCodec ??= selectEntryListCodec(includeNamespace))
 
 /**
  * 取得 Cordis traceable 代理背后的原始 service。原始对象是宿主内部调用
@@ -213,26 +223,21 @@ class PresetOverlayStore {
     if (this.disposed) throw new Error('context-compression selector: preset overlay is disposed')
     if (preset.broken !== undefined) return preset
     const source = await readFile(preset.path, 'utf8')
-    const rows = parseRows(source, preset.path)
+    const rows = codec().parse(source, preset.path)
     const thresholdPercent = this.options.autoCompactThresholdPercent?.()
     if (thresholdPercent !== undefined && !Number.isFinite(thresholdPercent)) {
       // JSON.stringify maps NaN to null (colliding identities) and the YAML
       // dump would serialize it as `.nan`; refuse instead.
       throw new Error(`context-compression selector: Auto Compact threshold percent must be finite, got ${String(thresholdPercent)}`)
     }
-    const patched = applyEntryPatches(
+    const patched = patchedRows(includeNamespace.applyEntryPatches(
       stripCompressionRows(rows),
       [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent, this.options.digestEnabled?.() === true) }],
       (message: string, ...args: unknown[]) => {
         throw new Error(renderPatchWarning(message, args))
       },
-    )
-    const rendered = dump(patched, {
-      schema: entryListSchema,
-      noRefs: true,
-      lineWidth: -1,
-      sortKeys: false,
-    })
+    ))
+    const rendered = codec().render(patched)
     // The percent joins the content identity by value, not by rendered
     // length, so an equal-length change (70 -> 80) still produces a new file.
     const identity = createHash('sha256')
@@ -368,15 +373,6 @@ class PresetOverlayStore {
   }
 }
 
-/** Parse one native preset with exactly the Loader's YAML dialect. */
-function parseRows(source: string, path: string): EntryOptions[] {
-  const parsed = load(source, { schema: entryListSchema })
-  if (!Array.isArray(parsed)) {
-    throw new TypeError(`context-compression selector: preset ${path} is not a top-level entry list`)
-  }
-  return parsed as EntryOptions[]
-}
-
 /** Remove any prior compression implementation before adding the canonical one. */
 function stripCompressionRows(rows: EntryOptions[]): EntryOptions[] {
   const kept: EntryOptions[] = []
@@ -478,13 +474,13 @@ function injectCompressionRows(
   if (!Array.isArray(plugins)) return
   try {
     const thresholdPercent = options.autoCompactThresholdPercent?.()
-    const next = applyEntryPatches(
+    const next = patchedRows(includeNamespace.applyEntryPatches(
       stripCompressionRows(plugins as EntryOptions[]),
       [{ insert: compressionRowsBySpecifier(thresholdPercent, options.digestEnabled?.() === true) }],
       (message: string, ...args: unknown[]) => {
         throw new Error(renderPatchWarning(message, args))
       },
-    )
+    ))
     ;(definition as { plugins: EntryOptions[] }).plugins = next
   } catch {
     // 保留原 rows:注入失败不影响定义注册主流程
