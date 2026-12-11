@@ -361,7 +361,7 @@ if (process.argv.includes('--skip-model-facing')) {
       const changelog = await readFile(join(root, 'CHANGELOG.md'), 'utf8')
       const lines = changelog.split('\n')
       const version = String(rootPackage.version)
-      const start = lines.findIndex(line => line.trim() === '## ' + version)
+      const start = lines.findIndex(line => line.trim().startsWith('## ' + version))
       let section = ''
       if (start >= 0) {
         let end = lines.length
