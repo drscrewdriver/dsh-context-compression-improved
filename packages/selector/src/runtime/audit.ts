@@ -75,6 +75,12 @@ export interface CompressionPolicyResolvedAuditRecord extends CompressionAuditBa
   readonly kind: 'policy-resolved'
   readonly policy: CompressionPolicy
   readonly contextWindowTokens?: number
+  /**
+   * Which layer answered the context-window question (R1): the durable
+   * `request/context` fold, a last-known route cache, this session's log, or
+   * nothing (the blind spot). Absent on records written before R1.
+   */
+  readonly contextWindowSource?: 'routed' | 'last-known' | 'session-log' | 'none'
   readonly coordination?: CompressionCoordinationAuditFact
   readonly route?: CompressionRouteAuditFact
   readonly tokenizer?: CompressionTokenizerAuditFact

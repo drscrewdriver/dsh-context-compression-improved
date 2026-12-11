@@ -708,6 +708,7 @@ async function main() {
       span: card === undefined ? '' : (originalSeq.get(card.startSeq) ?? card.startSeq) + '-' + (originalSeq.get(card.endSeq) ?? card.endSeq),
       source: card?.sourceTokens ?? 0,
       retained: card?.retainedTokens ?? 0,
+      cardChars: card?.text.length ?? 0,
       saved: card === undefined ? 0 : Math.max(0, card.sourceTokens - card.retainedTokens),
       errorLines: turnErrorLines,
       noiseHits: outcome.noise.hits,

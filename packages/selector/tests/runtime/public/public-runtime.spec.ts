@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import {
   ToolCallId as CallId,
@@ -37,6 +37,7 @@ import * as SelectorHost from '../../../src/index.ts'
 import { LegacyNamespaceRegistrar } from '../../helpers/legacy-namespace.ts'
 import * as RuntimeInvariant from '../../../src/invariant.ts'
 import { sessionEvents } from '../../../src/runtime/session-events.ts'
+import { resetWindowCache } from '../../../src/runtime/window-source.ts'
 import ToolResultPruner, {
   CONTEXT_COMPRESSION_SETTINGS_NAMESPACE,
   DEFAULT_CUSTOM_COMPRESSION_POLICY,
@@ -80,6 +81,13 @@ function imageBlock(width: number, height: number): ContentBlock {
     },
   } as ContentBlock
 }
+
+// R1 keeps a process-local last-known window cache (provider/model keyed);
+// without this reset, a window learned by one case leaks into the next one's
+// "no routed capacity" expectations.
+beforeEach(() => {
+  resetWindowCache()
+})
 
 afterEach(async () => {
   for (const ctx of activeContexts.splice(0)) await ctx.fiber.dispose()

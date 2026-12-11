@@ -666,6 +666,16 @@ declare class ToolResultPruner extends Service {
    */
   private adviseReplacements;
   private activePolicy;
+  /**
+   * Resolve the routed context window for this request (R1).
+   *
+   * Three layers, first hit wins: the host's durable `request/context` fold
+   * (`routed`), a process-local last-known cache keyed by provider/model
+   * (`last-known`), and a reverse scan of this session's own events
+   * (`session-log`). `none` keeps the historical behaviour (fall back to the
+   * preset) and is recorded in the audit so "history did not move" is
+   * answerable. Synchronous by construction; DRSC is never consulted.
+   */
   private contextWindowForRequest;
   private runRequestBoundary;
   /** Resolve historical-aging authority without accepting caller-supplied elevation. */

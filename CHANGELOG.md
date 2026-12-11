@@ -1,4 +1,22 @@
 # Changelog
+## 0.24.0-rc.1 (2026-12-17)
+
+> M3 出口：**R1 窗口情报**。R6 rich block 降级与 R3 模型面向门禁不在本版。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.23.0 latest`，并把桌面 profile 钉回 `0.23.0`。
+
+### Added
+
+- R1: 新增 `runtime/window-source.ts`（last-known 缓存 + 会话日志倒序回填）与四值 `contextWindowSource`（`routed` / `last-known` / `session-log` / `none`）写入 `policy-resolved` 审计；路由切换首轮不再无条件回落固定预设，`routed` 命中时才写缓存，路由不一致绝不写。
+- `scripts/window-audit.mjs`：按会话与按轮次各统计一次窗口来源分布，供 M3 验收引用。
+- `turntail-replay.mjs` 行输出新增 `cardChars`（效率门禁 `cardBytes` 的数据源）。
+
+### Changed
+
+- `contextWindowForRequest` 返回 `{ tokens, source }`，四个调用点解构取 tokens；DRSC 仍不作为窗口数据源（`window-source.ts` 不含 `projection.db`/`readDrsc`）。
+
+### Verification
+
+- `window-source.spec.ts` 覆盖四来源与缓存边界；`public-runtime.spec.ts` 每例前 `resetWindowCache()`，防止窗口泄漏进下一例。
+
 ## 0.23.0 (2026-12-17)
 
 > M2 转正：`0.23.0-rc.1` 的 R2 逐字保护转正，代码无改动。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`，并把桌面 profile 钉回 `0.22.2`。

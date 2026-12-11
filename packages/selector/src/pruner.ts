@@ -86,6 +86,7 @@ import { resolveTurnTailMode, turnTailExecutorActive } from './runtime/turn-tail
 import type { NoiseScan, NoiseEvent } from './runtime/turn-tail/noise.ts'
 import type { CompactionProbeEvent } from './runtime/turn-tail/decide.ts'
 import { hasRichContentBlocks, visibleTextOf, type TurnDeltaEvent } from './runtime/turn-tail/delta.ts'
+import { latestContextWindow, lastKnownWindow, rememberWindow, type ContextWindowSource, type ResolvedContextWindow } from './runtime/window-source.ts'
 import type { SurfaceEvent } from './runtime/sediment-span.ts'
 import { projectSurfaceEvent } from './runtime/sediment-publish.ts'
 import { appendTurnTailDecision, type TurnTailDecision } from './runtime/turntail-index.ts'
@@ -582,7 +583,7 @@ export class ToolResultPruner extends Service {
         observeContextUsage(
           String(agent.session.id),
           measureForCompaction(this.ctx, agent.session).totalTokens,
-          this.contextWindowForRequest(agent.session),
+          this.contextWindowForRequest(agent.session).tokens,
         )
       } catch { /* 观测失败静默:面板显示陈旧/空态 */ }
       // 仪表口径:把当前 surface 存活 seq 交给账本,离开 surface 的压缩替换
@@ -656,8 +657,9 @@ export class ToolResultPruner extends Service {
     // External callers (compaction-basic) do not carry routed capacity; the
     // runtime resolves it itself so the frozen Auto Compact linkage and the
     // Custom percentage policy see one consistent context window.
-    const contextWindowTokens = options.contextWindowTokens ?? this.contextWindowForRequest(session)
-    const policy = this.activePolicy(session, contextWindowTokens, stage)
+    const resolvedWindow = this.contextWindowForRequest(session)
+    const contextWindowTokens = options.contextWindowTokens ?? resolvedWindow.tokens
+    const policy = this.activePolicy(session, contextWindowTokens, stage, resolvedWindow.source)
     if (policy === undefined) return emptyResult()
     const profile = policy.profile
     const view = measureForCompaction(this.ctx, session)
@@ -1127,7 +1129,7 @@ export class ToolResultPruner extends Service {
     const thresholdPercent = settings.autoCompact.thresholdPercent
     const contextWindow = policy?.autoCompactTokens !== undefined && thresholdPercent > 0
       ? Math.round(policy.autoCompactTokens / (thresholdPercent / 100))
-      : this.contextWindowForRequest(session)
+      : this.contextWindowForRequest(session).tokens
     const view = measureForCompaction(this.ctx, session)
     const callInfo = this.turnTailCallInfo(events)
     const sediment = settings.sediment
@@ -1377,6 +1379,7 @@ export class ToolResultPruner extends Service {
       )
       if (projected === null) continue
       const content = surfaceContent(data)
+      const source = data?.source as { readonly kind?: unknown, readonly rpcId?: unknown } | undefined
       out.push({
         ...projected,
         // The card's "assistant said" line must quote the ANSWER, not the
@@ -1384,6 +1387,9 @@ export class ToolResultPruner extends Service {
         // never part of the visible message text.
         ...(type === 'assistant/message' ? { text: visibleTextOf(content) } : {}),
         ...(hasRichContentBlocks(content) ? { hasRichBlocks: true } : {}),
+        // R6: the facts behind the placeholder line (type/count/locality).
+        // R2: provenance for the human-user discriminator.
+        ...(source === undefined ? {} : { source }),
       })
     }
     return out
@@ -1931,6 +1937,7 @@ export class ToolResultPruner extends Service {
     session: Session,
     contextWindowTokens?: number,
     stage: PruneStage = 'pressure',
+    contextWindowSource?: ContextWindowSource,
   ): CompressionPolicy | undefined {
     const settings = this.activeSettings(session)
     try {
@@ -1958,6 +1965,7 @@ export class ToolResultPruner extends Service {
       const auditKey = JSON.stringify({
         policy,
         contextWindowTokens: contextWindowTokens ?? null,
+        contextWindowSource: contextWindowSource ?? null,
         route: route ?? null,
       })
       // Deduplicate only CONSECUTIVE identical resolutions: a permanent set
@@ -1978,6 +1986,7 @@ export class ToolResultPruner extends Service {
           sessionId: String(session.id),
           policy,
           ...contextWindowTokens === undefined ? {} : { contextWindowTokens },
+          ...contextWindowSource === undefined ? {} : { contextWindowSource },
           coordination: {
             thresholdPercent: settings.autoCompact.thresholdPercent,
             ...policy.autoCompactTokens === undefined ? {} : { autoCompactTokens: policy.autoCompactTokens },
@@ -2006,21 +2015,43 @@ export class ToolResultPruner extends Service {
     }
   }
 
+  /**
+   * Resolve the routed context window for this request (R1).
+   *
+   * Three layers, first hit wins: the host's durable `request/context` fold
+   * (`routed`), a process-local last-known cache keyed by provider/model
+   * (`last-known`), and a reverse scan of this session's own events
+   * (`session-log`). `none` keeps the historical behaviour (fall back to the
+   * preset) and is recorded in the audit so "history did not move" is
+   * answerable. Synchronous by construction; DRSC is never consulted.
+   */
   private contextWindowForRequest(
     session: Session,
-  ): number | undefined {
+  ): ResolvedContextWindow {
+    const none: ResolvedContextWindow = { tokens: undefined, source: 'none' }
     const settings = this.activeSettings(session)
     // History linkage needs routed capacity for standard profiles, and the
     // Custom percentage policy needs it for context-percent documents. Off and
     // Native never link, and token-unit Custom stays manual.
-    if (settings.profile === 'off' || settings.profile === 'native') return undefined
-    if (settings.profile === 'custom' && settings.custom.unit !== 'context-percent') return undefined
+    if (settings.profile === 'off' || settings.profile === 'native') return none
+    if (settings.profile === 'custom' && settings.custom.unit !== 'context-percent') return none
     const config = session.requestHeader()?.config
+    if (config === undefined || config.provider.length === 0 || config.model.length === 0) return none
     const routed = session.requestContext()
-    if (config === undefined || config.provider.length === 0 || config.model.length === 0 || routed === undefined) {
-      return undefined
-    }
-    if (routed.provider !== config.provider || routed.model !== config.model) {
+    if (routed !== undefined && routed.provider === config.provider && routed.model === config.model) {
+      if (Number.isSafeInteger(routed.contextWindow) && routed.contextWindow !== undefined && routed.contextWindow > 0) {
+        rememberWindow(config.provider, config.model, routed.contextWindow)
+        return { tokens: routed.contextWindow, source: 'routed' }
+      }
+      this.warnOnce(
+        session,
+        `custom-context-window-capacity:${config.provider}\0${config.model}`,
+        'context-compression kept the context-linked policy inactive because %s/%s has no positive durable context capacity',
+        config.provider,
+        config.model,
+      )
+    } else if (routed !== undefined) {
+      // A different route owns the durable capacity: never cache it onto this one.
       this.warnOnce(
         session,
         `custom-context-window-route:${config.provider}\0${config.model}`,
@@ -2030,19 +2061,31 @@ export class ToolResultPruner extends Service {
         config.provider,
         config.model,
       )
-      return undefined
     }
-    if (!Number.isSafeInteger(routed.contextWindow) || routed.contextWindow === undefined || routed.contextWindow <= 0) {
+    const known = lastKnownWindow(config.provider, config.model)
+    if (known !== undefined) {
       this.warnOnce(
         session,
-        `custom-context-window-capacity:${config.provider}\0${config.model}`,
-        'context-compression kept the context-linked policy inactive because %s/%s has no positive durable context capacity',
+        `window-source:last-known:${config.provider}/${config.model}`,
+        'context-compression used the last known context window for %s/%s (routed capacity not yet durable)',
         config.provider,
         config.model,
       )
-      return undefined
+      return { tokens: known, source: 'last-known' }
     }
-    return routed.contextWindow
+    const logged = latestContextWindow(looseEvents(session), config.provider, config.model)
+    if (logged !== undefined) {
+      rememberWindow(config.provider, config.model, logged)
+      this.warnOnce(
+        session,
+        `window-source:session-log:${config.provider}/${config.model}`,
+        'context-compression recovered the context window for %s/%s from this session log',
+        config.provider,
+        config.model,
+      )
+      return { tokens: logged, source: 'session-log' }
+    }
+    return none
   }
 
   private runRequestBoundary(
@@ -2051,9 +2094,10 @@ export class ToolResultPruner extends Service {
     step: number,
     signal: AbortSignal,
   ): void {
-    const contextWindowTokens = this.contextWindowForRequest(session)
+    const resolvedWindow = this.contextWindowForRequest(session)
+    const contextWindowTokens = resolvedWindow.tokens
     if (signal.aborted) return
-    const policy = this.activePolicy(session, contextWindowTokens, 'fresh')
+    const policy = this.activePolicy(session, contextWindowTokens, 'fresh', resolvedWindow.source)
     if (policy === undefined) return
     const capacity = contextWindowTokens === undefined ? {} : { contextWindowTokens }
     this.pruneSession(session, { stage: 'fresh', freshTurn: turn, freshStep: step, ...capacity })

@@ -3608,6 +3608,58 @@ function createForwardPromptMemo(read) {
 	} };
 }
 //#endregion
+//#region src/runtime/window-source.ts
+const KNOWN_WINDOWS = /* @__PURE__ */ new Map();
+/** Cache key: provider and model must never bleed into each other. */
+function keyOf(provider, model) {
+	return `${provider}\0${model}`;
+}
+function isPositive(value) {
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+/**
+* Record a window for a route (called only when the routed capacity matched the
+* header's provider/model).
+* @param provider - resolved provider.
+* @param model - resolved model.
+* @param tokens - positive context window.
+* @param at - observation time (tests pin it).
+*/
+function rememberWindow(provider, model, tokens, at = Date.now()) {
+	if (!isPositive(tokens)) return;
+	KNOWN_WINDOWS.set(keyOf(provider, model), {
+		tokens,
+		at
+	});
+}
+/**
+* The last window observed for a route, or undefined when unseen.
+* @param provider - resolved provider.
+* @param model - resolved model.
+*/
+function lastKnownWindow(provider, model) {
+	return KNOWN_WINDOWS.get(keyOf(provider, model))?.tokens;
+}
+/**
+* Reverse-scan this session's events for the newest `request/context` that
+* belongs to the given route. Stops at the first match — this is a tail read,
+* not a full-file read.
+* @param events - the session's loose events, in seq order.
+* @param provider - header provider.
+* @param model - header model.
+* @returns the capacity, or undefined when this session never saw the route.
+*/
+function latestContextWindow(events, provider, model) {
+	for (let index = events.length - 1; index >= 0; index -= 1) {
+		const event = events[index];
+		if (event?.type !== "request/context") continue;
+		const data = event.data;
+		if (data?.provider !== provider || data.model !== model) continue;
+		if (!isPositive(data.contextWindow)) continue;
+		return data.contextWindow;
+	}
+}
+//#endregion
 //#region src/runtime/sediment-guard.ts
 /** Omnibus tool names that mark a PTC/code-mode session (both host lines). */
 const OMNIBUS_TOOL_NAMES = Object.freeze(["run_code", "code_run"]);
@@ -4965,7 +5017,7 @@ var ToolResultPruner = class extends Service {
 				ctx.logger.warn("context-compression terminal pass failed open: %o", error);
 			}
 			try {
-				observeContextUsage(String(agent.session.id), measureForCompaction(this.ctx, agent.session).totalTokens, this.contextWindowForRequest(agent.session));
+				observeContextUsage(String(agent.session.id), measureForCompaction(this.ctx, agent.session).totalTokens, this.contextWindowForRequest(agent.session).tokens);
 			} catch {}
 			this.ensureSavingsProjection(agent.session);
 			try {
@@ -5014,8 +5066,9 @@ var ToolResultPruner = class extends Service {
 	pruneSession(session, options = {}) {
 		this.scanForSeededNativeSummary(session);
 		const stage = options.stage ?? "pressure";
-		const contextWindowTokens = options.contextWindowTokens ?? this.contextWindowForRequest(session);
-		const policy = this.activePolicy(session, contextWindowTokens, stage);
+		const resolvedWindow = this.contextWindowForRequest(session);
+		const contextWindowTokens = options.contextWindowTokens ?? resolvedWindow.tokens;
+		const policy = this.activePolicy(session, contextWindowTokens, stage, resolvedWindow.source);
 		if (policy === void 0) return emptyResult();
 		const profile = policy.profile;
 		const view = measureForCompaction(this.ctx, session);
@@ -5379,7 +5432,7 @@ var ToolResultPruner = class extends Service {
 		}
 		const policy = this.activePolicy(session);
 		const thresholdPercent = settings.autoCompact.thresholdPercent;
-		const contextWindow = policy?.autoCompactTokens !== void 0 && thresholdPercent > 0 ? Math.round(policy.autoCompactTokens / (thresholdPercent / 100)) : this.contextWindowForRequest(session);
+		const contextWindow = policy?.autoCompactTokens !== void 0 && thresholdPercent > 0 ? Math.round(policy.autoCompactTokens / (thresholdPercent / 100)) : this.contextWindowForRequest(session).tokens;
 		const view = measureForCompaction(this.ctx, session);
 		const callInfo = this.turnTailCallInfo(events);
 		const sediment = settings.sediment;
@@ -5580,10 +5633,12 @@ var ToolResultPruner = class extends Service {
 			}, callInfo(typeof callId === "string" ? callId : void 0));
 			if (projected === null) continue;
 			const content = surfaceContent(data);
+			const source = data?.source;
 			out.push({
 				...projected,
 				...type === "assistant/message" ? { text: visibleTextOf(content) } : {},
-				...hasRichContentBlocks(content) ? { hasRichBlocks: true } : {}
+				...hasRichContentBlocks(content) ? { hasRichBlocks: true } : {},
+				...source === void 0 ? {} : { source }
 			});
 		}
 		return out;
@@ -6031,7 +6086,7 @@ var ToolResultPruner = class extends Service {
 		});
 		return plans;
 	}
-	activePolicy(session, contextWindowTokens, stage = "pressure") {
+	activePolicy(session, contextWindowTokens, stage = "pressure", contextWindowSource) {
 		const settings = this.activeSettings(session);
 		try {
 			const policy = resolvePolicy(settings.presetOptions === void 0 ? this.state.config : {
@@ -6045,6 +6100,7 @@ var ToolResultPruner = class extends Service {
 			const auditKey = JSON.stringify({
 				policy,
 				contextWindowTokens: contextWindowTokens ?? null,
+				contextWindowSource: contextWindowSource ?? null,
 				route: route ?? null
 			});
 			if (this.state.policyResolutionAudits.get(session) !== auditKey) {
@@ -6060,6 +6116,7 @@ var ToolResultPruner = class extends Service {
 					sessionId: String(session.id),
 					policy,
 					...contextWindowTokens === void 0 ? {} : { contextWindowTokens },
+					...contextWindowSource === void 0 ? {} : { contextWindowSource },
 					coordination: {
 						thresholdPercent: settings.autoCompact.thresholdPercent,
 						...policy.autoCompactTokens === void 0 ? {} : { autoCompactTokens: policy.autoCompactTokens },
@@ -6078,27 +6135,61 @@ var ToolResultPruner = class extends Service {
 			return;
 		}
 	}
+	/**
+	* Resolve the routed context window for this request (R1).
+	*
+	* Three layers, first hit wins: the host's durable `request/context` fold
+	* (`routed`), a process-local last-known cache keyed by provider/model
+	* (`last-known`), and a reverse scan of this session's own events
+	* (`session-log`). `none` keeps the historical behaviour (fall back to the
+	* preset) and is recorded in the audit so "history did not move" is
+	* answerable. Synchronous by construction; DRSC is never consulted.
+	*/
 	contextWindowForRequest(session) {
+		const none = {
+			tokens: void 0,
+			source: "none"
+		};
 		const settings = this.activeSettings(session);
-		if (settings.profile === "off" || settings.profile === "native") return void 0;
-		if (settings.profile === "custom" && settings.custom.unit !== "context-percent") return void 0;
+		if (settings.profile === "off" || settings.profile === "native") return none;
+		if (settings.profile === "custom" && settings.custom.unit !== "context-percent") return none;
 		const config = session.requestHeader()?.config;
+		if (config === void 0 || config.provider.length === 0 || config.model.length === 0) return none;
 		const routed = session.requestContext();
-		if (config === void 0 || config.provider.length === 0 || config.model.length === 0 || routed === void 0) return;
-		if (routed.provider !== config.provider || routed.model !== config.model) {
-			this.warnOnce(session, `custom-context-window-route:${config.provider}\0${config.model}`, "context-compression kept the context-linked policy inactive because durable route capacity belongs to %s/%s, not %s/%s", routed.provider, routed.model, config.provider, config.model);
-			return;
-		}
-		if (!Number.isSafeInteger(routed.contextWindow) || routed.contextWindow === void 0 || routed.contextWindow <= 0) {
+		if (routed !== void 0 && routed.provider === config.provider && routed.model === config.model) {
+			if (Number.isSafeInteger(routed.contextWindow) && routed.contextWindow !== void 0 && routed.contextWindow > 0) {
+				rememberWindow(config.provider, config.model, routed.contextWindow);
+				return {
+					tokens: routed.contextWindow,
+					source: "routed"
+				};
+			}
 			this.warnOnce(session, `custom-context-window-capacity:${config.provider}\0${config.model}`, "context-compression kept the context-linked policy inactive because %s/%s has no positive durable context capacity", config.provider, config.model);
-			return;
+		} else if (routed !== void 0) this.warnOnce(session, `custom-context-window-route:${config.provider}\0${config.model}`, "context-compression kept the context-linked policy inactive because durable route capacity belongs to %s/%s, not %s/%s", routed.provider, routed.model, config.provider, config.model);
+		const known = lastKnownWindow(config.provider, config.model);
+		if (known !== void 0) {
+			this.warnOnce(session, `window-source:last-known:${config.provider}/${config.model}`, "context-compression used the last known context window for %s/%s (routed capacity not yet durable)", config.provider, config.model);
+			return {
+				tokens: known,
+				source: "last-known"
+			};
 		}
-		return routed.contextWindow;
+		const logged = latestContextWindow(looseEvents(session), config.provider, config.model);
+		if (logged !== void 0) {
+			rememberWindow(config.provider, config.model, logged);
+			this.warnOnce(session, `window-source:session-log:${config.provider}/${config.model}`, "context-compression recovered the context window for %s/%s from this session log", config.provider, config.model);
+			return {
+				tokens: logged,
+				source: "session-log"
+			};
+		}
+		return none;
 	}
 	runRequestBoundary(session, turn, step, signal) {
-		const contextWindowTokens = this.contextWindowForRequest(session);
+		const resolvedWindow = this.contextWindowForRequest(session);
+		const contextWindowTokens = resolvedWindow.tokens;
 		if (signal.aborted) return;
-		const policy = this.activePolicy(session, contextWindowTokens, "fresh");
+		const policy = this.activePolicy(session, contextWindowTokens, "fresh", resolvedWindow.source);
 		if (policy === void 0) return;
 		const capacity = contextWindowTokens === void 0 ? {} : { contextWindowTokens };
 		this.pruneSession(session, {
