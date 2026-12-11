@@ -61,6 +61,10 @@ function git(cwd, fmt, ref) {
 
 export function buildNotes({ cwd = '.', version, tag }) {
   const ver = normalizeVersion(version)
+  // The heading must name the version being released, not the normalized one:
+  // before this, a `x.y.z-rc.N` release body was titled `## x.y.z`, so the
+  // Pre-release page claimed the stable number it does not own.
+  const shown = String(version || '').trim().replace(/^v/i, '')
   const isClean = (s) => s.length >= MIN_BODY && !STUB_MARKS.some((m) => s.includes(m))
 
   const p0 = `${cwd}/RELEASE-NOTES-v${ver}.md`
@@ -71,7 +75,7 @@ export function buildNotes({ cwd = '.', version, tag }) {
 
   const cl = `${cwd}/CHANGELOG.md`
   if (existsSync(cl)) {
-    const sec = extractChangelogSection(readFileSync(cl, 'utf8'), ver)
+    const sec = extractChangelogSection(readFileSync(cl, 'utf8'), shown)
     if (sec.found && isClean(sec.body)) {
       // R3: model-facing changes get their own trailing section so a reader of
       // the release body cannot miss what the model will now see differently.
@@ -79,17 +83,17 @@ export function buildNotes({ cwd = '.', version, tag }) {
       const body = split.modelFacing.length === 0
         ? sec.body
         : split.rest + '\n### Model-facing 变更\n\n' + split.modelFacing.join('\n')
-      return { body: `## ${ver}\n\n${body}`, level: 'P1', source: 'CHANGELOG.md: ' + sec.heading }
+      return { body: `## ${shown}\n\n${body}`, level: 'P1', source: 'CHANGELOG.md: ' + sec.heading }
     }
   }
 
   const msg = git(cwd, '%B', tag)
   if (msg === null) return { error: 'TAG_NOT_FOUND', body: '' }
-  if (isClean(msg)) return { body: `## ${ver}\n\n${msg}`, level: 'P2', source: 'git log ' + tag }
+  if (isClean(msg)) return { body: `## ${shown}\n\n${msg}`, level: 'P2', source: 'git log ' + tag }
 
   const subject = (git(cwd, '%s', tag) || msg.split('\n')[0] || '').trim()
   const date = git(cwd, '%cs', tag) || ''
-  const parts = [`## ${ver}`]
+  const parts = [`## ${shown}`]
   if (subject) parts.push('', subject)
   if (date) parts.push('', `_tag 日期：${date}_`)
   parts.push('', '_正文源：tag 提交信息（该版本无 CHANGELOG 条目）_')
@@ -104,7 +108,7 @@ if (invokedDirectly) {
 const argv = process.argv.slice(2)
 const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d }
 const version = arg('--version', process.env.VERSION)
-const tag = arg('--tag', version ? 'v' + normalizeVersion(version) : '')
+const tag = arg('--tag', version ? 'v' + String(version).trim().replace(/^v/i, '') : '')
 const out = arg('--out', '')
 const cwd = arg('--cwd', '.')
 

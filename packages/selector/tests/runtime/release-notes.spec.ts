@@ -8,9 +8,9 @@ import { MODEL_FACING, buildNotes, splitModelFacing } from '../../../../scripts/
 const PLAIN = 'This release only refactors storage internals and adds tests, so no model-facing text changed at all.'
 const MARKED = '- **⚠️ MODEL-FACING TEXT CHANGE** the card now names the recall tool explicitly.'
 
-function changelogDir(sectionBody: string): string {
+function changelogDir(sectionBody: string, heading = '## 1.2.3 (2026-12-17)'): string {
   const dir = mkdtempSync(join(tmpdir(), 'cci-release-notes-'))
-  writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n## 1.2.3 (2026-12-17)\n\n' + sectionBody + '\n')
+  writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n' + heading + '\n\n' + sectionBody + '\n')
   return dir
 }
 
@@ -48,6 +48,16 @@ describe('buildNotes P1 (R3)', () => {
     const dir = changelogDir(PLAIN)
     const notes = buildNotes({ cwd: dir, version: '1.2.3', tag: 'v1.2.3' })
     expect(notes.body).toBe('## 1.2.3\n\n' + PLAIN)
+  })
+
+  // 0.24.0-rc.1 shipped a Pre-release whose body was titled `## 0.24.0`: the
+  // heading used the normalized version, so the rc page claimed the stable
+  // number. The heading now names the version being released.
+  it('keeps the rc suffix in the heading of a pre-release body', () => {
+    const dir = changelogDir(PLAIN, '## 0.24.0-rc.1 (2026-12-17)')
+    const notes = buildNotes({ cwd: dir, version: '0.24.0-rc.1', tag: 'v0.24.0-rc.1' })
+    expect(notes.level).toBe('P1')
+    expect(notes.body).toBe('## 0.24.0-rc.1\n\n' + PLAIN)
   })
 })
 
