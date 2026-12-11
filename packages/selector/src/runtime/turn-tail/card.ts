@@ -126,8 +126,9 @@ function protectedUserIndexLine(entries: readonly ProtectedUserEntry[]): string 
 export function protectedUserSection(
   entries: readonly ProtectedUserEntry[],
   baseChars: number,
+  budgetOverride?: number,
 ): ProtectedUserSection {
-  const budget = protectedUserBudget(baseChars)
+  const budget = budgetOverride ?? protectedUserBudget(baseChars)
   const floor = Math.ceil(baseChars * PROTECTED_USER_PCT) < PROTECTED_USER_FLOOR
   const prepared = entries.map(entry => ({ seq: entry.seq, body: protectedUserBody(redactSecrets(entry.text)) }))
   const lines: string[] = []

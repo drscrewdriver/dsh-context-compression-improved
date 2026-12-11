@@ -436,7 +436,8 @@ const DIGEST_DEFAULTS = Object.freeze({
 	digestChunkMaxTokens: 3500,
 	digestConcurrency: 2,
 	digestCoverageMin: .6,
-	digestBudgetMs: 2e4
+	digestBudgetMs: 2e4,
+	digestProtectedUser: true
 });
 /** Denoise defaults (plan cci-segment-denoise): every knob neutral until switched on. */
 const DENOISE_DEFAULTS = Object.freeze({
@@ -469,6 +470,7 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	digestConcurrency: 2,
 	digestCoverageMin: .6,
 	digestBudgetMs: 2e4,
+	digestProtectedUser: true,
 	denoiseEnabled: false,
 	denoiseTailWaitMs: 2500,
 	denoiseConcurrency: 2,
@@ -505,6 +507,7 @@ const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"digestConcurrency",
 	"digestCoverageMin",
 	"digestBudgetMs",
+	"digestProtectedUser",
 	"denoiseEnabled",
 	"denoiseTailWaitMs",
 	"denoiseConcurrency",
@@ -577,6 +580,7 @@ function parseSedimentSettings(value) {
 		"foldLocal35Model"
 	]) if (value[key] !== void 0 && typeof value[key] !== "string") throw new TypeError(`Context-compression sediment.${key} must be a string`);
 	if (value.digestEnabled !== void 0 && typeof value.digestEnabled !== "boolean") throw new TypeError("Context-compression sediment.digestEnabled must be a boolean");
+	if (value.digestProtectedUser !== void 0 && typeof value.digestProtectedUser !== "boolean") throw new TypeError("Context-compression sediment.digestProtectedUser must be a boolean");
 	if (value.digestProviderKind !== void 0 && value.digestProviderKind !== "aux" && value.digestProviderKind !== "main") throw new TypeError("Context-compression sediment.digestProviderKind must be \"aux\" or \"main\"");
 	const digestBounded = [
 		[
@@ -668,6 +672,7 @@ function parseSedimentSettings(value) {
 		digestConcurrency: value.digestConcurrency ?? DIGEST_DEFAULTS.digestConcurrency,
 		digestCoverageMin: value.digestCoverageMin ?? DIGEST_DEFAULTS.digestCoverageMin,
 		digestBudgetMs: value.digestBudgetMs ?? DIGEST_DEFAULTS.digestBudgetMs,
+		digestProtectedUser: value.digestProtectedUser ?? DIGEST_DEFAULTS.digestProtectedUser,
 		denoiseEnabled: value.denoiseEnabled ?? DENOISE_DEFAULTS.denoiseEnabled,
 		denoiseTailWaitMs: value.denoiseTailWaitMs ?? DENOISE_DEFAULTS.denoiseTailWaitMs,
 		denoiseConcurrency: value.denoiseConcurrency ?? DENOISE_DEFAULTS.denoiseConcurrency,
@@ -3872,7 +3877,8 @@ const DEFAULT_DIGEST_CONFIG = Object.freeze({
 	chunkMaxTokens: 3500,
 	concurrency: 2,
 	coverageMin: .6,
-	budgetMs: 2e4
+	budgetMs: 2e4,
+	protectedUserEnabled: true
 });
 let globalConfig = DEFAULT_DIGEST_CONFIG;
 const sessionConfigs = /* @__PURE__ */ new Map();
@@ -3885,7 +3891,8 @@ function digestConfigFromSettings(settings) {
 		chunkMaxTokens: settings.digestChunkMaxTokens ?? DEFAULT_DIGEST_CONFIG.chunkMaxTokens,
 		concurrency: settings.digestConcurrency ?? DEFAULT_DIGEST_CONFIG.concurrency,
 		coverageMin: settings.digestCoverageMin ?? DEFAULT_DIGEST_CONFIG.coverageMin,
-		budgetMs: settings.digestBudgetMs ?? DEFAULT_DIGEST_CONFIG.budgetMs
+		budgetMs: settings.digestBudgetMs ?? DEFAULT_DIGEST_CONFIG.budgetMs,
+		...settings.digestProtectedUser === void 0 ? {} : { protectedUserEnabled: settings.digestProtectedUser }
 	};
 }
 /** Install the process-wide default (called from `apply`). */

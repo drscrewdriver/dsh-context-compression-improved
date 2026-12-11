@@ -18,6 +18,12 @@ export interface DigestConfig {
   readonly concurrency: number
   readonly coverageMin: number
   readonly budgetMs: number
+  /**
+   * Verbatim human text inside the assembled summary. Absent reads as ON: the
+   * section only ever ADDS human words that the summary would otherwise
+   * rewrite, so an older config object (or a test fixture) gets it too.
+   */
+  readonly protectedUserEnabled?: boolean
 }
 
 /** Neutral defaults: everything off, nothing changes for an unconfigured host. */
@@ -28,6 +34,7 @@ export const DEFAULT_DIGEST_CONFIG: DigestConfig = Object.freeze({
   concurrency: 2,
   coverageMin: 0.6,
   budgetMs: 20_000,
+  protectedUserEnabled: true,
 })
 
 let globalConfig: DigestConfig = DEFAULT_DIGEST_CONFIG
@@ -43,6 +50,7 @@ export function digestConfigFromSettings(settings: SedimentSettings | undefined)
     concurrency: settings.digestConcurrency ?? DEFAULT_DIGEST_CONFIG.concurrency,
     coverageMin: settings.digestCoverageMin ?? DEFAULT_DIGEST_CONFIG.coverageMin,
     budgetMs: settings.digestBudgetMs ?? DEFAULT_DIGEST_CONFIG.budgetMs,
+    ...(settings.digestProtectedUser === undefined ? {} : { protectedUserEnabled: settings.digestProtectedUser }),
   }
 }
 

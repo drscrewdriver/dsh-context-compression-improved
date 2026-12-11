@@ -95,6 +95,9 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       digestConcurrency: 2,
       digestCoverageMin: 0.6,
       digestBudgetMs: 20_000,
+      // Verbatim human messages in a compacted summary are ON by default: the
+      // section only ADDS words the summary would otherwise rewrite.
+      digestProtectedUser: true,
       // plan cci-segment-denoise: semantic denoise tier, every knob neutral.
       denoiseEnabled: false,
       denoiseTailWaitMs: 2_500,

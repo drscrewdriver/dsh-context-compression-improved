@@ -151,6 +151,7 @@ export const DIGEST_DEFAULTS = Object.freeze({
   digestConcurrency: 2,
   digestCoverageMin: 0.6,
   digestBudgetMs: 20_000,
+  digestProtectedUser: true,
 })
 
 /** Denoise defaults (plan cci-segment-denoise): every knob neutral until switched on. */
@@ -194,6 +195,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   digestConcurrency: 2,
   digestCoverageMin: 0.6,
   digestBudgetMs: 20_000,
+  digestProtectedUser: true,
   denoiseEnabled: false,
   denoiseTailWaitMs: 2_500,
   denoiseConcurrency: 2,
@@ -210,6 +212,7 @@ const SEDIMENT_KEYS: ReadonlySet<string> = new Set([
   'forwardEnabled',
   'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model',
   'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs',
+  'digestProtectedUser',
   'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind',
   'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens',
 ])
@@ -298,6 +301,9 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
   if (value.digestEnabled !== undefined && typeof value.digestEnabled !== 'boolean') {
     throw new TypeError('Context-compression sediment.digestEnabled must be a boolean')
   }
+  if (value.digestProtectedUser !== undefined && typeof value.digestProtectedUser !== 'boolean') {
+    throw new TypeError('Context-compression sediment.digestProtectedUser must be a boolean')
+  }
   if (value.digestProviderKind !== undefined
     && value.digestProviderKind !== 'aux' && value.digestProviderKind !== 'main') {
     throw new TypeError('Context-compression sediment.digestProviderKind must be "aux" or "main"')
@@ -374,6 +380,7 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
     digestConcurrency: value.digestConcurrency as number | undefined ?? DIGEST_DEFAULTS.digestConcurrency,
     digestCoverageMin: value.digestCoverageMin as number | undefined ?? DIGEST_DEFAULTS.digestCoverageMin,
     digestBudgetMs: value.digestBudgetMs as number | undefined ?? DIGEST_DEFAULTS.digestBudgetMs,
+    digestProtectedUser: value.digestProtectedUser as boolean | undefined ?? DIGEST_DEFAULTS.digestProtectedUser,
     denoiseEnabled: value.denoiseEnabled as boolean | undefined ?? DENOISE_DEFAULTS.denoiseEnabled,
     denoiseTailWaitMs: value.denoiseTailWaitMs as number | undefined ?? DENOISE_DEFAULTS.denoiseTailWaitMs,
     denoiseConcurrency: value.denoiseConcurrency as number | undefined ?? DENOISE_DEFAULTS.denoiseConcurrency,

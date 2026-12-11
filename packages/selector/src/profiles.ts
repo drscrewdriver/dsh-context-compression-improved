@@ -196,6 +196,8 @@ export interface SedimentSettings {
   digestConcurrency?: number
   digestCoverageMin?: number
   digestBudgetMs?: number
+  /** Verbatim human text inside the assembled summary (default on). */
+  digestProtectedUser?: boolean
   /** Semantic denoise mirror (plan cci-segment-denoise). */
   denoiseEnabled?: boolean
   denoiseTailWaitMs?: number
@@ -215,6 +217,7 @@ const DIGEST_FALLBACKS = Object.freeze({
   digestConcurrency: 2,
   digestCoverageMin: 0.6,
   digestBudgetMs: 20_000,
+  digestProtectedUser: true,
 })
 
 /** Concrete (non-optional) denoise defaults for the browser mirror. */
@@ -249,6 +252,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   digestConcurrency: 2,
   digestCoverageMin: 0.6,
   digestBudgetMs: 20_000,
+  digestProtectedUser: true,
   denoiseEnabled: false,
   denoiseTailWaitMs: 2_500,
   denoiseConcurrency: 2,
@@ -267,7 +271,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 export function decodeSedimentSettings(value: unknown): SedimentSettings | undefined {
   if (value === undefined) return { ...DEFAULT_SEDIMENT_SETTINGS }
   if (!isPlainRecord(value)) return undefined
-  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'forwardEnabled', 'mode', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens'])
+  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'forwardEnabled', 'mode', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'digestProtectedUser', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens'])
   if (Object.keys(value).some(key => !allowed.has(key))) return undefined
   if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return undefined
   if (value.granularity !== undefined && value.granularity !== 'turn' && value.granularity !== 'span') return undefined
@@ -364,6 +368,7 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     digestConcurrency: (value.digestConcurrency as number | undefined) ?? DIGEST_FALLBACKS.digestConcurrency,
     digestCoverageMin: (value.digestCoverageMin as number | undefined) ?? DIGEST_FALLBACKS.digestCoverageMin,
     digestBudgetMs: (value.digestBudgetMs as number | undefined) ?? DIGEST_FALLBACKS.digestBudgetMs,
+    digestProtectedUser: (value.digestProtectedUser as boolean | undefined) ?? DIGEST_FALLBACKS.digestProtectedUser,
     // Denoise knobs mirror the runtime section exactly (same defaults).
     denoiseEnabled: (value.denoiseEnabled as boolean | undefined) ?? DENOISE_FALLBACKS.denoiseEnabled,
     denoiseTailWaitMs: (value.denoiseTailWaitMs as number | undefined) ?? DENOISE_FALLBACKS.denoiseTailWaitMs,

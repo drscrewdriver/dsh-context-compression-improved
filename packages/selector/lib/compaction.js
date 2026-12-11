@@ -1,5 +1,83 @@
 import { _ as projectContentText, h as takeDigestForceLive, l as recordLastCompaction, n as digestConfigFor, q as estimateTextTokens, t as digestStoreFor } from "./store.js";
+import { n as PROTECTED_USER_HEADING, o as protectedUserSection, r as PROTECTED_USER_MAX_CHARS, t as isHumanUserSource } from "./human-source.js";
 import { BasicCompactionEngine } from "@deepseek-ai/dsh-compaction-basic";
+//#region src/runtime/digest/protected-user.ts
+/**
+* Verbatim human text inside the COMPACTION summary.
+*
+* The turn-tail card (R2) protects user speech per turn, but a full compaction
+* rewrites the WHOLE region: without this section a user's instruction decays
+* into one digest line, which is exactly the failure the card fixed — one
+* level lower. Two entry points land here and share one renderer:
+*
+*  - `assembleDigests` — the `sediment.digestEnabled` switch that replaces the
+*    Host's `compaction-basic` summarizer with digest assembly;
+*  - `ImprovedCompactionEngine.summarizeForceLive` — the manual full pass
+*    (`/ctx-compact now`).
+*
+* The section is NON-compressible, so the assembly's shrink guard can never
+* drop it, and it reuses the card's heading, line format, redaction and
+* truncation windows — a reader sees one contract on both surfaces.
+*
+* @module runtime/digest/protected-user
+*/
+/**
+* Share of the summarized body the verbatim section may use. Higher than the
+* card's 5%: a compaction summary stands in for the ENTIRE history, and a
+* user's own words are the least reconstructible part of it.
+*/
+const COMPACTION_PROTECTED_PCT = .1;
+/** Hard ceiling for the section, shared with the card. */
+const COMPACTION_PROTECTED_MAX_CHARS = PROTECTED_USER_MAX_CHARS;
+/**
+* Section budget: `min(4000, max(120, ceil(base × 10%)))`.
+* @param baseChars - characters of the summary WITHOUT this section.
+*/
+function compactionProtectedBudget(baseChars) {
+	return Math.min(COMPACTION_PROTECTED_MAX_CHARS, Math.max(120, Math.ceil(baseChars * COMPACTION_PROTECTED_PCT)));
+}
+/**
+* Every real user message of one summarization input, in surface order.
+* @param messages - `SummarizationInput.messages` (or any digest message list).
+* @returns one entry per human message; empty when the region has none.
+*/
+function humanUserEntriesOf(messages) {
+	const entries = [];
+	for (const message of messages) {
+		if (message.role !== "user") continue;
+		if (!isHumanUserSource(message.source)) continue;
+		const content = message.content;
+		const text = Array.isArray(content) ? content.map((block) => {
+			const record = block;
+			return record.type === "text" && typeof record.text === "string" ? record.text : "";
+		}).filter((part) => part !== "").join(String.fromCharCode(10)) : "";
+		if (text.trim() === "") continue;
+		entries.push({
+			seq: typeof message.seq === "number" ? message.seq : entries.length + 1,
+			text
+		});
+	}
+	return entries;
+}
+/**
+* Render the verbatim section for a compacted region.
+* @param entries - human messages selected by {@link humanUserEntriesOf}.
+* @param baseChars - characters of the summary WITHOUT this section.
+* @returns the section, or `undefined` when there is nothing to protect.
+*/
+function renderProtectedUserSection(entries, baseChars) {
+	if (entries.length === 0) return void 0;
+	const rendered = protectedUserSection(entries, baseChars, compactionProtectedBudget(baseChars));
+	if (rendered.lines.length === 0) return void 0;
+	return {
+		text: [PROTECTED_USER_HEADING, ...rendered.lines].join(String.fromCharCode(10)),
+		kept: rendered.kept,
+		budget: rendered.budget,
+		indexTruncated: rendered.indexTruncated,
+		entries: entries.length
+	};
+}
+//#endregion
 //#region src/runtime/digest/passthrough.ts
 let hostPredicate;
 /**
@@ -212,7 +290,7 @@ function assembleDigests(input, deps) {
 	}
 	const errorLines = errorLinesOf(messages.filter((message, index) => message.role !== "system" && !isPassThrough(message) && index >= 0));
 	if (errorLines.length > 0) pushSection(`## 逐字错误行(原样保留)\n${errorLines.join("\n")}`, false);
-	pushSection(`## 装配统计\n覆盖 ${String(Math.round(coverage * 100))}% (${String(coveredTokens)}/${String(compressibleSourceTokens)} tok)、直通 ${String(shadowedEntries.length > 0 ? 1 : 0)} 段、预摘要 ${String(digestRuns)} 段、现场 ${String(liveRuns)} 段、规则 ${String(ruleRuns)} 段`, false);
+	const statsLine = `## 装配统计\n覆盖 ${String(Math.round(coverage * 100))}% (${String(coveredTokens)}/${String(compressibleSourceTokens)} tok)、直通 ${String(shadowedEntries.length > 0 ? 1 : 0)} 段、预摘要 ${String(digestRuns)} 段、现场 ${String(liveRuns)} 段、规则 ${String(ruleRuns)} 段`;
 	const source = compressibleSourceTokens;
 	let kept = [...sections];
 	const compressibleOut = (rows) => rows.reduce((sum, row) => sum + (row.compressible ? row.tokens : 0), 0);
@@ -227,6 +305,20 @@ function assembleDigests(input, deps) {
 	}
 	const out = compressibleOut(kept);
 	if (out === 0 || out >= source * .9) return null;
+	const bodyChars = kept.reduce((sum, section) => sum + section.text.length + 2, 0);
+	const protectedUser = deps.protectedUserEnabled === false ? void 0 : renderProtectedUserSection(humanUserEntriesOf(messages), bodyChars);
+	const tail = [];
+	if (protectedUser !== void 0) tail.push({
+		text: protectedUser.text,
+		tokens: estimateTextTokens(protectedUser.text),
+		compressible: false
+	});
+	tail.push({
+		text: statsLine,
+		tokens: estimateTextTokens(statsLine),
+		compressible: false
+	});
+	kept = [...kept, ...tail];
 	const text = kept.map((section) => section.text).join("\n\n");
 	const assembledEntries = [...new Set(kept.flatMap((section) => section.entry === void 0 ? [] : [section.entry]))];
 	return {
@@ -239,7 +331,8 @@ function assembleDigests(input, deps) {
 		liveRuns,
 		ruleRuns,
 		entries: assembledEntries,
-		shadowedEntries
+		shadowedEntries,
+		...protectedUser === void 0 ? {} : { protectedUser }
 	};
 }
 //#endregion
@@ -294,7 +387,8 @@ async function assembleCompactionSummary(input, sessionId, options = {}) {
 	const store = digestStoreFor(sessionId);
 	const outcome = assembleDigests(input, {
 		store,
-		coverageMin: config.coverageMin
+		coverageMin: config.coverageMin,
+		protectedUserEnabled: config.protectedUserEnabled !== false
 	});
 	if (outcome === null) {
 		recordLastCompaction(sessionId, {
@@ -349,7 +443,7 @@ var ImprovedCompactionEngine = class extends BasicCompactionEngine {
 	* @returns the merged summary, or `null` when the region has nothing
 	* compressible (the caller then falls back to the Host summarizer).
 	*/
-	async summarizeForceLive(input, agent, signal) {
+	async summarizeForceLive(input, agent, signal, config) {
 		const passthroughText = splitPassThrough(input.messages).filter((segment) => segment.kind === "passthrough").map((segment) => segment.messages.map((message) => projectContentText(message.content ?? [])).join("\n\n")).filter((text) => text.trim() !== "").join("\n\n");
 		const compressible = input.messages.filter((message) => message.role !== "system" && !isPassThrough(message));
 		if (compressible.length === 0) return null;
@@ -362,7 +456,11 @@ var ImprovedCompactionEngine = class extends BasicCompactionEngine {
 		return {
 			summary: [{
 				type: "text",
-				text: [passthroughText, liveText].filter((text) => text !== "").join("\n\n")
+				text: [
+					(config.protectedUserEnabled !== false ? renderProtectedUserSection(humanUserEntriesOf(input.messages), passthroughText.length + liveText.length) : void 0)?.text ?? "",
+					passthroughText,
+					liveText
+				].filter((text) => text !== "").join("\n\n")
 			}],
 			provider: live.provider,
 			model: live.model,
@@ -380,7 +478,7 @@ var ImprovedCompactionEngine = class extends BasicCompactionEngine {
 	async summarize(input, agent, signal) {
 		const sessionId = sessionIdOf(agent);
 		if ((sessionId === void 0 ? false : takeDigestForceLive(sessionId)) && sessionId !== void 0 && digestConfigFor(sessionId).enabled) {
-			const merged = await this.summarizeForceLive(input, agent, signal);
+			const merged = await this.summarizeForceLive(input, agent, signal, digestConfigFor(sessionId));
 			recordLastCompaction(sessionId, {
 				at: Date.now(),
 				route: merged === null ? "host-fallback" : "assembled",

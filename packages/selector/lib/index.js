@@ -653,7 +653,8 @@ function statusReport$1(deps) {
 		"ctx-compact status:",
 		`  digest: ${deps.config.enabled ? "on" : "off"} (${deps.config.providerKind}), 覆盖阈值 ${String(Math.round(deps.config.coverageMin * 100))}%`,
 		`  cache: 活跃 ${String(stats.active)} turns / 已归档 ${String(stats.archived)}, 预压 ${String(stats.activeTokens)} tok`,
-		`  force-live pending: ${isDigestForceLive(deps.sessionId) ? "yes" : "no"}`
+		`  force-live pending: ${isDigestForceLive(deps.sessionId) ? "yes" : "no"}`,
+		`  protected-user: ${deps.config.protectedUserEnabled ? "on (逐字人类消息进摘要, 脱敏)" : "off"}`
 	];
 	if (record === void 0) {
 		lines.push("  last compaction: none recorded in this process");

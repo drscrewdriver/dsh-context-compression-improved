@@ -21,6 +21,7 @@
  * @module runtime/turn-tail
  */
 import { buildTurnTailCard, cardSectionsOf, type TurnTailCard } from './card.ts'
+import { isHumanUserSource } from './human-source.ts'
 import type { ForwardPlan, ForwardProvenance } from '../forward/forward-plan.ts'
 import { computeTurnDelta, type TurnDelta, type TurnDeltaEvent } from './delta.ts'
 import {
@@ -141,9 +142,7 @@ export function isHumanUser(event: {
   readonly source?: { readonly kind?: unknown, readonly rpcId?: unknown }
 }): boolean {
   if (event.type !== 'user/message') return false
-  if (event.source?.kind !== 'user') return false
-  const rpcId = event.source.rpcId
-  return typeof rpcId === 'string' && rpcId.length > 0
+  return isHumanUserSource(event.source)
 }
 
 /**

@@ -38,6 +38,7 @@ describe('decodeSedimentSettings (plan cci-sedimentation-triage T0.2/T0.3)', () 
       digestConcurrency: 3,
       digestCoverageMin: 0.75,
       digestBudgetMs: 30_000,
+      digestProtectedUser: false,
       // plan cci-segment-denoise knobs round-trip like every other field.
       denoiseEnabled: true,
       denoiseTailWaitMs: 3_000,

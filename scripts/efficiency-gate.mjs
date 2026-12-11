@@ -46,6 +46,8 @@ export const MODEL_FACING_SOURCES = [
   'packages/selector/src/runtime/tail-trim.ts',
   'packages/selector/src/runtime/tool-names.ts',
   'packages/selector/src/runtime/sediment-publish.ts',
+  'packages/selector/src/runtime/digest/protected-user.ts',
+  'packages/selector/src/runtime/digest/assemble.ts',
 ]
 
 /** Diff faces that can move the replay ratio (the only full-replay trigger). */

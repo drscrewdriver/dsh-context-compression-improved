@@ -17,6 +17,7 @@
 import { BasicCompactionEngine } from '@deepseek-ai/dsh-compaction-basic'
 import { assembleDigests, type AssembleInput, type AssembleOutcome } from './runtime/digest/assemble.ts'
 import { projectContentText } from './runtime/digest/ingest.ts'
+import { humanUserEntriesOf, renderProtectedUserSection } from './runtime/digest/protected-user.ts'
 import { isPassThrough, loadCheckpointPredicate, splitPassThrough } from './runtime/digest/passthrough.ts'
 import {
   digestConfigFor,
@@ -78,6 +79,7 @@ export async function assembleCompactionSummary(
   const outcome: AssembleOutcome | null = assembleDigests(input, {
     store,
     coverageMin: config.coverageMin,
+    protectedUserEnabled: config.protectedUserEnabled !== false,
   })
   if (outcome === null) {
     recordLastCompaction(sessionId, { at: Date.now(), route: 'host-fallback', reason: 'coverage-or-shrink' })
@@ -131,7 +133,8 @@ export default class ImprovedCompactionEngine extends BasicCompactionEngine {
   private async summarizeForceLive(
     input: AssembleInput,
     agent: unknown,
-    signal?: AbortSignal,
+    signal: AbortSignal | undefined,
+    config: DigestConfig,
   ): Promise<DigestCompactionSummary | null> {
     const segments = splitPassThrough(input.messages)
     const passthroughText = segments
@@ -152,8 +155,15 @@ export default class ImprovedCompactionEngine extends BasicCompactionEngine {
       .filter(text => text !== '')
       .join('\n')
     if (liveText === '' && passthroughText === '') return null
+    // Same verbatim section the assembled path lands (spec: one contract on
+    // both surfaces). The manual `/ctx-compact now` pass rewrites the whole
+    // region too, so a user's instruction must not decay into prose here.
+    const protectedUser = config.protectedUserEnabled !== false
+      ? renderProtectedUserSection(humanUserEntriesOf(input.messages), passthroughText.length + liveText.length)
+      : undefined
+    const text = [protectedUser?.text ?? '', passthroughText, liveText].filter(text => text !== '').join('\n\n')
     return {
-      summary: [{ type: 'text', text: [passthroughText, liveText].filter(text => text !== '').join('\n\n') }],
+      summary: [{ type: 'text', text }],
       provider: live.provider,
       model: live.model,
       maxTokens: 0,
@@ -176,7 +186,7 @@ export default class ImprovedCompactionEngine extends BasicCompactionEngine {
     const sessionId = sessionIdOf(agent)
     const forceLive = sessionId === undefined ? false : takeDigestForceLive(sessionId)
     if (forceLive && sessionId !== undefined && digestConfigFor(sessionId).enabled) {
-      const merged = await this.summarizeForceLive(input, agent, signal)
+      const merged = await this.summarizeForceLive(input, agent, signal, digestConfigFor(sessionId))
       recordLastCompaction(sessionId, {
         at: Date.now(),
         route: merged === null ? 'host-fallback' : 'assembled',

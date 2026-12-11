@@ -135,6 +135,8 @@ interface SedimentSettings {
   digestConcurrency?: number;
   digestCoverageMin?: number;
   digestBudgetMs?: number;
+  /** Verbatim human text inside the assembled summary (default on). */
+  digestProtectedUser?: boolean;
   /** Semantic denoise mirror (plan cci-segment-denoise). */
   denoiseEnabled?: boolean;
   denoiseTailWaitMs?: number;

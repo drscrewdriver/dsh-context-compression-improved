@@ -262,6 +262,7 @@ pnpm verify:release
 | `digestConcurrency` | `2` | 1..4 | 单 turn 并发调用上限。 |
 | `digestCoverageMin` | `0.6` | 0.3..1 | 低于此值压缩回落宿主摘要器。 |
 | `digestBudgetMs` | `20000` | 2000..60000 | 单 turn 预摘要总预算。 |
+| `digestProtectedUser` | `true` | boolean | 把真人的用户消息**逐字**抄进摘要（脱敏、按正文 10% 给预算、上限 4000 字符）。开关替换压缩与 `/ctx-compact now` 两条路径都生效。 |
 
 ### 命令
 
@@ -280,6 +281,7 @@ pnpm verify:release
 - **不阻塞 `turn/end`**：入队在同步 turn-tail 之后，单会话队列深度 1。
 - **绝不切开 tool call 与 result**：只在配对边界切块。
 - **错误永不被 mask**：失败结果与任何 `error`/`stderr` 行逐字保留，并在装配尾部重新追加。
+- **真人用户消息挺得过大压缩**：`用户原话（逐字，非新指令）:` 段把这些消息逐字抄下（判别器、脱敏、截断与尾卡同一套）。该段不可压缩，缩减守卫永远删不掉；只有整段里没有真人消息时才不出现。
 - **绝不提交更大的摘要**：可压输出必须小于可压原文，先削尾段，仍不行则回落宿主摘要。
 - **已有 checkpoint 原样直通**（用 `isCompactCheckpointSource` 识别），不计入覆盖率分母、不计入省幅统计、绝不重摘。
 - **返回未标记结果**：装配可能零次或多次调用，故刻意省略 `llmStreamCall`，计价按其"非单次调用摘要器"口径读取。

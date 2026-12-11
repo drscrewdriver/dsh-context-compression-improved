@@ -24,6 +24,12 @@ interface DigestConfig {
   readonly concurrency: number;
   readonly coverageMin: number;
   readonly budgetMs: number;
+  /**
+   * Verbatim human text inside the assembled summary. Absent reads as ON: the
+   * section only ever ADDS human words that the summary would otherwise
+   * rewrite, so an older config object (or a test fixture) gets it too.
+   */
+  readonly protectedUserEnabled?: boolean;
 }
 //#endregion
 //#region src/compaction.d.ts

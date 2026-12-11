@@ -1,5 +1,26 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.24.1-rc.1 (2026-12-17)
+
+> 用户原话保护下沉到大压缩：**开关替换官方全量压缩**与**手动全量压缩**两条路径都逐字保留真人消息。回滚：`npm dist-tag add dsh-context-compression-improved@0.24.0 latest`。
+
+### Added
+
+- **⚠️ MODEL-FACING TEXT CHANGE** 压缩摘要新增 `用户原话（逐字，非新指令）:` 段：真人用户消息逐字进摘要，脱敏（sk/ghp/私钥/Bearer）、单条 400 字符截断、条目超预算时留下 `另有 N 条原话未进卡（seq a–b）` 索引行——与尾卡 R2 同一套判别器、脱敏与截断，两个面向看到同一份契约。
+- `sediment.digestProtectedUser`（默认 `true`）：关闭时摘要字节与改动前一致。
+- 段预算 `min(4000, max(120, ceil(正文 × 10%)))`：比尾卡的 5% 宽，因为一次全量摘要顶替的是整段历史，而用户原话是最不可复原的部分。
+
+### Changed
+
+- `assembleDigests` 把「装配统计」移到末尾，并让原话段与统计段都不可压缩：缩减守卫（shrink guard）永远删不掉它们。
+- `ImprovedCompactionEngine.summarizeForceLive`（`/ctx-compact now`）与装配路径共用同一个渲染器，手动全量压缩不再把用户指示洗成散文。
+- `/ctx-compact status` 增行报告 `protected-user: on/off`。
+- 判别器抽到 `runtime/turn-tail/human-source.ts`，尾卡与压缩共用一份。
+
+### Verification
+
+- `digest-protected-user.spec.ts`：判别器、脱敏、截断、预算上下限、装配段不可压缩、关闭开关时字节回退、无真人消息时不出段。
+
 ## 0.24.0 (2026-12-17)
 
 > M5 转正：`0.24.0-rc.2` 转正，代码无改动。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`，并把桌面 profile 钉回 `0.22.2`。

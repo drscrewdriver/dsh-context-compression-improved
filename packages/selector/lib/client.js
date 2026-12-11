@@ -82,7 +82,8 @@ window.__ModuleLoader__.load({
 			digestChunkMaxTokens: 3500,
 			digestConcurrency: 2,
 			digestCoverageMin: .6,
-			digestBudgetMs: 2e4
+			digestBudgetMs: 2e4,
+			digestProtectedUser: true
 		});
 		/** Concrete (non-optional) denoise defaults for the browser mirror. */
 		const DENOISE_FALLBACKS = Object.freeze({
@@ -115,6 +116,7 @@ window.__ModuleLoader__.load({
 			digestConcurrency: 2,
 			digestCoverageMin: .6,
 			digestBudgetMs: 2e4,
+			digestProtectedUser: true,
 			denoiseEnabled: false,
 			denoiseTailWaitMs: 2500,
 			denoiseConcurrency: 2,
@@ -159,6 +161,7 @@ window.__ModuleLoader__.load({
 				"digestConcurrency",
 				"digestCoverageMin",
 				"digestBudgetMs",
+				"digestProtectedUser",
 				"denoiseEnabled",
 				"denoiseTailWaitMs",
 				"denoiseConcurrency",
@@ -291,6 +294,7 @@ window.__ModuleLoader__.load({
 				digestConcurrency: value.digestConcurrency ?? DIGEST_FALLBACKS.digestConcurrency,
 				digestCoverageMin: value.digestCoverageMin ?? DIGEST_FALLBACKS.digestCoverageMin,
 				digestBudgetMs: value.digestBudgetMs ?? DIGEST_FALLBACKS.digestBudgetMs,
+				digestProtectedUser: value.digestProtectedUser ?? DIGEST_FALLBACKS.digestProtectedUser,
 				denoiseEnabled: value.denoiseEnabled ?? DENOISE_FALLBACKS.denoiseEnabled,
 				denoiseTailWaitMs: value.denoiseTailWaitMs ?? DENOISE_FALLBACKS.denoiseTailWaitMs,
 				denoiseConcurrency: value.denoiseConcurrency ?? DENOISE_FALLBACKS.denoiseConcurrency,

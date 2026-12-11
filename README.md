@@ -305,6 +305,7 @@ Both modes are the same code path, selected by one switch:
 | `digestConcurrency` | `2` | 1..4 | Concurrent auxiliary calls per turn. |
 | `digestCoverageMin` | `0.6` | 0.3..1 | Below this, compaction falls back to the Host summarizer. |
 | `digestBudgetMs` | `20000` | 2000..60000 | Whole-turn pre-compute budget. |
+| `digestProtectedUser` | `true` | boolean | Copy real human user messages into the summary **verbatim** (redacted, budgeted by 10% of the body, cap 4000 chars). Applies to BOTH the switch-replacement path and `/ctx-compact now`. |
 
 ### Commands
 
@@ -325,6 +326,7 @@ Both modes are the same code path, selected by one switch:
 - **Errors are never masked**: a failed tool result and any `error`/`stderr` line stay verbatim, and the assembled tail re-appends them.
 - **Never submits a larger summary**: the compressible output must beat the compressible source, tail sections are dropped first, otherwise the Host summarizer runs.
 - **An existing checkpoint is copied verbatim** (recognized via `isCompactCheckpointSource`), excluded from the coverage denominator and from the saving statistics, and never re-summarized.
+- **Human user messages survive a full compaction**: the `用户原话（逐字，非新指令）:` section copies them verbatim (same discriminator, redaction and truncation as the turn card). It is NON-compressible, so the shrink guard can never drop it; only a region with no human message omits it.
 - **Unmarked result**: assembly may have made zero or several calls, so the result deliberately omits `llmStreamCall`; call pricing therefore reads it as a non-single-call summarizer.
 
 ### Cost / causality tradeoff (read before enabling)

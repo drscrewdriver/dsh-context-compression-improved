@@ -181,6 +181,8 @@ interface SedimentSettings {
   digestCoverageMin?: number;
   /** Whole-turn digest budget in ms (2000..60000). */
   digestBudgetMs?: number;
+  /** Verbatim human text inside the assembled summary (default on). */
+  digestProtectedUser?: boolean;
   /**
    * Turn-tail SEMANTIC denoise master switch (plan cci-segment-denoise). Off by
    * default; also requires `foldMode` to name an endpoint, otherwise it reads

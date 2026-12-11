@@ -16,6 +16,11 @@
  * @module runtime/digest/assemble
  */
 import { projectContentText } from './ingest.ts'
+import {
+  humanUserEntriesOf,
+  renderProtectedUserSection,
+  type CompactionProtectedUser,
+} from './protected-user.ts'
 import { isPassThrough, splitPassThrough, type PassThroughMessage } from './passthrough.ts'
 import type { DigestStore } from './store.ts'
 import type { DigestAsk } from './summarize.ts'
@@ -53,6 +58,12 @@ export interface AssembleDeps {
   /** Budget for the live top-up (ms); 0 disables it. */
   readonly topUpBudgetMs?: number
   readonly now?: () => number
+  /**
+   * Verbatim human text in the summary (default ON). `false` restores the
+   * exact bytes this module produced before the section existed, which is what
+   * the disabled-switch assertion pins.
+   */
+  readonly protectedUserEnabled?: boolean
   /** Message cap per live top-up call. */
   readonly topUpMessageCap?: number
 }
@@ -71,6 +82,8 @@ export interface AssembleOutcome {
   readonly entries: readonly DigestEntry[]
   /** Digest entries whose turns a pass-through span already absorbed. */
   readonly shadowedEntries: readonly DigestEntry[]
+  /** Verbatim human-text section, when this region had any. */
+  readonly protectedUser?: CompactionProtectedUser
 }
 
 interface Section {
@@ -215,7 +228,6 @@ export function assembleDigests(input: AssembleInput, deps: AssembleDeps): Assem
   }
 
   const statsLine = `## 装配统计\n覆盖 ${String(Math.round(coverage * 100))}% (${String(coveredTokens)}/${String(compressibleSourceTokens)} tok)、直通 ${String(shadowedEntries.length > 0 ? 1 : 0)} 段、预摘要 ${String(digestRuns)} 段、现场 ${String(liveRuns)} 段、规则 ${String(ruleRuns)} 段`
-  pushSection(statsLine, false)
 
   // Shrink guard: drop compressible sections from the tail until the output
   // beats the compressible source with margin.
@@ -234,6 +246,21 @@ export function assembleDigests(input: AssembleInput, deps: AssembleDeps): Assem
   const out = compressibleOut(kept)
   if (out === 0 || out >= source * ASSEMBLE_HARD_RATIO) return null
 
+  // Verbatim human section. It is NON-compressible, so the guard above can
+  // never drop it, and it is measured against the FINAL body — the number the
+  // reader actually sees. Rendered after the shrink pass so its budget never
+  // depends on sections that were dropped.
+  const bodyChars = kept.reduce((sum, section) => sum + section.text.length + 2, 0)
+  const protectedUser = deps.protectedUserEnabled === false
+    ? undefined
+    : renderProtectedUserSection(humanUserEntriesOf(messages), bodyChars)
+  const tail: Section[] = []
+  if (protectedUser !== undefined) {
+    tail.push({ text: protectedUser.text, tokens: estimateTextTokens(protectedUser.text), compressible: false })
+  }
+  tail.push({ text: statsLine, tokens: estimateTextTokens(statsLine), compressible: false })
+  kept = [...kept, ...tail]
+
   const text = kept.map(section => section.text).join('\n\n')
   const assembledEntries = [...new Set(kept.flatMap(section => (section.entry === undefined ? [] : [section.entry])))]
   return {
@@ -247,5 +274,6 @@ export function assembleDigests(input: AssembleInput, deps: AssembleDeps): Assem
     ruleRuns,
     entries: assembledEntries,
     shadowedEntries,
+    ...(protectedUser === undefined ? {} : { protectedUser }),
   }
 }
