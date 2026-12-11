@@ -94,14 +94,31 @@ function corpusSha(path) {
 }
 
 /**
+ * Run a helper script that emits JSON but may exit non-zero for an unrelated
+ * assertion (e.g. recall-audit's <5% target on the frozen pre-fix sample).
+ * The JSON on stdout is the metric; the exit code alone is not.
+ */
+function jsonFromScript(argv) {
+  try {
+    return JSON.parse(execFileSync('node', argv, { cwd: ROOT, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }))
+  } catch (error) {
+    const out = String(error?.stdout ?? '').trim()
+    for (const line of out.split('\n').reverse()) {
+      const trimmed = line.trim()
+      if (!trimmed.startsWith('{')) continue
+      try { return JSON.parse(trimmed) } catch { /* keep scanning */ }
+    }
+    throw error
+  }
+}
+
+/**
  * Run the frozen corpus once and derive the three deterministic metrics.
  * @param corpus - frozen JSONL path.
  */
 function measure(corpus) {
   const started = performance.now()
-  const replay = JSON.parse(execFileSync('node', [REPLAY, '--corpus', corpus, '--json'], {
-    cwd: ROOT, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024,
-  }))
+  const replay = jsonFromScript([REPLAY, '--corpus', corpus, '--json'])
   let retained = 0
   let source = 0
   let cardBytes = 0
@@ -110,7 +127,7 @@ function measure(corpus) {
     source += row.source ?? 0
     cardBytes += row.cardChars ?? 0
   }
-  const recall = JSON.parse(execFileSync('node', [RECALL, '--expect', '--json'], { cwd: ROOT, encoding: 'utf8' }))
+  const recall = jsonFromScript([RECALL, '--expect', '--json'])
   const calls = recall.total ?? 0
   return {
     replayRetainedRatio: source === 0 ? 0 : retained / source,
