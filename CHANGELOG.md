@@ -1,4 +1,12 @@
 # Changelog
+## 0.23.0 (2026-12-17)
+
+> M2 转正：`0.23.0-rc.1` 的 R2 逐字保护转正，代码无改动。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`，并把桌面 profile 钉回 `0.22.2`。
+
+### Changed
+
+- 仅版本号转正；`packages/selector/src` 与 `v0.23.0-rc.1` 逐字相同。
+
 ## 0.23.0-rc.1 (2026-12-17)
 
 > CCI 外源吸纳批次（plan `cci-absorb-2026-12`）的 M1 出口：**基建 + 只含 R2**。R1 窗口情报、R6 rich block 降级、R3 模型面向门禁与 R4 的其余统计脚本都不在本版。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`，并把桌面 profile 钉回 `0.22.2`（`npm view dsh-context-compression-improved@0.22.2 version` 可定位）。
