@@ -1,5 +1,19 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.24.0 (2026-12-17)
+
+> M5 转正：`0.24.0-rc.2` 转正，代码无改动。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`，并把桌面 profile 钉回 `0.22.2`。
+
+### 本批三件收益
+
+- R2：910 张卡中 102 张（58 个会话）此前把真人插话折掉且不留正文（125 条），现在逐字进卡且 seq 仍 shadowed，节省不丢。
+- R6：mixed 轮不再整卡 fail-open，rich block 以占位行留在卡内；纯图轮仍 `rich-only` 跳过。
+- R1：窗口来源四值（`routed` / `last-known` / `session-log` / `none`）进审计，路由切换首轮不再盲落固定预设。
+
+### Verification
+
+- `git diff v0.24.0-rc.2..HEAD -- packages/selector/src` 为空（转正只改版本与说明）。
+
 ## 0.24.0-rc.2 (2026-12-17)
 
 > M4 出口：**R6 rich block 降级 + R3 模型面向标记 + R4 门禁接线**。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.24.0-rc.1 latest`，并把桌面 profile 钉回 `0.24.0-rc.1`。
