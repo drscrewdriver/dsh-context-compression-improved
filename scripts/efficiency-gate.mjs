@@ -96,6 +96,20 @@ function corpusSha(path) {
 }
 
 /**
+ * Run the recall audit and return its JSON body whatever its exit status.
+ * @returns the audit JSON text.
+ */
+function recallAuditJson() {
+  try {
+    return execFileSync('node', [RECALL, '--expect', '--json'], { cwd: ROOT, encoding: 'utf8' })
+  } catch (error) {
+    const stdout = (error && typeof error === 'object' ? error.stdout : undefined)
+    if (typeof stdout === 'string' && stdout.trim() !== '') return stdout
+    throw error
+  }
+}
+
+/**
  * Run the frozen corpus once and derive the three deterministic metrics.
  * @param corpus - frozen JSONL path.
  */
@@ -112,7 +126,10 @@ function measure(corpus) {
     source += row.source ?? 0
     cardBytes += row.cardChars ?? 0
   }
-  const recall = JSON.parse(execFileSync('node', [RECALL, '--expect', '--json'], { cwd: ROOT, encoding: 'utf8' }))
+  // `recall-audit --expect` exits 1 when the fail rate misses its target: that
+  // is a MEASUREMENT, not a crash. Without this the gate dies on a corpus whose
+  // recall is bad exactly when the number matters most.
+  const recall = JSON.parse(recallAuditJson())
   const calls = recall.total ?? 0
   return {
     replayRetainedRatio: source === 0 ? 0 : retained / source,
