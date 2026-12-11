@@ -64,6 +64,20 @@
 
 每个 turn 边界的决策（landed / skipped + 原因 + span + token 前后 + 噪声统计）落 `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`，也可读 `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`。
 
+## 快照折叠（superseded runtime-context）
+
+宿主每次 runtime-context 文本变化都往会话里追加**一整条**快照（`source.form === 'snapshot'`），旧快照从不退场。观察块每翻一次档位、催办每换一次措辞，就多一份整块副本：实测 `session-6e17bbe5` 单会话 **68 条快照 / 114k 字符**，其中 109k 是逐字重复的静态段（工作目录、沙箱策略、subagent 身份…）。
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `snapshotFold` | `true` | 把**已被最新快照取代**的旧快照原地替换为一行 `[superseded runtime-context snapshot · seq N]`。有尾部执行器（`sediment.enabled` / `tailTrim.enabled`）时挂在 `turn/end` 沉降 seam 上（与本轮尾卡共用同一处缓存断裂）；都没有时退回请求前 |
+| `snapshotFoldMinSavedChars` | `4000` | 一批折叠必须省下的字符数（改写历史中段会打断 prompt 缓存前缀，小账留着下轮再折） |
+
+- **段文本不丢**：某段名若在更晚的快照里不再出现（例如一次性 `progress-union-kickoff`），该段保留在它**最后一次出现**的那个快照里；只保留一份，不复制。
+- **只动当前 surface**：只在有 open turn 时落，走与 summary locator 相同的单 seq `surfaceOp: replace`；原文始终留在 append-only 会话日志，可 `context_compression_retrieve` 取回。
+- **实测收益**：同一会话 67 条可折叠，112,257 → 3,343 字符（省 108,914 字符 ≈ 49.5k token），仅 kickoff 一段被保留。
+- 审计：`kind: 'snapshot-fold'`（`foldedSeqs` / `sectionsKept` / `charsBefore` / `charsAfter`，无正文）。
+
 ![Context Compression Selector 设置界面](docs/assets/context-compression-selector-settings.png)
 
 

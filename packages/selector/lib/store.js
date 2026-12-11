@@ -835,7 +835,9 @@ const ContextCompressionSettingsSchema = z.transform(z.any().required(), (value)
 const DEFAULTS = deepFreeze({
 	profile: "balanced",
 	headChars: 4096,
-	tailChars: 1024
+	tailChars: 1024,
+	snapshotFold: true,
+	snapshotFoldMinSavedChars: 4e3
 });
 const CONFIG_KEYS = /* @__PURE__ */ new Set([
 	"profile",
@@ -853,7 +855,9 @@ const CONFIG_KEYS = /* @__PURE__ */ new Set([
 	"historyMinReclaimTokens",
 	"readInputCapChars",
 	"autoCompactThresholdPercent",
-	"presetOptions"
+	"presetOptions",
+	"snapshotFold",
+	"snapshotFoldMinSavedChars"
 ]);
 const LEGACY_GATE_REPLACEMENTS = Object.freeze({
 	thresholdChars: "nativeTriggerTokens",
@@ -920,7 +924,9 @@ function resolveConfig(config = {}) {
 		...config.historyMinReclaimTokens === void 0 ? {} : { historyMinReclaimTokens: config.historyMinReclaimTokens },
 		...config.readInputCapChars === void 0 ? {} : { readInputCapChars: config.readInputCapChars },
 		...config.autoCompactThresholdPercent === void 0 ? {} : { autoCompactThresholdPercent: config.autoCompactThresholdPercent },
-		...config.presetOptions === void 0 ? {} : { presetOptions: config.presetOptions }
+		...config.presetOptions === void 0 ? {} : { presetOptions: config.presetOptions },
+		snapshotFold: config.snapshotFold ?? DEFAULTS.snapshotFold,
+		snapshotFoldMinSavedChars: config.snapshotFoldMinSavedChars ?? DEFAULTS.snapshotFoldMinSavedChars
 	};
 	if (!isCompressionProfile(resolved.profile)) throw new Error(`ToolResultPruneConfig: unsupported profile "${String(resolved.profile)}"`);
 	assertNonNegativeInteger("headChars", resolved.headChars);
@@ -942,6 +948,7 @@ function resolveConfig(config = {}) {
 	if (resolved.historyKeepRecentToolCalls !== void 0) assertNonNegativeInteger("historyKeepRecentToolCalls", resolved.historyKeepRecentToolCalls);
 	if (resolved.historyKeepRecentTokens !== void 0) assertNonNegativeInteger("historyKeepRecentTokens", resolved.historyKeepRecentTokens);
 	if (resolved.autoCompactThresholdPercent !== void 0 && !isValidAutoCompactThresholdPercent(resolved.autoCompactThresholdPercent)) throw new Error(`ToolResultPruneConfig: autoCompactThresholdPercent (${String(resolved.autoCompactThresholdPercent)}) must be an integer between ${String(AUTO_COMPACT_THRESHOLD_LIMITS.min)} and ${String(AUTO_COMPACT_THRESHOLD_LIMITS.max)}`);
+	assertNonNegativeInteger("snapshotFoldMinSavedChars", resolved.snapshotFoldMinSavedChars);
 	assertTargetBelowTrigger("native", resolved.nativeTargetTokens, resolved.nativeTriggerTokens);
 	assertTargetBelowTrigger("fresh", resolved.freshTargetTokens, resolved.freshTriggerTokens);
 	assertTargetBelowTrigger("aggregate", resolved.aggregateTargetTokens, resolved.aggregateTriggerTokens);

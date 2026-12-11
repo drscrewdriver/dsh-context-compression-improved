@@ -81,6 +81,20 @@ Besides the master switch `sediment.enabled`, turn-tail compression takes five f
 
 Per-seam decisions (landed / skipped + reason + span + tokens before/after + noise stats) are appended to `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`, and served by `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`.
 
+## Snapshot fold (superseded runtime-context)
+
+Every runtime-context text change makes the host append a WHOLE new snapshot (`source.form === 'snapshot'`), and older snapshots never retire. Each observer revision or nudge-tier flip therefore adds another full copy: one measured session (`session-6e17bbe5`) held **68 snapshots / 114k characters**, 109k of it byte-identical static sections (working directory, sandbox policy, subagent identity, …).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `snapshotFold` | `true` | Replace each snapshot that the newest one supersedes with one line: `[superseded runtime-context snapshot · seq N]`. With a tail executor (`sediment.enabled` / `tailTrim.enabled`) this rides the `turn/end` sediment seam (same cache break as this turn's tail card); without one it falls back to the request boundary |
+| `snapshotFoldMinSavedChars` | `4000` | Character saving a batch must clear (rewriting a mid-history node breaks the prompt-cache prefix, so small savings accumulate for a later pass) |
+
+- **No section text is lost**: a section name that no later snapshot carries anymore (a one-time `progress-union-kickoff`, say) is kept inside the snapshot where it appeared LAST — once, never copied.
+- **Surface-only**: it lands only while a turn is open, through the same single-seq `surfaceOp: replace` channel the summary locator uses; originals stay in the append-only session log and remain reachable via `context_compression_retrieve`.
+- **Measured**: on that session 67 snapshots folded, 112,257 → 3,343 characters (108,914 saved ≈ 49.5k tokens); only the kickoff section was kept.
+- Audit: `kind: 'snapshot-fold'` (`foldedSeqs` / `sectionsKept` / `charsBefore` / `charsAfter`, no content).
+
 ![Context Compression Selector settings UI](docs/assets/context-compression-selector-settings.png)
 
 

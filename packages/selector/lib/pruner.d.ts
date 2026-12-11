@@ -628,6 +628,30 @@ declare class ToolResultPruner extends Service {
    */
   private attachSummaryLocator;
   /**
+   * Fold superseded `runtime-context` snapshots (deploy-level `snapshotFold`).
+   *
+   * The host appends a whole new snapshot per runtime-context text change and
+   * never retires the old ones; one measured session held 68 copies / 114k
+   * chars. The newest snapshot supersedes every earlier one, so each earlier
+   * snapshot is replaced — in place — with the same single-seq `user/message`
+   * surface rewrite the summary locator already uses, by a marker plus any
+   * section that no later snapshot carries. Originals stay in the append-only
+   * log.
+   *
+   * Two seams call this, and only one of them runs per turn:
+   *   - `turn-end` (the sediment seam): the turn is already closed, so the
+   *     open-turn guard does not apply; the cache prefix this breaks is the one
+   *     the turn-tail card just broke anyway.
+   *   - `request` (the fresh pass): the fallback when no tail executor runs.
+   *     Here the turn must be open, because a closed turn has no next request
+   *     to serve and a rewrite then would only be paid for later.
+   *
+   * The batch only lands when it clears the configured character floor:
+   * rewriting a mid-history event breaks the prompt-cache prefix, so a tiny
+   * saving is left to accumulate.
+   */
+  private foldSupersededSnapshots;
+  /**
    * TokenPilot-inspired E1: sample oversized historical reads and ask the
    * auxiliary estimator whether their file state is still likely to be
    * referenced. Fire-and-forget: never awaited on the pruning chain, failures

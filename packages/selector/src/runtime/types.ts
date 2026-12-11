@@ -333,6 +333,15 @@ export interface ToolResultPruneConfig {
   autoCompactThresholdPercent?: number
   /** Optional tokenpilot-inspired sub-capability overrides (deploy-level). */
   presetOptions?: PresetOptionsSettings
+  /**
+   * Fold superseded `runtime-context` snapshot messages (deploy-level). The
+   * host appends a whole new snapshot per text change; the newest one
+   * supersedes every earlier one, so earlier copies are de-duplicated section
+   * by section. Defaults to on.
+   */
+  snapshotFold?: boolean
+  /** Character saving a snapshot-fold batch must clear before it lands. Defaults to 4000. */
+  snapshotFoldMinSavedChars?: number
 }
 
 /** Resolved per-profile behavior. */
@@ -400,6 +409,10 @@ export interface ResolvedConfig {
   readonly historyMinReclaimTokens?: number
   /** Read-class input cap in characters when configured; absent otherwise. */
   readonly readInputCapChars?: number
+  /** Fold superseded runtime-context snapshots (defaults to true). */
+  readonly snapshotFold: boolean
+  /** Character saving a snapshot-fold batch must clear (defaults to 4000). */
+  readonly snapshotFoldMinSavedChars: number
   /**
    * Auto Compact threshold percent frozen into this deployment by the preset
    * overlay generation (50-90 integer). Supersedes the live Host setting.

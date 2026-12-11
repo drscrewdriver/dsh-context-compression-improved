@@ -611,6 +611,8 @@ export const DEFAULTS: ResolvedConfig = deepFreeze({
   profile: 'balanced',
   headChars: 4096,
   tailChars: 1024,
+  snapshotFold: true,
+  snapshotFoldMinSavedChars: 4000,
 })
 
 const CONFIG_KEYS: ReadonlySet<string> = new Set([
@@ -630,6 +632,8 @@ const CONFIG_KEYS: ReadonlySet<string> = new Set([
   'readInputCapChars',
   'autoCompactThresholdPercent',
   'presetOptions',
+  'snapshotFold',
+  'snapshotFoldMinSavedChars',
 ])
 
 const LEGACY_GATE_REPLACEMENTS: Readonly<Record<string, string>> = Object.freeze({
@@ -717,6 +721,8 @@ export function resolveConfig(config: ToolResultPruneConfig = {}): ResolvedConfi
     ...config.readInputCapChars === undefined ? {} : { readInputCapChars: config.readInputCapChars },
     ...config.autoCompactThresholdPercent === undefined ? {} : { autoCompactThresholdPercent: config.autoCompactThresholdPercent },
     ...config.presetOptions === undefined ? {} : { presetOptions: config.presetOptions },
+    snapshotFold: config.snapshotFold ?? DEFAULTS.snapshotFold,
+    snapshotFoldMinSavedChars: config.snapshotFoldMinSavedChars ?? DEFAULTS.snapshotFoldMinSavedChars,
   }
   if (!isCompressionProfile(resolved.profile)) {
     throw new Error(`ToolResultPruneConfig: unsupported profile "${String(resolved.profile)}"`)
@@ -741,6 +747,7 @@ export function resolveConfig(config: ToolResultPruneConfig = {}): ResolvedConfi
     && !isValidAutoCompactThresholdPercent(resolved.autoCompactThresholdPercent)) {
     throw new Error(`ToolResultPruneConfig: autoCompactThresholdPercent (${String(resolved.autoCompactThresholdPercent)}) must be an integer between ${String(AUTO_COMPACT_THRESHOLD_LIMITS.min)} and ${String(AUTO_COMPACT_THRESHOLD_LIMITS.max)}`)
   }
+  assertNonNegativeInteger('snapshotFoldMinSavedChars', resolved.snapshotFoldMinSavedChars)
   assertTargetBelowTrigger('native', resolved.nativeTargetTokens, resolved.nativeTriggerTokens)
   assertTargetBelowTrigger('fresh', resolved.freshTargetTokens, resolved.freshTriggerTokens)
   assertTargetBelowTrigger('aggregate', resolved.aggregateTargetTokens, resolved.aggregateTriggerTokens)

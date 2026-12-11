@@ -1,5 +1,33 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## Unreleased
+
+## 0.24.1-rc.2 (2026-12-11)
+
+> 快照折叠：宿主每次 runtime-context 文本变化都追加**整条**快照，旧快照从不退场。实测 session-6e17bbe5 一条会话 68 条快照 / 114k 字符，其中 109k 是逐字重复的静态段。
+
+### Added
+
+- **⚠️ MODEL-FACING TEXT CHANGE** `snapshotFold`（部署配置，默认 `true`）：把**被最新快照取代**的旧 `runtime-context` 快照（`source.form === 'snapshot'`）原地替换为一行标记 `[superseded runtime-context snapshot · seq N]`；某段名若在更晚的快照里不再出现（例如一次性 kickoff），则该段文本保留在**它最后一次出现的那个快照**里，段文本不丢、不重复。
+- `snapshotFoldMinSavedChars`（默认 `4000`）：一批折叠必须省下的字符数。改写历史中段的节点会打断 prompt 缓存前缀，小账留着下一轮再折。
+- 审计新增 `kind: 'snapshot-fold'`（`foldedCount` / `foldedSeqs` / `sectionsKept` / `charsBefore` / `charsAfter`，无正文）。
+- 实测收益（同一会话）：67 条可折叠，112,257 → 3,343 字符，省 108,914 字符（≈49.5k token）；仅 `progress-union-kickoff` 一段被保留。
+
+### Changed
+
+- **折叠挂在尾部沉降上**：有尾部执行器（`sediment.enabled` 或 `tailTrim.enabled`）时，折叠在 `turn/end` 的沉降 seam 上落——那时回合已关、下一个请求还没推导历史，而且被打断的缓存前缀正是本轮尾卡已经打断的那一段，等于**同一处缓存断裂干两件事**。没有尾部执行器时（既无 sediment 也无 tailTrim）才退回请求前，因为那是这类会话唯一的 seam。两个门只有**一个**会在同一回合里跑（`request` 门在尾部执行器活跃时直接跳过），避免同一批事件被改两次、付两次缓存代价。
+- `foldSupersededSnapshots` 增加 `door: 'request' | 'turn-end'` 形参：`request` 门保留「必须有 open turn」的前提（回合已关时改写没有下一个请求要服务，只会把代价留到以后付），`turn-end` 门不需要——那一刻回合刚刚关闭。
+- 失败审计的操作名新增 `snapshot-fold`（原来只能记成 `publication`，分不清是哪一步失败）。
+
+### Notes
+
+- 只折叠**当前 surface 上**的快照；原文始终留在 append-only 会话日志里。
+- 宿主投影里最新快照永远是最后一条，因此折叠后模型看到的仍是同一份当前值。
+
+### Verification
+
+- `snapshot-fold.spec.ts`：纯函数 6 例（主机形状解析、全部折叠只留最新、不再出现的段只留一份、不在 surface / 形状不可读一律不动、单条与低于下限不落、渲染格式）+ seam 3 例（真 Session 上落两次替换、最新快照逐字保留；低于字符下限零写入；**走真实 `runRequestBoundary`**：无尾部执行器时请求门确实折叠，`sediment.enabled` 时请求门零写入）。后两例互为反证——任一分支回退，对应断言转红。全量 145 文件 / 1404 passed。
+
 ## 0.24.1-rc.1 (2026-12-17)
 
 > 用户原话保护下沉到大压缩：**开关替换官方全量压缩**与**手动全量压缩**两条路径都逐字保留真人消息。回滚：`npm dist-tag add dsh-context-compression-improved@0.24.0 latest`。

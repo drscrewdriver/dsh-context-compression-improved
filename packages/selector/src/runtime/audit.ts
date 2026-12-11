@@ -149,6 +149,7 @@ export interface CompressionFailureAuditRecord extends CompressionAuditBase {
     | 'terminal-pass'
     | 'policy-resolution'
     | 'summary-locator'
+    | 'snapshot-fold'
     | 'sediment'
     | 'publication'
   readonly component?: CompressionAuditComponent
@@ -178,6 +179,21 @@ export interface SummaryLocatorAuditRecord extends CompressionAuditBase {
   readonly locatorChars: number
   readonly spillFiles: number
   readonly touchedFiles: number
+}
+
+/**
+ * One superseded runtime-context snapshot folded into a marker (deploy-level
+ * snapshot fold). Content-free: seqs, section names kept, and code points.
+ */
+export interface SnapshotFoldAuditRecord extends CompressionAuditBase {
+  readonly kind: 'snapshot-fold'
+  readonly profile: CompressionProfile
+  readonly foldedCount: number
+  readonly foldedSeqs: readonly number[]
+  readonly sectionsKept: readonly string[]
+  readonly charsBefore: number
+  readonly charsAfter: number
+  readonly replacementSeq?: number
 }
 
 /** One background estimator pass. Only numeric metadata — never prompts or keys. */
@@ -252,6 +268,7 @@ export type CompressionAuditRecord =
   | CompressionFailureAuditRecord
   | NativeAutoCompactAuditRecord
   | SummaryLocatorAuditRecord
+  | SnapshotFoldAuditRecord
   | EstimatorOutcomeAuditRecord
   | AdvisorOutcomeAuditRecord
   | ReductionAdviceAuditRecord

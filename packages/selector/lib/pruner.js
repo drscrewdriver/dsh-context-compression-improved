@@ -3308,6 +3308,107 @@ function latestContextWindow(events, provider, model) {
 		return data.contextWindow;
 	}
 }
+function isRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+/** Parse the sections array of one snapshot; `null` when the shape is unreadable. */
+function snapshotSections(event) {
+	if (event.type !== "user/message") return null;
+	const source = event.data?.source;
+	if (!isRecord(source)) return null;
+	if (source.form !== "snapshot") return null;
+	const raw = source.sections;
+	if (!Array.isArray(raw) || raw.length === 0) return null;
+	const sections = [];
+	for (const entry of raw) {
+		if (!isRecord(entry)) return null;
+		if (typeof entry.name !== "string" || entry.name === "") return null;
+		sections.push({
+			name: entry.name,
+			text: typeof entry.text === "string" ? entry.text : ""
+		});
+	}
+	return sections;
+}
+/** Code points of every text block on a message. */
+function contentChars(event) {
+	const content = event.data?.content;
+	if (!Array.isArray(content)) return 0;
+	let total = 0;
+	for (const block of content) {
+		if (!isRecord(block)) continue;
+		if (block.type !== "text" || typeof block.text !== "string") continue;
+		total += Array.from(block.text).length;
+	}
+	return total;
+}
+function codePoints(text) {
+	return Array.from(text).length;
+}
+/** Render the replacement body for one superseded snapshot. */
+function renderFoldedSnapshot(seq, sections) {
+	const marker = `[superseded runtime-context snapshot · seq ${String(seq)}]`;
+	if (sections.length === 0) return marker;
+	const body = sections.map((section) => section.text).filter((text) => text !== "").join("\n\n");
+	return body === "" ? marker : `${marker}\n\n${body}`;
+}
+/**
+* Plan the fold of every superseded runtime-context snapshot on the surface.
+*
+* @param events - the session event projection (append-only log order).
+* @param surfaceSeqs - seqs currently on the surface; only those are selectable.
+* @param options - batch gate and thresholds.
+* @returns the plans to publish, oldest first; `[]` when nothing pays off.
+*/
+function planSnapshotFolds(events, surfaceSeqs, options = {}) {
+	const minSaved = options.minSavedChars ?? 4e3;
+	const onSurface = new Set(surfaceSeqs);
+	const parseBySeq = /* @__PURE__ */ new Map();
+	for (const event of events) {
+		if (!onSurface.has(event.seq)) continue;
+		const sections = snapshotSections(event);
+		if (sections === null) continue;
+		parseBySeq.set(event.seq, {
+			seq: event.seq,
+			sections,
+			chars: contentChars(event)
+		});
+	}
+	const snapshots = [...parseBySeq.values()].sort((a, b) => a.seq - b.seq);
+	if (snapshots.length <= 1) return [];
+	const newest = snapshots[snapshots.length - 1];
+	if (newest === void 0) return [];
+	const newestSeqOfName = /* @__PURE__ */ new Map();
+	for (const snapshot of snapshots) for (const section of snapshot.sections) newestSeqOfName.set(section.name, snapshot.seq);
+	const plans = [];
+	let totalSaved = 0;
+	for (const snapshot of snapshots) {
+		if (snapshot.seq === newest.seq) continue;
+		const byName = /* @__PURE__ */ new Map();
+		for (const section of snapshot.sections) byName.set(section.name, section);
+		const kept = [];
+		for (const section of byName.values()) {
+			if (newestSeqOfName.get(section.name) !== snapshot.seq) continue;
+			kept.push(section);
+		}
+		const replacementText = renderFoldedSnapshot(snapshot.seq, kept);
+		const charsAfter = codePoints(replacementText);
+		const savedChars = snapshot.chars - charsAfter;
+		if (savedChars <= 0) continue;
+		plans.push({
+			seq: snapshot.seq,
+			sectionsKept: kept.map((section) => section.name),
+			replacementText,
+			charsBefore: snapshot.chars,
+			charsAfter,
+			savedChars
+		});
+		totalSaved += savedChars;
+	}
+	if (plans.length === 0) return [];
+	if (totalSaved < Math.max(0, minSaved)) return [];
+	return plans;
+}
 //#endregion
 //#region src/runtime/sediment-guard.ts
 /** Omnibus tool names that mark a PTC/code-mode session (both host lines). */
@@ -4554,7 +4655,9 @@ var ToolResultPruner = class extends Service {
 		historyKeepRecentToolCalls: z.number().step(1).min(0).required(false),
 		historyKeepRecentTokens: z.number().step(1).min(0).required(false),
 		historyMinReclaimTokens: z.number().step(1).min(1).required(false),
-		autoCompactThresholdPercent: z.number().step(1).min(50).max(90).required(false)
+		autoCompactThresholdPercent: z.number().step(1).min(50).max(90).required(false),
+		snapshotFold: z.boolean().default(true),
+		snapshotFoldMinSavedChars: z.number().step(1).min(0).default(4e3)
 	});
 	/** Consolidated per-session mutable state. */
 	state;
@@ -5199,6 +5302,12 @@ var ToolResultPruner = class extends Service {
 			});
 		}
 		this.reportTurnTailLanded(session, turn, outcome);
+		if (policy !== void 0) try {
+			this.foldSupersededSnapshots(session, policy, "turn-end");
+		} catch (error) {
+			this.auditFailure(session, "pressure", "snapshot-fold", error);
+			this.ctx.logger.warn("context-compression snapshot fold failed open: %o", error);
+		}
 		this.scheduleTurnDigest(session, turn, settings, events);
 	}
 	/**
@@ -5504,6 +5613,72 @@ var ToolResultPruner = class extends Service {
 			locatorChars: codePointLength(located.text),
 			spillFiles: located.spillFiles,
 			touchedFiles: located.touchedFiles
+		});
+	}
+	/**
+	* Fold superseded `runtime-context` snapshots (deploy-level `snapshotFold`).
+	*
+	* The host appends a whole new snapshot per runtime-context text change and
+	* never retires the old ones; one measured session held 68 copies / 114k
+	* chars. The newest snapshot supersedes every earlier one, so each earlier
+	* snapshot is replaced — in place — with the same single-seq `user/message`
+	* surface rewrite the summary locator already uses, by a marker plus any
+	* section that no later snapshot carries. Originals stay in the append-only
+	* log.
+	*
+	* Two seams call this, and only one of them runs per turn:
+	*   - `turn-end` (the sediment seam): the turn is already closed, so the
+	*     open-turn guard does not apply; the cache prefix this breaks is the one
+	*     the turn-tail card just broke anyway.
+	*   - `request` (the fresh pass): the fallback when no tail executor runs.
+	*     Here the turn must be open, because a closed turn has no next request
+	*     to serve and a rewrite then would only be paid for later.
+	*
+	* The batch only lands when it clears the configured character floor:
+	* rewriting a mid-history event breaks the prompt-cache prefix, so a tiny
+	* saving is left to accumulate.
+	*/
+	foldSupersededSnapshots(session, policy, door = "request") {
+		if (this.state.config.snapshotFold !== true) return;
+		if (policy.profile === "off") return;
+		if (door === "request" && !hasOpenTurn(session)) return;
+		const plans = planSnapshotFolds(looseEvents(session), [...session.surface.nodes].map(Number), { minSavedChars: this.state.config.snapshotFoldMinSavedChars });
+		if (plans.length === 0) return;
+		let charsBefore = 0;
+		let charsAfter = 0;
+		const foldedSeqs = [];
+		const sectionsKept = /* @__PURE__ */ new Set();
+		for (const plan of plans) {
+			const message = createUserMessage({
+				content: [{
+					type: "text",
+					text: plan.replacementText
+				}],
+				source: compressionMessageSource()
+			});
+			session.append("user/message", message, {
+				surfaceOp: {
+					op: "replace",
+					startSeq: SessionSeq(plan.seq),
+					endSeq: SessionSeq(plan.seq)
+				},
+				sourceEventSeqs: [SessionSeq(plan.seq)]
+			});
+			charsBefore += plan.charsBefore;
+			charsAfter += plan.charsAfter;
+			foldedSeqs.push(plan.seq);
+			for (const name of plan.sectionsKept) sectionsKept.add(name);
+		}
+		emitCompressionAudit(this.ctx.logger, {
+			schemaVersion: 1,
+			kind: "snapshot-fold",
+			sessionId: String(session.id),
+			profile: policy.profile,
+			foldedCount: foldedSeqs.length,
+			foldedSeqs,
+			sectionsKept: [...sectionsKept],
+			charsBefore,
+			charsAfter
 		});
 	}
 	/**
@@ -5842,6 +6017,12 @@ var ToolResultPruner = class extends Service {
 		const policy = this.activePolicy(session, contextWindowTokens, "fresh", resolvedWindow.source);
 		if (policy === void 0) return;
 		const capacity = contextWindowTokens === void 0 ? {} : { contextWindowTokens };
+		if (!this.turnTailExecutorActive(session)) try {
+			this.foldSupersededSnapshots(session, policy);
+		} catch (error) {
+			this.auditFailure(session, "fresh", "publication", error);
+			this.ctx.logger.warn("context-compression snapshot fold failed open: %o", error);
+		}
 		this.pruneSession(session, {
 			stage: "fresh",
 			freshTurn: turn,

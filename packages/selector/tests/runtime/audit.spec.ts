@@ -5,6 +5,7 @@ import {
   formatCompressionAudit,
 } from '../../src/runtime/audit.ts'
 import type { CompressionAuditRecord, CompressionRewriteAuditRecord } from '../../src/runtime/audit.ts'
+import { DEFAULTS } from '../../src/runtime/config.ts'
 
 const custom = {
   version: 3 as const,
@@ -36,6 +37,7 @@ describe('context-compression audit records', () => {
         codeSkeleton: { enabled: false },
       },
       deploymentConfig: {
+        ...DEFAULTS,
         profile: 'balanced',
         headChars: 4_096,
         tailChars: 1_024,

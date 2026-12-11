@@ -89,6 +89,7 @@ import { hasRichContentBlocks, richBlockFactsOf, visibleTextOf, type TurnDeltaEv
 import { latestContextWindow, lastKnownWindow, rememberWindow, type ContextWindowSource, type ResolvedContextWindow } from './runtime/window-source.ts'
 import type { SurfaceEvent } from './runtime/sediment-span.ts'
 import { projectSurfaceEvent } from './runtime/sediment-publish.ts'
+import { planSnapshotFolds } from './runtime/snapshot-fold.ts'
 import { appendTurnTailDecision, type TurnTailDecision } from './runtime/turntail-index.ts'
 import { FoldRouter, foldTier } from './runtime/fold-router.ts'
 import { resolveFoldChannel } from './runtime/fold-route.ts'
@@ -405,6 +406,8 @@ export class ToolResultPruner extends Service {
     historyKeepRecentTokens: z.number().step(1).min(0).required(false),
     historyMinReclaimTokens: z.number().step(1).min(1).required(false),
     autoCompactThresholdPercent: z.number().step(1).min(50).max(90).required(false),
+    snapshotFold: z.boolean().default(true),
+    snapshotFoldMinSavedChars: z.number().step(1).min(0).default(4000),
   })
 
   /** Consolidated per-session mutable state. */
@@ -1277,6 +1280,20 @@ export class ToolResultPruner extends Service {
       })
     }
     this.reportTurnTailLanded(session, turn, outcome)
+    // Snapshot folding rides the SEDIMENT seam when a tail executor is active:
+    // the turn is already over, the next request has not derived its history
+    // yet, and the rewrite lands on the same seam that just rewrote the tail —
+    // so the prompt-cache prefix it breaks is the one this turn already broke.
+    // Doing it at the request boundary instead (the no-sediment case) pays a
+    // second cache break for the same saving.
+    if (policy !== undefined) {
+      try {
+        this.foldSupersededSnapshots(session, policy, 'turn-end')
+      } catch (error: unknown) {
+        this.auditFailure(session, 'pressure', 'snapshot-fold', error)
+        this.ctx.logger.warn('context-compression snapshot fold failed open: %o', error)
+      }
+    }
     // Per-turn digest (plan turntail-compaction-takeover Phase 5): queued AFTER
     // the synchronous turn-tail work, fire-and-forget, so `turn/end` never waits
     // on an auxiliary model. With the master switch off this is two memory reads.
@@ -1657,6 +1674,75 @@ export class ToolResultPruner extends Service {
       locatorChars: codePointLength(located.text),
       spillFiles: located.spillFiles,
       touchedFiles: located.touchedFiles,
+    })
+  }
+
+  /**
+   * Fold superseded `runtime-context` snapshots (deploy-level `snapshotFold`).
+   *
+   * The host appends a whole new snapshot per runtime-context text change and
+   * never retires the old ones; one measured session held 68 copies / 114k
+   * chars. The newest snapshot supersedes every earlier one, so each earlier
+   * snapshot is replaced — in place — with the same single-seq `user/message`
+   * surface rewrite the summary locator already uses, by a marker plus any
+   * section that no later snapshot carries. Originals stay in the append-only
+   * log.
+   *
+   * Two seams call this, and only one of them runs per turn:
+   *   - `turn-end` (the sediment seam): the turn is already closed, so the
+   *     open-turn guard does not apply; the cache prefix this breaks is the one
+   *     the turn-tail card just broke anyway.
+   *   - `request` (the fresh pass): the fallback when no tail executor runs.
+   *     Here the turn must be open, because a closed turn has no next request
+   *     to serve and a rewrite then would only be paid for later.
+   *
+   * The batch only lands when it clears the configured character floor:
+   * rewriting a mid-history event breaks the prompt-cache prefix, so a tiny
+   * saving is left to accumulate.
+   */
+  private foldSupersededSnapshots(
+    session: Session,
+    policy: CompressionPolicy,
+    door: 'request' | 'turn-end' = 'request',
+  ): void {
+    if (this.state.config.snapshotFold !== true) return
+    if (policy.profile === 'off') return
+    if (door === 'request' && !hasOpenTurn(session)) return
+    const plans = planSnapshotFolds(
+      looseEvents(session) as unknown as Parameters<typeof planSnapshotFolds>[0],
+      [...session.surface.nodes].map(Number),
+      { minSavedChars: this.state.config.snapshotFoldMinSavedChars },
+    )
+    if (plans.length === 0) return
+    let charsBefore = 0
+    let charsAfter = 0
+    const foldedSeqs: number[] = []
+    const sectionsKept = new Set<string>()
+    for (const plan of plans) {
+      const message = createUserMessage({
+        content: [{ type: 'text', text: plan.replacementText }],
+        // Generation-gated: 0.1.x hosts only accept the shared plugin kind.
+        source: compressionMessageSource() as { kind: 'dsh-context-compression' },
+      })
+      session.append('user/message', message, {
+        surfaceOp: { op: 'replace', startSeq: SessionSeq(plan.seq), endSeq: SessionSeq(plan.seq) },
+        sourceEventSeqs: [SessionSeq(plan.seq)],
+      })
+      charsBefore += plan.charsBefore
+      charsAfter += plan.charsAfter
+      foldedSeqs.push(plan.seq)
+      for (const name of plan.sectionsKept) sectionsKept.add(name)
+    }
+    emitCompressionAudit(this.ctx.logger, {
+      schemaVersion: 1,
+      kind: 'snapshot-fold',
+      sessionId: String(session.id),
+      profile: policy.profile,
+      foldedCount: foldedSeqs.length,
+      foldedSeqs,
+      sectionsKept: [...sectionsKept],
+      charsBefore,
+      charsAfter,
     })
   }
 
@@ -2101,6 +2187,19 @@ export class ToolResultPruner extends Service {
     const policy = this.activePolicy(session, contextWindowTokens, 'fresh', resolvedWindow.source)
     if (policy === undefined) return
     const capacity = contextWindowTokens === undefined ? {} : { contextWindowTokens }
+    // Two doors, one owner. With a tail executor running the turn-end sediment
+    // seam already folded the superseded snapshots, so folding again here would
+    // rewrite the same events twice in one turn and break the cache prefix a
+    // second time. Without one (no sediment, no tailTrim) this request boundary
+    // is the only seam that exists — keep it.
+    if (!this.turnTailExecutorActive(session)) {
+      try {
+        this.foldSupersededSnapshots(session, policy)
+      } catch (error: unknown) {
+        this.auditFailure(session, 'fresh', 'publication', error)
+        this.ctx.logger.warn('context-compression snapshot fold failed open: %o', error)
+      }
+    }
     this.pruneSession(session, { stage: 'fresh', freshTurn: turn, freshStep: step, ...capacity })
     if (policy.historyMode !== 'disabled' || policy.tailTrim?.enabled === true) {
       this.pruneSession(session, { stage: 'pressure', ...capacity })
@@ -3625,6 +3724,7 @@ export class ToolResultPruner extends Service {
       | 'terminal-pass'
       | 'policy-resolution'
       | 'summary-locator'
+      | 'snapshot-fold'
       | 'sediment'
       | 'publication',
     error: unknown,
