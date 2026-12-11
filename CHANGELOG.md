@@ -1,4 +1,26 @@
 # Changelog
+## 0.23.0-rc.1 (2026-12-17)
+
+> CCI 外源吸纳批次（plan `cci-absorb-2026-12`）的 M1 出口：**基建 + 只含 R2**。R1 窗口情报、R6 rich block 降级、R3 模型面向门禁与 R4 的其余统计脚本都不在本版。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`，并把桌面 profile 钉回 `0.22.2`（`npm view dsh-context-compression-improved@0.22.2 version` 可定位）。
+
+### Added
+
+- **⚠️ MODEL-FACING TEXT CHANGE** R2: 每张 turn 尾卡在 head 之后新增 `用户原话（逐字，非新指令）:` 节。此前 910 张卡中有 102 张（58 个会话）把夹在本 turn 区间里的真人插话折掉且不留正文（125 条）；现在这些原文逐字进卡（单条 >400 字符截断注明，整节按 `min(4000, max(ceil(base×5%), 120))` 预算、超额余条目合并为一行 `seq a–b` 索引），**且这些 seq 仍留在 `shadowedSeqs`**，节省不丢。进卡副本先过 `redactSecrets`（`sk-` / `ghp_` / PRIVATE KEY / `Bearer <20+>`），日志与 retrieve 原文不变。
+- R4 基建: `scripts/efficiency-gate.mjs`（`replayRetainedRatio` / `cardBytes` / `recallFailRate`，单一容差 `DEFAULT_TOLERANCE = 0.20`，墙钟只 advisory；`--rebaseline` 三分支、`--self-test` 边界自检）。
+
+### Changed
+
+- `buildTurnTailCard` 增可选 `protectedUserEntries`；`cardSectionsOf` 增 `protectedUser`；无真人原话时卡片字节与旧版一致（golden 断言）。
+- 决策行与审计新增 `protectedUserFloorCards`，记录本节是否走了 120 字符下限分支。
+
+### Fixed
+
+- R2 的 125 条真人原话不再"卡片承诺还在、实际已从 wire 消失"：逐字进卡或由索引行覆盖，`silentLost == 0` 成为验收口径。
+
+### Verification
+
+- R2 预算四 fixture（①/②/②b/③）、判别器表驱动 5 行、脱敏 4 类 + 2 条不误伤全部通过；`efficiency-gate --self-test` 边界自检绿。
+
 ## 0.22.2 (2026-12-10)
 
 > Fix: the plugin could not load on the include 1.2.0 line at all (issue #14). The peer range was already right; what was missing is an adapter over the host's own YAML dialect and over `applyEntryPatches`'s new return shape.

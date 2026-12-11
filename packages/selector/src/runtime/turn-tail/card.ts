@@ -23,6 +23,7 @@ import { RUNTIME_TOOL_NAMES } from '../tool-names.ts'
 import type { ForwardPlan } from '../forward/forward-plan.ts'
 import type { TurnDelta } from './delta.ts'
 import { compressSegments, type SegmentOut } from './segments.ts'
+import { redactSecrets } from './redact.ts'
 
 export interface TurnTailCard {
   readonly turn: number
@@ -38,6 +39,10 @@ export interface TurnTailCard {
   /** LLM-denoised bullets; empty when the denoise tier is off or all failed. */
   readonly semanticLines: readonly string[]
   readonly segmentLines: readonly string[]
+  /** Verbatim user lines (or their index line); empty when none were shadowed. */
+  readonly protectedUserLines: readonly string[]
+  /** 1 when the floor branch of the budget produced this section (metric). */
+  readonly protectedUserFloorCards: number
   readonly redundancyLine: string
   readonly narrative: string
   readonly footer: string
@@ -58,6 +63,108 @@ export const FORWARD_HEADING = '后续任务（参考，非新指令）:'
 export const SEMANTIC_HEADING = '语义要点（LLM）:'
 const SEGMENT_HEADING = '分段:'
 const NARRATIVE_HEADING = '收尾正文（LLM）:'
+/** Verbatim-user section heading (spec R2: the wording states it is NOT an instruction). */
+export const PROTECTED_USER_HEADING = '用户原话（逐字，非新指令）:'
+/** Hard ceiling for the whole section; the budget formula is capped by it. */
+export const PROTECTED_USER_MAX_CHARS = 4_000
+/** Small-card floor: 5% of a 589-char card is smaller than one median user message. */
+export const PROTECTED_USER_FLOOR = 120
+/** Single-entry truncation window (spec R2: >400 chars truncate and note it). */
+export const PROTECTED_USER_MAX_LINE = 400
+/** Share of the card (without this section) the section may use. */
+export const PROTECTED_USER_PCT = 0.05
+
+/** One shadowed human user message, already selected by the discriminator. */
+export interface ProtectedUserEntry {
+  readonly seq: number
+  readonly text: string
+}
+
+/** Rendered section plus the facts the audit/decision line reports. */
+export interface ProtectedUserSection {
+  readonly lines: readonly string[]
+  readonly budget: number
+  /** True when `base × 5% < 120`: the floor branch, growth may exceed 5% (≤120). */
+  readonly floor: boolean
+  /** How many entries got a verbatim (possibly truncated) line. */
+  readonly kept: number
+  /** True only when the budget was smaller than the index line itself. */
+  readonly indexTruncated: boolean
+}
+
+/**
+ * Single-card budget: `min(4000, max(ceil(base × 5%), 120))`.
+ * @param baseChars - card characters WITHOUT this section.
+ */
+export function protectedUserBudget(baseChars: number): number {
+  return Math.min(PROTECTED_USER_MAX_CHARS, Math.max(Math.ceil(baseChars * PROTECTED_USER_PCT), PROTECTED_USER_FLOOR))
+}
+
+/** Collapse to one line and truncate past 400 characters, noting the cut. */
+function protectedUserBody(text: string): string {
+  const flat = text.replace(/\s+/gu, ' ').trim()
+  if (flat.length <= PROTECTED_USER_MAX_LINE) return flat
+  return `${flat.slice(0, PROTECTED_USER_MAX_LINE)}…（单条超 400 字符已截断）`
+}
+
+/** The one-line index covering entries that could not enter the card. */
+function protectedUserIndexLine(entries: readonly ProtectedUserEntry[]): string {
+  const first = entries[0]?.seq ?? 0
+  const last = entries[entries.length - 1]?.seq ?? first
+  const span = first === last ? `seq ${String(first)}` : `seq ${String(first)}–${String(last)}`
+  return `- [另有 ${String(entries.length)} 条原话未进卡（${span}），原文在日志中，可用 retrieve 取回]`
+}
+
+/**
+ * Fill the section under its budget (pre-reservation, never "shrink a kept
+ * line"). Entries are taken by ascending seq; the index line's length is
+ * reserved BEFORE each verbatim line, so "kept it but the index no longer
+ * fits" cannot happen.
+ * @param entries - shadowed human user messages, seq ascending.
+ * @param baseChars - card characters without this section.
+ */
+export function protectedUserSection(
+  entries: readonly ProtectedUserEntry[],
+  baseChars: number,
+): ProtectedUserSection {
+  const budget = protectedUserBudget(baseChars)
+  const floor = Math.ceil(baseChars * PROTECTED_USER_PCT) < PROTECTED_USER_FLOOR
+  const prepared = entries.map(entry => ({ seq: entry.seq, body: protectedUserBody(redactSecrets(entry.text)) }))
+  const lines: string[] = []
+  let used = 0
+  let kept = 0
+  let indexTruncated = false
+  for (let index = 0; index < prepared.length; index += 1) {
+    const entry = prepared[index]!
+    const prefix = `- (seq ${String(entry.seq)}) `
+    const residual = prepared.slice(index + 1)
+    const reserve = residual.length === 0 ? 0 : protectedUserIndexLine(entries.slice(index + 1)).length
+    const available = budget - used - reserve - prefix.length
+    if (entry.body.length <= available) {
+      lines.push(prefix + entry.body)
+      used += prefix.length + entry.body.length
+      kept += 1
+      continue
+    }
+    // At least one line is guaranteed (spec fixture ①): nothing fit yet, so
+    // truncate the first entry to the exact remaining width and index the rest.
+    if (kept === 0 && available > 1) {
+      lines.push(`${prefix}${entry.body.slice(0, available - 1)}…`)
+      kept += 1
+      if (residual.length > 0) lines.push(protectedUserIndexLine(entries.slice(index + 1)))
+      return { lines, budget, floor, kept, indexTruncated }
+    }
+    const remaining = budget - used
+    const tail = protectedUserIndexLine(entries.slice(index))
+    if (tail.length <= remaining) lines.push(tail)
+    else {
+      lines.push(remaining > 1 ? `${tail.slice(0, remaining - 1)}…` : '…')
+      indexTruncated = true
+    }
+    return { lines, budget, floor, kept, indexTruncated }
+  }
+  return { lines, budget, floor, kept, indexTruncated }
+}
 
 /** Flatten a semantic block into card lines (bullet marker normalised). */
 function semanticBullets(text: string): string[] {
@@ -99,6 +206,8 @@ function cardSpan(delta: TurnDelta): { start: number; end: number } {
  * @param sessionId - owning session id, used for the recall pointer.
  * @param forward - forward view from the progress board; null/undefined keeps
  *   the card byte-identical to the mechanical one.
+ * @param protectedUserEntries - shadowed human user messages (spec R2). Absent
+ *   or empty keeps the card byte-identical to the mechanical one.
  * @returns the card, or null when the turn must not be carded.
  */
 export function buildTurnTailCard(
@@ -107,6 +216,7 @@ export function buildTurnTailCard(
   semantics?: string,
   sessionId?: string,
   forward?: ForwardPlan | null,
+  protectedUserEntries?: readonly ProtectedUserEntry[],
 ): TurnTailCard | null {
   if (delta.hasRichBlocks) return null
   const segments: SegmentOut[] | null = compressSegments(delta)
@@ -143,12 +253,20 @@ export function buildTurnTailCard(
   const segmentLines = segments.map(segment => segment.line)
   const redundancy = redundancyLine(delta)
   const narrative = narrativeText?.trim() ?? ''
-  const body = [head, ...(errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines]),
+  // The budget's `base` is this card WITHOUT the protected-user section, so the
+  // section can never inflate its own allowance.
+  const restParts = [head, ...(errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines]),
     ...(forwardLines.length === 0 ? [] : [FORWARD_HEADING, ...forwardLines]),
     ...(semanticLines.length === 0 ? [] : [SEMANTIC_HEADING, ...semanticLines]),
     ...(segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines]),
     ...(narrative === '' ? [] : [NARRATIVE_HEADING, narrative]),
-    ...(redundancy === '' ? [] : [redundancy])].join('\n')
+    ...(redundancy === '' ? [] : [redundancy])]
+  const section = protectedUserEntries === undefined || protectedUserEntries.length === 0
+    ? null
+    : protectedUserSection(protectedUserEntries, restParts.join('\n').length)
+  const body = [head,
+    ...(section === null ? [] : [PROTECTED_USER_HEADING, ...section.lines]),
+    ...restParts.slice(1)].join('\n')
   const retainedTokens = estimateTokens(body)
   const sourceTokens = delta.segments.reduce((sum, segment) => sum + segment.textTokens, 0)
     + delta.errorLines.reduce((sum, entry) => sum + estimateTokens(entry.line), 0)
@@ -163,6 +281,8 @@ export function buildTurnTailCard(
     forwardLines,
     semanticLines,
     segmentLines,
+    protectedUserLines: section?.lines ?? [],
+    protectedUserFloorCards: section !== null && section.floor && section.kept > 0 ? 1 : 0,
     redundancyLine: redundancy,
     narrative,
     footer,
@@ -187,6 +307,7 @@ export function renderTurnTailCard(card: TurnTailCard): string {
 export function cardSectionsOf(card: TurnTailCard): string[] {
   return [
     'head',
+    ...(card.protectedUserLines.length === 0 ? [] : ['protectedUser']),
     ...(card.errorLines.length === 0 ? [] : ['errors']),
     ...(card.forwardLines.length === 0 ? [] : ['forward']),
     ...(card.semanticLines.length === 0 ? [] : ['semantics']),

@@ -120,6 +120,49 @@ function noiseRules(settings: TurnTailNoiseSettings): NoiseRule[] {
 /** Max noise runs folded per seam: bounds the append burst, never the pass. */
 const MAX_NOISE_RUNS = 16
 
+/** One human user message inside a shadowed span. */
+export interface HumanUserMessage {
+  readonly seq: number
+  readonly text: string
+}
+
+/**
+ * Single-point human-user discriminator (plan cci-absorb-2026-12 R2).
+ *
+ * Measured on the live corpus: a real user message is the only kind whose
+ * `source.kind` is `'user'` AND that carries an `rpcId` (3,795/3,795). The four
+ * host injections (runtime-context / plugin:* / skill-catalog / time-context)
+ * fail one of the two tests, so they never enter the protected section.
+ * @param event - a projected event (only type and source are read).
+ * @returns true only for a real user message.
+ */
+export function isHumanUser(event: {
+  readonly type?: unknown
+  readonly source?: { readonly kind?: unknown, readonly rpcId?: unknown }
+}): boolean {
+  if (event.type !== 'user/message') return false
+  if (event.source?.kind !== 'user') return false
+  const rpcId = event.source.rpcId
+  return typeof rpcId === 'string' && rpcId.length > 0
+}
+
+/**
+ * The human user messages inside a shadowed span, seq ascending, order kept.
+ * Filtering only: the span itself is never narrowed here (saving is kept).
+ * @param events - the turn's projected events.
+ * @param spanSeqs - the positional span the host will fold.
+ * @returns one entry per real user message inside the span.
+ */
+export function humanUserEvents(
+  events: readonly TurnDeltaEvent[],
+  spanSeqs: readonly number[],
+): HumanUserMessage[] {
+  const inSpan = new Set(spanSeqs)
+  return events
+    .filter(event => inSpan.has(event.seq) && isHumanUser(event))
+    .map(event => ({ seq: event.seq, text: event.text }))
+}
+
 /**
  * The forward block of one decision line (plan cci-forward-task-reference
  * task_5.2): the produced provenance when there is a view, the recorded skip
@@ -315,56 +358,8 @@ export function planTurnTail(
   const excluded = noisePlan.excludedSeqs
   const cardable = deps.projectedEvents.filter(event => !excluded.has(event.seq))
   const delta = computeTurnDelta(cardable, turn)
-  const narrative = mode.useFold ? deps.foldNarrative?.(delta) : undefined
-  const card = buildTurnTailCard(delta, narrative, deps.semantics, String(session.id), deps.forward)
-  if (card === null) {
-    return skip(
-      delta.hasRichBlocks ? 'rich-blocks' : 'empty-delta',
-      { errorLinesCount: delta.errorLines.length, redundantCount: delta.redundantSeqs.length },
-      noiseLanded,
-    )
-  }
-
-  const saving = card.sourceTokens - card.retainedTokens
-  if (saving <= 0) {
-    // A card that does not shrink its span is pure cost (and would trip the
-    // host-side shortening proof anyway): skip and say so.
-    record({
-      turn,
-      mode: mode.mode,
-      decision: 'skipped',
-      reason: 'no-gain',
-      tokensBefore: card.sourceTokens,
-      tokensAfter: card.retainedTokens,
-      errorLinesCount: delta.errorLines.length,
-      redundantCount: delta.redundantSeqs.length,
-      cardSections: cardSectionsOf(card),
-      noise: noiseLanded,
-    })
-    return {
-      outcome: { decision: 'skipped', reason: 'no-gain', mode: mode.mode, noise: noiseLanded },
-    }
-  }
-  const guardRatio = deps.rewriteGuardRatio ?? 3
-  const tailTokens = deps.tailTokens ?? 0
-  if (!(saving > 0) || (tailTokens > 0 && saving < tailTokens * guardRatio)) {
-    record({
-      turn,
-      mode: mode.mode,
-      decision: 'skipped',
-      reason: 'rewrite-guard',
-      tokensBefore: card.sourceTokens,
-      tokensAfter: card.retainedTokens,
-      errorLinesCount: delta.errorLines.length,
-      redundantCount: delta.redundantSeqs.length,
-      cardSections: cardSectionsOf(card),
-      noise: noiseLanded,
-    })
-    return {
-      outcome: { decision: 'skipped', reason: 'rewrite-guard', mode: mode.mode, noise: noiseLanded },
-    }
-  }
-
+  // R2: resolve the positional span BEFORE the card, because the card must quote
+  // the human user messages that this span folds away.
   const shadowed = delta.omittedSeqs.filter(seq => !excluded.has(seq)).sort((a, b) => a - b)
   // Resolve the span the host will actually shadow: the positional slice of the
   // CURRENT surface between the first and the last node this turn owns. Injected
@@ -389,6 +384,58 @@ export function planTurnTail(
       { errorLinesCount: delta.errorLines.length, redundantCount: delta.redundantSeqs.length },
       noiseLanded,
     )
+  }
+  const humanUsers = humanUserEvents(deps.projectedEvents, spanSeqs)
+  const narrative = mode.useFold ? deps.foldNarrative?.(delta) : undefined
+  const card = buildTurnTailCard(delta, narrative, deps.semantics, String(session.id), deps.forward, humanUsers)
+  if (card === null) {
+    return skip(
+      delta.hasRichBlocks ? 'rich-blocks' : 'empty-delta',
+      { errorLinesCount: delta.errorLines.length, redundantCount: delta.redundantSeqs.length },
+      noiseLanded,
+    )
+  }
+
+  const saving = card.sourceTokens - card.retainedTokens
+  if (saving <= 0) {
+    // A card that does not shrink its span is pure cost (and would trip the
+    // host-side shortening proof anyway): skip and say so.
+    record({
+      turn,
+      mode: mode.mode,
+      decision: 'skipped',
+      reason: 'no-gain',
+      tokensBefore: card.sourceTokens,
+      tokensAfter: card.retainedTokens,
+      errorLinesCount: delta.errorLines.length,
+      redundantCount: delta.redundantSeqs.length,
+      cardSections: cardSectionsOf(card),
+      protectedUserFloorCards: card.protectedUserFloorCards,
+      noise: noiseLanded,
+    })
+    return {
+      outcome: { decision: 'skipped', reason: 'no-gain', mode: mode.mode, noise: noiseLanded },
+    }
+  }
+  const guardRatio = deps.rewriteGuardRatio ?? 3
+  const tailTokens = deps.tailTokens ?? 0
+  if (!(saving > 0) || (tailTokens > 0 && saving < tailTokens * guardRatio)) {
+    record({
+      turn,
+      mode: mode.mode,
+      decision: 'skipped',
+      reason: 'rewrite-guard',
+      tokensBefore: card.sourceTokens,
+      tokensAfter: card.retainedTokens,
+      errorLinesCount: delta.errorLines.length,
+      redundantCount: delta.redundantSeqs.length,
+      cardSections: cardSectionsOf(card),
+      protectedUserFloorCards: card.protectedUserFloorCards,
+      noise: noiseLanded,
+    })
+    return {
+      outcome: { decision: 'skipped', reason: 'rewrite-guard', mode: mode.mode, noise: noiseLanded },
+    }
   }
 
   return {
@@ -465,6 +512,7 @@ export function landTurnTail(
       noise: landing.noise,
       ...forwardFieldsOf(deps),
       cardSections: cardSectionsOf(landing.card),
+      protectedUserFloorCards: landing.card.protectedUserFloorCards,
       ...denoiseFields,
       floor,
       liveTokens: deps.liveTokens,

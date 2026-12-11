@@ -1729,6 +1729,36 @@ function compressSegments(delta) {
 	return out;
 }
 //#endregion
+//#region src/runtime/turn-tail/redact.ts
+const RULES = [
+	{
+		kind: "sk",
+		pattern: /sk-[A-Za-z0-9]{16,}/gu
+	},
+	{
+		kind: "ghp",
+		pattern: /ghp_[A-Za-z0-9]{20,}/gu
+	},
+	{
+		kind: "private-key",
+		pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/gu
+	},
+	{
+		kind: "bearer",
+		pattern: /Bearer\s+[A-Za-z0-9._-]{20,}/gu
+	}
+];
+/**
+* Replace recognised secrets with a labelled placeholder.
+* @param text - text as it would be copied into the card.
+* @returns the redacted copy; the caller's original is never mutated.
+*/
+function redactSecrets(text) {
+	let out = text;
+	for (const rule of RULES) out = out.replace(rule.pattern, `[redacted:${rule.kind}]`);
+	return out;
+}
+//#endregion
 //#region src/runtime/turn-tail/card.ts
 /**
 * Turn-tail card assembly (plan turntail-fix, task_1.4, spec A2).
@@ -1762,6 +1792,98 @@ const FORWARD_HEADING = "后续任务（参考，非新指令）:";
 const SEMANTIC_HEADING = "语义要点（LLM）:";
 const SEGMENT_HEADING = "分段:";
 const NARRATIVE_HEADING = "收尾正文（LLM）:";
+/** Verbatim-user section heading (spec R2: the wording states it is NOT an instruction). */
+const PROTECTED_USER_HEADING = "用户原话（逐字，非新指令）:";
+/** Hard ceiling for the whole section; the budget formula is capped by it. */
+const PROTECTED_USER_MAX_CHARS = 4e3;
+/** Share of the card (without this section) the section may use. */
+const PROTECTED_USER_PCT = .05;
+/**
+* Single-card budget: `min(4000, max(ceil(base × 5%), 120))`.
+* @param baseChars - card characters WITHOUT this section.
+*/
+function protectedUserBudget(baseChars) {
+	return Math.min(PROTECTED_USER_MAX_CHARS, Math.max(Math.ceil(baseChars * PROTECTED_USER_PCT), 120));
+}
+/** Collapse to one line and truncate past 400 characters, noting the cut. */
+function protectedUserBody(text) {
+	const flat = text.replace(/\s+/gu, " ").trim();
+	if (flat.length <= 400) return flat;
+	return `${flat.slice(0, 400)}…（单条超 400 字符已截断）`;
+}
+/** The one-line index covering entries that could not enter the card. */
+function protectedUserIndexLine(entries) {
+	const first = entries[0]?.seq ?? 0;
+	const last = entries[entries.length - 1]?.seq ?? first;
+	const span = first === last ? `seq ${String(first)}` : `seq ${String(first)}–${String(last)}`;
+	return `- [另有 ${String(entries.length)} 条原话未进卡（${span}），原文在日志中，可用 retrieve 取回]`;
+}
+/**
+* Fill the section under its budget (pre-reservation, never "shrink a kept
+* line"). Entries are taken by ascending seq; the index line's length is
+* reserved BEFORE each verbatim line, so "kept it but the index no longer
+* fits" cannot happen.
+* @param entries - shadowed human user messages, seq ascending.
+* @param baseChars - card characters without this section.
+*/
+function protectedUserSection(entries, baseChars) {
+	const budget = protectedUserBudget(baseChars);
+	const floor = Math.ceil(baseChars * PROTECTED_USER_PCT) < 120;
+	const prepared = entries.map((entry) => ({
+		seq: entry.seq,
+		body: protectedUserBody(redactSecrets(entry.text))
+	}));
+	const lines = [];
+	let used = 0;
+	let kept = 0;
+	let indexTruncated = false;
+	for (let index = 0; index < prepared.length; index += 1) {
+		const entry = prepared[index];
+		const prefix = `- (seq ${String(entry.seq)}) `;
+		const residual = prepared.slice(index + 1);
+		const reserve = residual.length === 0 ? 0 : protectedUserIndexLine(entries.slice(index + 1)).length;
+		const available = budget - used - reserve - prefix.length;
+		if (entry.body.length <= available) {
+			lines.push(prefix + entry.body);
+			used += prefix.length + entry.body.length;
+			kept += 1;
+			continue;
+		}
+		if (kept === 0 && available > 1) {
+			lines.push(`${prefix}${entry.body.slice(0, available - 1)}…`);
+			kept += 1;
+			if (residual.length > 0) lines.push(protectedUserIndexLine(entries.slice(index + 1)));
+			return {
+				lines,
+				budget,
+				floor,
+				kept,
+				indexTruncated
+			};
+		}
+		const remaining = budget - used;
+		const tail = protectedUserIndexLine(entries.slice(index));
+		if (tail.length <= remaining) lines.push(tail);
+		else {
+			lines.push(remaining > 1 ? `${tail.slice(0, remaining - 1)}…` : "…");
+			indexTruncated = true;
+		}
+		return {
+			lines,
+			budget,
+			floor,
+			kept,
+			indexTruncated
+		};
+	}
+	return {
+		lines,
+		budget,
+		floor,
+		kept,
+		indexTruncated
+	};
+}
 /** Flatten a semantic block into card lines (bullet marker normalised). */
 function semanticBullets(text) {
 	const out = [];
@@ -1802,9 +1924,11 @@ function cardSpan(delta) {
 * @param sessionId - owning session id, used for the recall pointer.
 * @param forward - forward view from the progress board; null/undefined keeps
 *   the card byte-identical to the mechanical one.
+* @param protectedUserEntries - shadowed human user messages (spec R2). Absent
+*   or empty keeps the card byte-identical to the mechanical one.
 * @returns the card, or null when the turn must not be carded.
 */
-function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) {
+function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward, protectedUserEntries) {
 	if (delta.hasRichBlocks) return null;
 	const segments = compressSegments(delta);
 	if (segments === null) return null;
@@ -1819,7 +1943,7 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 	const segmentLines = segments.map((segment) => segment.line);
 	const redundancy = redundancyLine(delta);
 	const narrative = narrativeText?.trim() ?? "";
-	const body = [
+	const restParts = [
 		head,
 		...errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines],
 		...forwardLines.length === 0 ? [] : [FORWARD_HEADING, ...forwardLines],
@@ -1827,6 +1951,12 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 		...segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines],
 		...narrative === "" ? [] : [NARRATIVE_HEADING, narrative],
 		...redundancy === "" ? [] : [redundancy]
+	];
+	const section = protectedUserEntries === void 0 || protectedUserEntries.length === 0 ? null : protectedUserSection(protectedUserEntries, restParts.join("\n").length);
+	const body = [
+		head,
+		...section === null ? [] : [PROTECTED_USER_HEADING, ...section.lines],
+		...restParts.slice(1)
 	].join("\n");
 	const retainedTokens = estimateTokens(body);
 	const sourceTokens = delta.segments.reduce((sum, segment) => sum + segment.textTokens, 0) + delta.errorLines.reduce((sum, entry) => sum + estimateTokens(entry.line), 0);
@@ -1841,6 +1971,8 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 		forwardLines,
 		semanticLines,
 		segmentLines,
+		protectedUserLines: section?.lines ?? [],
+		protectedUserFloorCards: section !== null && section.floor && section.kept > 0 ? 1 : 0,
 		redundancyLine: redundancy,
 		narrative,
 		footer,
@@ -1859,6 +1991,7 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 function cardSectionsOf(card) {
 	return [
 		"head",
+		...card.protectedUserLines.length === 0 ? [] : ["protectedUser"],
 		...card.errorLines.length === 0 ? [] : ["errors"],
 		...card.forwardLines.length === 0 ? [] : ["forward"],
 		...card.semanticLines.length === 0 ? [] : ["semantics"],
@@ -2006,6 +2139,36 @@ function noiseRules(settings) {
 /** Max noise runs folded per seam: bounds the append burst, never the pass. */
 const MAX_NOISE_RUNS = 16;
 /**
+* Single-point human-user discriminator (plan cci-absorb-2026-12 R2).
+*
+* Measured on the live corpus: a real user message is the only kind whose
+* `source.kind` is `'user'` AND that carries an `rpcId` (3,795/3,795). The four
+* host injections (runtime-context / plugin:* / skill-catalog / time-context)
+* fail one of the two tests, so they never enter the protected section.
+* @param event - a projected event (only type and source are read).
+* @returns true only for a real user message.
+*/
+function isHumanUser(event) {
+	if (event.type !== "user/message") return false;
+	if (event.source?.kind !== "user") return false;
+	const rpcId = event.source.rpcId;
+	return typeof rpcId === "string" && rpcId.length > 0;
+}
+/**
+* The human user messages inside a shadowed span, seq ascending, order kept.
+* Filtering only: the span itself is never narrowed here (saving is kept).
+* @param events - the turn's projected events.
+* @param spanSeqs - the positional span the host will fold.
+* @returns one entry per real user message inside the span.
+*/
+function humanUserEvents(events, spanSeqs) {
+	const inSpan = new Set(spanSeqs);
+	return events.filter((event) => inSpan.has(event.seq) && isHumanUser(event)).map((event) => ({
+		seq: event.seq,
+		text: event.text
+	}));
+}
+/**
 * The forward block of one decision line (plan cci-forward-task-reference
 * task_5.2): the produced provenance when there is a view, the recorded skip
 * reason when there is none, and nothing at all when the caller never looked.
@@ -2133,7 +2296,23 @@ function planTurnTail(session, turn, deps) {
 	const excluded = noisePlan.excludedSeqs;
 	const cardable = deps.projectedEvents.filter((event) => !excluded.has(event.seq));
 	const delta = computeTurnDelta(cardable, turn);
-	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id), deps.forward);
+	const shadowed = delta.omittedSeqs.filter((seq) => !excluded.has(seq)).sort((a, b) => a - b);
+	const owned = new Set(shadowed);
+	const ownedPositions = [];
+	surface.forEach((seq, index) => {
+		if (owned.has(seq)) ownedPositions.push(index);
+	});
+	const firstPosition = ownedPositions[0];
+	const lastPosition = ownedPositions[ownedPositions.length - 1];
+	const spanSeqs = firstPosition === void 0 || lastPosition === void 0 ? [] : surface.slice(firstPosition, lastPosition + 1);
+	const firstSeq = spanSeqs[0];
+	const lastSeq = spanSeqs[spanSeqs.length - 1];
+	if (firstSeq === void 0 || lastSeq === void 0) return skip("empty-span", {
+		errorLinesCount: delta.errorLines.length,
+		redundantCount: delta.redundantSeqs.length
+	}, noiseLanded);
+	const humanUsers = humanUserEvents(deps.projectedEvents, spanSeqs);
+	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id), deps.forward, humanUsers);
 	if (card === null) return skip(delta.hasRichBlocks ? "rich-blocks" : "empty-delta", {
 		errorLinesCount: delta.errorLines.length,
 		redundantCount: delta.redundantSeqs.length
@@ -2150,6 +2329,7 @@ function planTurnTail(session, turn, deps) {
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
 			cardSections: cardSectionsOf(card),
+			protectedUserFloorCards: card.protectedUserFloorCards,
 			noise: noiseLanded
 		});
 		return { outcome: {
@@ -2172,6 +2352,7 @@ function planTurnTail(session, turn, deps) {
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
 			cardSections: cardSectionsOf(card),
+			protectedUserFloorCards: card.protectedUserFloorCards,
 			noise: noiseLanded
 		});
 		return { outcome: {
@@ -2181,21 +2362,6 @@ function planTurnTail(session, turn, deps) {
 			noise: noiseLanded
 		} };
 	}
-	const shadowed = delta.omittedSeqs.filter((seq) => !excluded.has(seq)).sort((a, b) => a - b);
-	const owned = new Set(shadowed);
-	const ownedPositions = [];
-	surface.forEach((seq, index) => {
-		if (owned.has(seq)) ownedPositions.push(index);
-	});
-	const firstPosition = ownedPositions[0];
-	const lastPosition = ownedPositions[ownedPositions.length - 1];
-	const spanSeqs = firstPosition === void 0 || lastPosition === void 0 ? [] : surface.slice(firstPosition, lastPosition + 1);
-	const firstSeq = spanSeqs[0];
-	const lastSeq = spanSeqs[spanSeqs.length - 1];
-	if (firstSeq === void 0 || lastSeq === void 0) return skip("empty-span", {
-		errorLinesCount: delta.errorLines.length,
-		redundantCount: delta.redundantSeqs.length
-	}, noiseLanded);
 	return {
 		outcome: {
 			decision: "skipped",
@@ -2263,6 +2429,7 @@ function landTurnTail(session, plan, deps) {
 			noise: landing.noise,
 			...forwardFieldsOf(deps),
 			cardSections: cardSectionsOf(landing.card),
+			protectedUserFloorCards: landing.card.protectedUserFloorCards,
 			...denoiseFields,
 			floor,
 			liveTokens: deps.liveTokens,

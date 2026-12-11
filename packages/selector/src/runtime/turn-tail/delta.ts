@@ -67,7 +67,11 @@ export interface TurnDelta {
 }
 
 /** Projected event plus the rich-block flag the projection layer supplies. */
-export type TurnDeltaEvent = SurfaceEvent & { readonly hasRichBlocks?: boolean }
+export type TurnDeltaEvent = SurfaceEvent & {
+  readonly hasRichBlocks?: boolean
+  /** Provenance of a user/message, used by the R2 human-user discriminator. */
+  readonly source?: { readonly kind?: unknown, readonly rpcId?: unknown }
+}
 
 /**
  * Omnibus / code-mode runners (plan cci-segment-denoise task_P5). The literal
