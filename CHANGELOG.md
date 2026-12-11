@@ -1,4 +1,33 @@
 # Changelog
+<!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.24.0 (2026-12-17)
+
+> CCI 外源吸纳批次（plan `cci-absorb-2026-12`）：R2 用户原话逐字保护、R1 窗口情报、R6 rich block 降级、R3 模型面向标记、R4 确定性效率门禁。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`，并把桌面 profile 钉回 `0.22.2`（`npm view dsh-context-compression-improved@0.22.2 version` 可定位）。
+
+### Added
+
+- **⚠️ MODEL-FACING TEXT CHANGE** R2: 每张 turn 尾卡在 head 之后新增 `用户原话（逐字，非新指令）:` 节。此前 910 张卡中有 102 张（58 个会话）把夹在本 turn 区间里的真人插话折掉且不留正文（125 条）；现在这些原文逐字进卡（单条 >400 字符截断注明，整节按 `min(4000, max(ceil(base×5%), 120))` 预算、超额余条目合并为一行 `seq a–b` 索引），**且这些 seq 仍留在 `shadowedSeqs`**，节省不丢。进卡副本先过 `redactSecrets`（`sk-` / `ghp_` / PRIVATE KEY / `Bearer <20+>`），日志与 retrieve 原文不变。
+- **⚠️ MODEL-FACING TEXT CHANGE** R6: rich block 不再让整张卡 fail-open。`mixed`（有图 + 至少一个可压缩 segment）出卡并带一行 `[rich block: <type> ×N · seq a-b · 本体未折叠，仍在附件服务；本工具不能取回像素]`；只有本地可读路径才追加 `本地路径 <p>（可用 read 打开）`；纯图轮仍 skip，reason 从 `rich-blocks` 改为 `rich-only`。
+- R1: 新增 `runtime/window-source.ts`（last-known 缓存 + 会话日志倒序回填）与四值 `contextWindowSource`（`routed` / `last-known` / `session-log` / `none`）写入 `policy-resolved` 审计；路由切换首轮不再无条件回落固定预设，`routed` 命中时才写缓存，路由不一致绝不写。
+- R3: `CHANGELOG` 约定块、`release-notes.mjs` 的 `MODEL_FACING` / `splitModelFacing`（P1 正文尾部追加 `### Model-facing 变更`），以及 `verify-release.mjs` 的 `MODEL_FACING_SOURCES` 门禁（改了模型面向文件但当前版本节无标记 → 失败并列出文件）。
+- R4: `scripts/efficiency-gate.mjs`（`replayRetainedRatio` / `cardBytes` / `recallFailRate`，单一容差 `DEFAULT_TOLERANCE = 0.20`，墙钟只 advisory；`--rebaseline` 三分支、`--self-test` 边界自检）与 `scripts/window-audit.mjs`、`scripts/rich-share.mjs`、`.bench-baseline.json`。
+
+### Changed
+
+- `buildTurnTailCard` 增可选 `protectedUserEntries`；`cardSectionsOf` 增 `protectedUser`；无真人原话时卡片字节与旧版一致（golden 断言）。
+- `compressSegments` 不再对 rich block 返回 `null`；rich block 改为占位行，`hasRichBlocks` 保留为事实位。
+- `contextWindowForRequest` 返回 `{ tokens, source }`，四个调用点解构取 tokens；DRSC 仍不作为窗口数据源（`window-source.ts` 不含 `projection.db`/`readDrs`）。
+
+### Fixed
+
+- R2 的 125 条真人原话不再"卡片承诺还在、实际已从 wire 消失"：逐字进卡或由索引行覆盖，`silentLost == 0` 成为验收口径。
+
+### Verification
+
+- `pnpm test` 1386 passed / 1 skipped（143 files）；`pnpm typecheck`（src + strict tests）绿；`pnpm lint` 绿。
+- 新增用例 37 条：R2 预算四 fixture（①/②/②b/③）、判别器表驱动 5 行、脱敏 4 类 + 2 条不误伤、R6 三态、R1 四来源/缓存、release-notes 三例与源扫描守卫、效率容差 +19/+20/+21 与召回 +1pp 下限。
+- `node scripts/efficiency-gate.mjs --self-test`：+19% pass、+20% pass、+21% fail；召回 0.024 pass / 0.0301 fail。
+
 ## 0.22.2 (2026-12-10)
 
 > Fix: the plugin could not load on the include 1.2.0 line at all (issue #14). The peer range was already right; what was missing is an adapter over the host's own YAML dialect and over `applyEntryPatches`'s new return shape.
@@ -48,6 +77,8 @@
 > Stable promotion of `0.22.0-rc.3` (dist-tag `latest` moves from `0.21.3`; `rc` retains `0.22.0-rc.3`) · git tag `v0.22.0`. Source is byte-identical to the rc.3 tag; only the version carriers, `publishConfig.tag` and this release record change.
 
 All rc.1–rc.3 notes apply: disclosed multi-term query fallback, classified refusals, clamped `start_line`, untrusted-data trust frame, pinned `to_file`, actionable recall sentences on cards, the multi-term A/B audit and the §17 before/after report.
+
+- **⚠️ MODEL-FACING TEXT CHANGE** Cards carry the callable recall sentence `需要逐字细节时：context_compression_retrieve(ref="session://…/event/N", query="…")` (shipped in rc.1; the marker is backfilled here because the already-published release body is not rewritten).
 
 ## 0.22.0-rc.3 (2026-12-06)
 

@@ -23,11 +23,17 @@ describe('buildTurnTailCard', () => {
     expect(card!.retainedTokens).toBeLessThan(card!.sourceTokens)
   })
 
-  it('returns null for an empty delta and for rich blocks', () => {
+  it('returns null for an empty delta and for a rich-only turn (R6)', () => {
     expect(buildTurnTailCard(computeTurnDelta([], 1))).toBeNull()
+    // rich-only: nothing compactable besides the block itself.
     expect(buildTurnTailCard(computeTurnDelta([
-      { seq: 1, type: 'tool/result', text: 'img', toolName: 'read', argsJson: '{}', hasRichBlocks: true },
+      { seq: 1, type: 'assistant/message', text: '', toolCalls: 0, hasRichBlocks: true, richBlocks: [{ type: 'image', count: 1, locality: 'remote' }] },
     ], 1))).toBeNull()
+    // mixed: a rich block plus a compressible segment now builds a card with a
+    // placeholder line instead of dropping the whole turn (plan cci-absorb R6).
+    expect(buildTurnTailCard(computeTurnDelta([
+      { seq: 1, type: 'tool/result', text: 'img', toolName: 'read', argsJson: '{}', hasRichBlocks: true, richBlocks: [{ type: 'image', count: 1, locality: 'remote' }] },
+    ], 1))).not.toBeNull()
   })
 
   it('adds the redundancy footnote when reads folded', () => {

@@ -11,13 +11,32 @@
  */
 import { readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 
 const MIN_BODY = 80
+/** The marker a model-facing entry's first line must carry (spec R3). */
+export const MODEL_FACING = '⚠️ MODEL-FACING TEXT CHANGE'
 // 与 release-coverage.mjs / release-backfill.mjs 判空壳的标记保持一致
 const STUB_MARKS = ['历史版本补录', 'No CHANGELOG section found']
 
 export function normalizeVersion(v) {
   return String(v || '').trim().replace(/^v/i, '').replace(/-(local|beta|alpha|rc)\.\d+$/i, '')
+}
+
+/**
+ * Split a release body into ordinary lines and model-facing entries.
+ * Pure: no IO, order preserved, so an unmarked body round-trips exactly.
+ * @param body - the CHANGELOG section body.
+ * @returns the rest and the marked entry lines.
+ */
+export function splitModelFacing(body) {
+  const rest = []
+  const modelFacing = []
+  for (const line of String(body || '').split('\n')) {
+    if (line.startsWith('- **' + MODEL_FACING + '**')) modelFacing.push(line)
+    else rest.push(line)
+  }
+  return { rest: rest.join('\n'), modelFacing }
 }
 
 export function extractChangelogSection(text, version) {
@@ -54,7 +73,13 @@ export function buildNotes({ cwd = '.', version, tag }) {
   if (existsSync(cl)) {
     const sec = extractChangelogSection(readFileSync(cl, 'utf8'), ver)
     if (sec.found && isClean(sec.body)) {
-      return { body: `## ${ver}\n\n${sec.body}`, level: 'P1', source: 'CHANGELOG.md: ' + sec.heading }
+      // R3: model-facing changes get their own trailing section so a reader of
+      // the release body cannot miss what the model will now see differently.
+      const split = splitModelFacing(sec.body)
+      const body = split.modelFacing.length === 0
+        ? sec.body
+        : split.rest + '\n### Model-facing 变更\n\n' + split.modelFacing.join('\n')
+      return { body: `## ${ver}\n\n${body}`, level: 'P1', source: 'CHANGELOG.md: ' + sec.heading }
     }
   }
 
@@ -72,6 +97,10 @@ export function buildNotes({ cwd = '.', version, tag }) {
 }
 
 // ── CLI ────────────────────────────────────────────────────────────
+// Guarded so tests can import the pure helpers without running the CLI.
+const invokedDirectly = process.argv[1] !== undefined
+  && import.meta.url === pathToFileURL(process.argv[1]).href
+if (invokedDirectly) {
 const argv = process.argv.slice(2)
 const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d }
 const version = arg('--version', process.env.VERSION)
@@ -87,3 +116,4 @@ if ((r.body || '').length < MIN_BODY) { console.error('[release-notes] 正文不
 
 if (out) { writeFileSync(out, r.body + '\n', 'utf8'); console.error(`[release-notes] ${r.level} -> ${out} (${r.body.length} 字符, 源: ${r.source})`) }
 else process.stdout.write(r.body + '\n')
+}

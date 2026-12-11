@@ -66,6 +66,8 @@ export interface TurnTailDecision {
    * present once a card was built, so a skip-only line carries no section list.
    */
   readonly cardSections?: readonly string[]
+  /** 1 when the R2 floor branch shaped the protected-user section (metric). */
+  readonly protectedUserFloorCards?: number
 }
 
 const MAX_LINES_PER_SESSION = 2000

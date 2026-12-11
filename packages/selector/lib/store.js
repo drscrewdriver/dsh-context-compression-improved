@@ -3353,6 +3353,48 @@ const NON_RICH_BLOCK_TYPES = /* @__PURE__ */ new Set([
 	"reasoning",
 	"thinking"
 ]);
+/**
+* Rich blocks in one content array, family-grouped, with the ONLY locality the
+* card is allowed to promise: `local` means a path this host can open.
+* @param content - a message content value (string, block array, or unknown).
+* @returns one fact per rich family; empty for text-only content.
+*/
+function richBlockFactsOf(content) {
+	if (!Array.isArray(content)) return [];
+	const facts = [];
+	for (const block of content) {
+		const record = block;
+		const type = record?.type;
+		if (typeof type !== "string" || NON_RICH_BLOCK_TYPES.has(type)) continue;
+		const source = record?.source;
+		const url = record?.url;
+		let locality = "unknown";
+		let path;
+		if (source?.kind === "path" && typeof source.path === "string" && source.path !== "") {
+			locality = "local";
+			path = source.path;
+		} else if (typeof url === "string" && url.startsWith("file://")) {
+			locality = "local";
+			path = decodeURIComponent(url.slice(7));
+		} else if (source !== void 0 || url !== void 0) locality = "remote";
+		facts.push({
+			type,
+			count: 1,
+			locality,
+			...path === void 0 ? {} : { path }
+		});
+	}
+	const grouped = /* @__PURE__ */ new Map();
+	for (const fact of facts) {
+		const key = `${fact.type}\0${fact.locality}\0${fact.path ?? ""}`;
+		const existing = grouped.get(key);
+		grouped.set(key, existing === void 0 ? fact : {
+			...existing,
+			count: existing.count + 1
+		});
+	}
+	return [...grouped.values()];
+}
 /** Whether a content array holds a block that must fail the whole card open. */
 function hasRichContentBlocks(content) {
 	if (!Array.isArray(content)) return false;
@@ -3589,6 +3631,7 @@ function computeTurnDelta(events, turn, rules) {
 	const seenLines = /* @__PURE__ */ new Set();
 	let closingText = "";
 	let hasRichBlocks = false;
+	const richBlocks = [];
 	const pushLines = (text, seq, role) => {
 		for (const line of verbatimFailureLines(text, seq, role, rules)) {
 			if (seenLines.has(line)) continue;
@@ -3601,6 +3644,10 @@ function computeTurnDelta(events, turn, rules) {
 	};
 	for (const event of events) {
 		if (event.hasRichBlocks === true) hasRichBlocks = true;
+		for (const info of event.richBlocks ?? []) richBlocks.push({
+			...info,
+			seqs: [event.seq]
+		});
 		if (event.type === "turn/end" || event.type === "user/message") continue;
 		omittedSeqs.push(event.seq);
 		pushLines(event.text ?? "", event.seq, event.type === "assistant/message" ? "assistant" : "tool");
@@ -3648,7 +3695,8 @@ function computeTurnDelta(events, turn, rules) {
 		errorLines,
 		omittedSeqs,
 		closingText,
-		hasRichBlocks
+		hasRichBlocks,
+		richBlocks
 	};
 }
 //#endregion
@@ -4125,4 +4173,4 @@ function digestStoreFor(sessionId) {
 	return store;
 }
 //#endregion
-export { charsForTokens as $, normalizeToolPath as A, mergeExtraPatterns as B, isReadToolName as C, buildShallowFooter as D, skeletonFromRead as E, normalizeTerminalText as F, digestMessagesTokens as G, estimateTokens as H, reduceFreshToolResult as I, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as J, estimateTextTokens as K, verifyReduction as L, shallowFingerprint as M, historicalPlaceholder as N, classifyShallowSample as O, looksLikeDocument as P, PRUNE_MARKER as Q, blockFailureVerdict as R, visibleTextOf as S, manifestFromCall as T, renderTurnCard as U, buildTurnCard as V, digestKey as W, DEFAULTS as X, ContextCompressionSettingsSchema as Y, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Z, projectContentText as _, isDigestPaused as a, resolveConfig as at, pathFromArgs as b, noteSessionSediment as c, DEFAULT_CUSTOM_COMPRESSION_POLICY as ct, sessionSedimentFor as d, deepFreeze as dt, charsToTokens as et, setDigestForceLive as f, COMPRESSION_PROFILES as ft, collectTurnMessages as g, takeDigestForceLive as h, isDigestForceLive as i, parseContextCompressionSettings as it, renderCheckpointLine as j, evaluateDiscardGuard as k, recordLastCompaction as l, resolveCustomPolicy as lt, setGlobalDigestConfig as m, digestConfigFor as n, isCompressionProfile as nt, lastCompactionFor as o, resolvePolicy as ot, setDigestPaused as p, AUTO_COMPACT_THRESHOLD_LIMITS as q, digestConfigFromSettings as r, isValidAutoCompactThresholdPercent as rt, noteSessionDigestConfig as s, CustomCompressionPolicySchema as st, digestStoreFor as t, codePointLength as tt, releaseSessionDigestConfig as u, assertNever as ut, computeTurnDelta as v, isWriteToolName as w, readRangeFromArgs as x, hasRichContentBlocks as y, linePool as z };
+export { PRUNE_MARKER as $, evaluateDiscardGuard as A, linePool as B, visibleTextOf as C, skeletonFromRead as D, manifestFromCall as E, looksLikeDocument as F, digestKey as G, buildTurnCard as H, normalizeTerminalText as I, AUTO_COMPACT_THRESHOLD_LIMITS as J, digestMessagesTokens as K, reduceFreshToolResult as L, renderCheckpointLine as M, shallowFingerprint as N, buildShallowFooter as O, historicalPlaceholder as P, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Q, verifyReduction as R, richBlockFactsOf as S, isWriteToolName as T, estimateTokens as U, mergeExtraPatterns as V, renderTurnCard as W, ContextCompressionSettingsSchema as X, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as Y, DEFAULTS as Z, projectContentText as _, isDigestPaused as a, parseContextCompressionSettings as at, pathFromArgs as b, noteSessionSediment as c, CustomCompressionPolicySchema as ct, sessionSedimentFor as d, assertNever as dt, charsForTokens as et, setDigestForceLive as f, deepFreeze as ft, collectTurnMessages as g, takeDigestForceLive as h, isDigestForceLive as i, isValidAutoCompactThresholdPercent as it, normalizeToolPath as j, classifyShallowSample as k, recordLastCompaction as l, DEFAULT_CUSTOM_COMPRESSION_POLICY as lt, setGlobalDigestConfig as m, digestConfigFor as n, codePointLength as nt, lastCompactionFor as o, resolveConfig as ot, setDigestPaused as p, COMPRESSION_PROFILES as pt, estimateTextTokens as q, digestConfigFromSettings as r, isCompressionProfile as rt, noteSessionDigestConfig as s, resolvePolicy as st, digestStoreFor as t, charsToTokens as tt, releaseSessionDigestConfig as u, resolveCustomPolicy as ut, computeTurnDelta as v, isReadToolName as w, readRangeFromArgs as x, hasRichContentBlocks as y, blockFailureVerdict as z };

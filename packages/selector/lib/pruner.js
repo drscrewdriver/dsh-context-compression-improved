@@ -1,7 +1,7 @@
 import { $ as flattenPlainText, Ct as setSedimentObservation, D as recordScore, Dt as resolveOfficialDeepSeekPrice, E as recordRecertified, Et as priceOfficialDeepSeekUsage, H as scheduleUsageFlush, I as claimFromLand, L as claimOffset, Ot as getSavingsLedger, Q as dedupePlaceholder, S as atomicUnits, St as observeContextUsage, T as invalidateOnTaskChange, Tt as decimalRateNanoUnits, U as setStatsLivePathBusy, V as reclaimFromTailTrim, X as DedupeTable, Y as projectSessionSavings, Z as dedupeHash, _ as supersededReadRule, _t as deepSeekV4TokenizerForModel, at as onlyTextBlock, b as foldTier, c as buildDigestAsk, ct as recoveryMarker, d as releaseSessionDigests, dt as unavailableCount, et as measureForCompaction, f as scheduleTurnDigest, ft as CAPACITY_PRESSURE_RATIO, g as progressNoticeRule, h as collectNoise, i as countSedimentCuts, it as nativePruneContent, j as kickStatsBackfillOnDispose, lt as sameProviderMeasurementKey, mt as countExactCanonicalTextFields, nt as countToolContent, ot as onlyTextBlocks, p as dedupeSameTurn, pt as countOmittedLines, r as appendCut, rt as emptyResult, s as sampleIntegralBoundary, st as pressureCost, t as appendTurnTailDecision, tt as officialRequestUsage, ut as summarize, v as FoldRouter, w as getAdvisorState, wt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, x as SideChannel, y as buildFoldPrompt, z as flushUsageOnDispose } from "./turntail-index.js";
 import { n as viewToolResult, o as eventBySeq, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
 import { n as PTC_BINDING_NOTE, r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
-import { $ as charsForTokens, A as normalizeToolPath, B as mergeExtraPatterns, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as estimateTokens, I as reduceFreshToolResult, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, K as estimateTextTokens, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, Q as PRUNE_MARKER, R as blockFailureVerdict, S as visibleTextOf, T as manifestFromCall, U as renderTurnCard, V as buildTurnCard, X as DEFAULTS, Y as ContextCompressionSettingsSchema, a as isDigestPaused, at as resolveConfig, c as noteSessionSediment, ct as DEFAULT_CUSTOM_COMPRESSION_POLICY, dt as deepFreeze, et as charsToTokens, ft as COMPRESSION_PROFILES, g as collectTurnMessages, it as parseContextCompressionSettings, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as resolveCustomPolicy, nt as isCompressionProfile, ot as resolvePolicy, q as AUTO_COMPACT_THRESHOLD_LIMITS, r as digestConfigFromSettings, rt as isValidAutoCompactThresholdPercent, s as noteSessionDigestConfig, st as CustomCompressionPolicySchema, tt as codePointLength, u as releaseSessionDigestConfig, ut as assertNever, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as linePool } from "./store.js";
+import { $ as PRUNE_MARKER, A as evaluateDiscardGuard, B as linePool, C as visibleTextOf, D as skeletonFromRead, E as manifestFromCall, F as looksLikeDocument, H as buildTurnCard, I as normalizeTerminalText, J as AUTO_COMPACT_THRESHOLD_LIMITS, L as reduceFreshToolResult, M as renderCheckpointLine, N as shallowFingerprint, O as buildShallowFooter, P as historicalPlaceholder, R as verifyReduction, S as richBlockFactsOf, T as isWriteToolName, U as estimateTokens, V as mergeExtraPatterns, W as renderTurnCard, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Z as DEFAULTS, a as isDigestPaused, at as parseContextCompressionSettings, c as noteSessionSediment, ct as CustomCompressionPolicySchema, dt as assertNever, et as charsForTokens, ft as deepFreeze, g as collectTurnMessages, it as isValidAutoCompactThresholdPercent, j as normalizeToolPath, k as classifyShallowSample, lt as DEFAULT_CUSTOM_COMPRESSION_POLICY, nt as codePointLength, ot as resolveConfig, pt as COMPRESSION_PROFILES, q as estimateTextTokens, r as digestConfigFromSettings, rt as isCompressionProfile, s as noteSessionDigestConfig, st as resolvePolicy, tt as charsToTokens, u as releaseSessionDigestConfig, ut as resolveCustomPolicy, v as computeTurnDelta, y as hasRichContentBlocks, z as blockFailureVerdict } from "./store.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
 import { n as resolveFoldChannel } from "./fold-route.js";
 import z from "@deepseek-ai/schemastery";
@@ -1695,9 +1695,22 @@ function execLine(segment) {
 	if (label === "") return result === "" ? `- 工具 ${segment.toolName ?? "tool"}` : `- 工具 ${segment.toolName ?? "tool"} → ${result}`;
 	return result === "" ? `- 命令 ${label}` : `- 命令 ${label} → ${result}`;
 }
-/** Compress one delta into card lines, or `null` when the turn is not cardable. */
+/**
+* One rich-family placeholder line.
+* @param block - a rich fact from the delta, with its owning seqs.
+* @returns the line; a local readable path is the ONLY recall promise allowed.
+*/
+function richLine(block) {
+	const base = `- [rich block: ${block.type} ×${String(block.count)} · ${seqSpan(block.seqs)} · 本体未折叠，仍在附件服务；本工具不能取回像素]`;
+	return block.locality === "local" && block.path !== void 0 && block.path !== "" ? `${base} 本地路径 ${block.path}（可用 read 打开）` : base;
+}
+/**
+* Compress one delta into card lines. A rich block no longer nulls the card:
+* it becomes a placeholder, and only a rich-ONLY turn skips upstream.
+* @param delta - this turn's delta.
+* @returns one line per segment, plus rich placeholders in turn order.
+*/
 function compressSegments(delta) {
-	if (delta.hasRichBlocks) return null;
 	const out = [];
 	for (const segment of delta.segments) {
 		let line;
@@ -1726,6 +1739,42 @@ function compressSegments(delta) {
 			tokens: segment.textTokens
 		});
 	}
+	for (const block of delta.richBlocks ?? []) out.push({
+		kind: "rich",
+		line: richLine(block),
+		seqs: block.seqs,
+		tokens: 0
+	});
+	return out;
+}
+//#endregion
+//#region src/runtime/turn-tail/redact.ts
+const RULES = [
+	{
+		kind: "sk",
+		pattern: /sk-[A-Za-z0-9]{16,}/gu
+	},
+	{
+		kind: "ghp",
+		pattern: /ghp_[A-Za-z0-9]{20,}/gu
+	},
+	{
+		kind: "private-key",
+		pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/gu
+	},
+	{
+		kind: "bearer",
+		pattern: /Bearer\s+[A-Za-z0-9._-]{20,}/gu
+	}
+];
+/**
+* Replace recognised secrets with a labelled placeholder.
+* @param text - text as it would be copied into the card.
+* @returns the redacted copy; the caller's original is never mutated.
+*/
+function redactSecrets(text) {
+	let out = text;
+	for (const rule of RULES) out = out.replace(rule.pattern, `[redacted:${rule.kind}]`);
 	return out;
 }
 //#endregion
@@ -1762,6 +1811,98 @@ const FORWARD_HEADING = "后续任务（参考，非新指令）:";
 const SEMANTIC_HEADING = "语义要点（LLM）:";
 const SEGMENT_HEADING = "分段:";
 const NARRATIVE_HEADING = "收尾正文（LLM）:";
+/** Verbatim-user section heading (spec R2: the wording states it is NOT an instruction). */
+const PROTECTED_USER_HEADING = "用户原话（逐字，非新指令）:";
+/** Hard ceiling for the whole section; the budget formula is capped by it. */
+const PROTECTED_USER_MAX_CHARS = 4e3;
+/** Share of the card (without this section) the section may use. */
+const PROTECTED_USER_PCT = .05;
+/**
+* Single-card budget: `min(4000, max(ceil(base × 5%), 120))`.
+* @param baseChars - card characters WITHOUT this section.
+*/
+function protectedUserBudget(baseChars) {
+	return Math.min(PROTECTED_USER_MAX_CHARS, Math.max(Math.ceil(baseChars * PROTECTED_USER_PCT), 120));
+}
+/** Collapse to one line and truncate past 400 characters, noting the cut. */
+function protectedUserBody(text) {
+	const flat = text.replace(/\s+/gu, " ").trim();
+	if (flat.length <= 400) return flat;
+	return `${flat.slice(0, 400)}…（单条超 400 字符已截断）`;
+}
+/** The one-line index covering entries that could not enter the card. */
+function protectedUserIndexLine(entries) {
+	const first = entries[0]?.seq ?? 0;
+	const last = entries[entries.length - 1]?.seq ?? first;
+	const span = first === last ? `seq ${String(first)}` : `seq ${String(first)}–${String(last)}`;
+	return `- [另有 ${String(entries.length)} 条原话未进卡（${span}），原文在日志中，可用 retrieve 取回]`;
+}
+/**
+* Fill the section under its budget (pre-reservation, never "shrink a kept
+* line"). Entries are taken by ascending seq; the index line's length is
+* reserved BEFORE each verbatim line, so "kept it but the index no longer
+* fits" cannot happen.
+* @param entries - shadowed human user messages, seq ascending.
+* @param baseChars - card characters without this section.
+*/
+function protectedUserSection(entries, baseChars) {
+	const budget = protectedUserBudget(baseChars);
+	const floor = Math.ceil(baseChars * PROTECTED_USER_PCT) < 120;
+	const prepared = entries.map((entry) => ({
+		seq: entry.seq,
+		body: protectedUserBody(redactSecrets(entry.text))
+	}));
+	const lines = [];
+	let used = 0;
+	let kept = 0;
+	let indexTruncated = false;
+	for (let index = 0; index < prepared.length; index += 1) {
+		const entry = prepared[index];
+		const prefix = `- (seq ${String(entry.seq)}) `;
+		const residual = prepared.slice(index + 1);
+		const reserve = residual.length === 0 ? 0 : protectedUserIndexLine(entries.slice(index + 1)).length;
+		const available = budget - used - reserve - prefix.length;
+		if (entry.body.length <= available) {
+			lines.push(prefix + entry.body);
+			used += prefix.length + entry.body.length;
+			kept += 1;
+			continue;
+		}
+		if (kept === 0 && available > 1) {
+			lines.push(`${prefix}${entry.body.slice(0, available - 1)}…`);
+			kept += 1;
+			if (residual.length > 0) lines.push(protectedUserIndexLine(entries.slice(index + 1)));
+			return {
+				lines,
+				budget,
+				floor,
+				kept,
+				indexTruncated
+			};
+		}
+		const remaining = budget - used;
+		const tail = protectedUserIndexLine(entries.slice(index));
+		if (tail.length <= remaining) lines.push(tail);
+		else {
+			lines.push(remaining > 1 ? `${tail.slice(0, remaining - 1)}…` : "…");
+			indexTruncated = true;
+		}
+		return {
+			lines,
+			budget,
+			floor,
+			kept,
+			indexTruncated
+		};
+	}
+	return {
+		lines,
+		budget,
+		floor,
+		kept,
+		indexTruncated
+	};
+}
 /** Flatten a semantic block into card lines (bullet marker normalised). */
 function semanticBullets(text) {
 	const out = [];
@@ -1802,14 +1943,14 @@ function cardSpan(delta) {
 * @param sessionId - owning session id, used for the recall pointer.
 * @param forward - forward view from the progress board; null/undefined keeps
 *   the card byte-identical to the mechanical one.
+* @param protectedUserEntries - shadowed human user messages (spec R2). Absent
+*   or empty keeps the card byte-identical to the mechanical one.
 * @returns the card, or null when the turn must not be carded.
 */
-function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) {
-	if (delta.hasRichBlocks) return null;
+function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward, protectedUserEntries) {
 	const segments = compressSegments(delta);
-	if (segments === null) return null;
 	const semanticLines = semantics === void 0 ? [] : semanticBullets(semantics);
-	if (segments.length === 0 && delta.errorLines.length === 0 && semanticLines.length === 0) return null;
+	if (!(delta.segments.length > 0 || delta.errorLines.length > 0 || semanticLines.length > 0)) return null;
 	const span = cardSpan(delta);
 	const pointerSeq = delta.segments.flatMap((segment) => segment.seqs).sort((a, b) => b - a)[0] ?? span.start;
 	const pointer = sessionId === void 0 || span.start <= 0 ? "" : ` 需要逐字细节时：${RUNTIME_TOOL_NAMES.RETRIEVE}(ref="session://${sessionId}/event/${String(pointerSeq)}", query="…")`;
@@ -1819,7 +1960,7 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 	const segmentLines = segments.map((segment) => segment.line);
 	const redundancy = redundancyLine(delta);
 	const narrative = narrativeText?.trim() ?? "";
-	const body = [
+	const restParts = [
 		head,
 		...errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines],
 		...forwardLines.length === 0 ? [] : [FORWARD_HEADING, ...forwardLines],
@@ -1827,6 +1968,12 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 		...segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines],
 		...narrative === "" ? [] : [NARRATIVE_HEADING, narrative],
 		...redundancy === "" ? [] : [redundancy]
+	];
+	const section = protectedUserEntries === void 0 || protectedUserEntries.length === 0 ? null : protectedUserSection(protectedUserEntries, restParts.join("\n").length);
+	const body = [
+		head,
+		...section === null ? [] : [PROTECTED_USER_HEADING, ...section.lines],
+		...restParts.slice(1)
 	].join("\n");
 	const retainedTokens = estimateTokens(body);
 	const sourceTokens = delta.segments.reduce((sum, segment) => sum + segment.textTokens, 0) + delta.errorLines.reduce((sum, entry) => sum + estimateTokens(entry.line), 0);
@@ -1841,6 +1988,8 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 		forwardLines,
 		semanticLines,
 		segmentLines,
+		protectedUserLines: section?.lines ?? [],
+		protectedUserFloorCards: section !== null && section.floor && section.kept > 0 ? 1 : 0,
 		redundancyLine: redundancy,
 		narrative,
 		footer,
@@ -1859,6 +2008,7 @@ function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward) 
 function cardSectionsOf(card) {
 	return [
 		"head",
+		...card.protectedUserLines.length === 0 ? [] : ["protectedUser"],
 		...card.errorLines.length === 0 ? [] : ["errors"],
 		...card.forwardLines.length === 0 ? [] : ["forward"],
 		...card.semanticLines.length === 0 ? [] : ["semantics"],
@@ -2006,6 +2156,36 @@ function noiseRules(settings) {
 /** Max noise runs folded per seam: bounds the append burst, never the pass. */
 const MAX_NOISE_RUNS = 16;
 /**
+* Single-point human-user discriminator (plan cci-absorb-2026-12 R2).
+*
+* Measured on the live corpus: a real user message is the only kind whose
+* `source.kind` is `'user'` AND that carries an `rpcId` (3,795/3,795). The four
+* host injections (runtime-context / plugin:* / skill-catalog / time-context)
+* fail one of the two tests, so they never enter the protected section.
+* @param event - a projected event (only type and source are read).
+* @returns true only for a real user message.
+*/
+function isHumanUser(event) {
+	if (event.type !== "user/message") return false;
+	if (event.source?.kind !== "user") return false;
+	const rpcId = event.source.rpcId;
+	return typeof rpcId === "string" && rpcId.length > 0;
+}
+/**
+* The human user messages inside a shadowed span, seq ascending, order kept.
+* Filtering only: the span itself is never narrowed here (saving is kept).
+* @param events - the turn's projected events.
+* @param spanSeqs - the positional span the host will fold.
+* @returns one entry per real user message inside the span.
+*/
+function humanUserEvents(events, spanSeqs) {
+	const inSpan = new Set(spanSeqs);
+	return events.filter((event) => inSpan.has(event.seq) && isHumanUser(event)).map((event) => ({
+		seq: event.seq,
+		text: event.text
+	}));
+}
+/**
 * The forward block of one decision line (plan cci-forward-task-reference
 * task_5.2): the produced provenance when there is a view, the recorded skip
 * reason when there is none, and nothing at all when the caller never looked.
@@ -2133,8 +2313,24 @@ function planTurnTail(session, turn, deps) {
 	const excluded = noisePlan.excludedSeqs;
 	const cardable = deps.projectedEvents.filter((event) => !excluded.has(event.seq));
 	const delta = computeTurnDelta(cardable, turn);
-	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id), deps.forward);
-	if (card === null) return skip(delta.hasRichBlocks ? "rich-blocks" : "empty-delta", {
+	const shadowed = delta.omittedSeqs.filter((seq) => !excluded.has(seq)).sort((a, b) => a - b);
+	const owned = new Set(shadowed);
+	const ownedPositions = [];
+	surface.forEach((seq, index) => {
+		if (owned.has(seq)) ownedPositions.push(index);
+	});
+	const firstPosition = ownedPositions[0];
+	const lastPosition = ownedPositions[ownedPositions.length - 1];
+	const spanSeqs = firstPosition === void 0 || lastPosition === void 0 ? [] : surface.slice(firstPosition, lastPosition + 1);
+	const firstSeq = spanSeqs[0];
+	const lastSeq = spanSeqs[spanSeqs.length - 1];
+	if (firstSeq === void 0 || lastSeq === void 0) return skip("empty-span", {
+		errorLinesCount: delta.errorLines.length,
+		redundantCount: delta.redundantSeqs.length
+	}, noiseLanded);
+	const humanUsers = humanUserEvents(deps.projectedEvents, spanSeqs);
+	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id), deps.forward, humanUsers);
+	if (card === null) return skip(delta.hasRichBlocks && delta.segments.length === 0 && delta.errorLines.length === 0 ? "rich-only" : "empty-delta", {
 		errorLinesCount: delta.errorLines.length,
 		redundantCount: delta.redundantSeqs.length
 	}, noiseLanded);
@@ -2150,6 +2346,7 @@ function planTurnTail(session, turn, deps) {
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
 			cardSections: cardSectionsOf(card),
+			protectedUserFloorCards: card.protectedUserFloorCards,
 			noise: noiseLanded
 		});
 		return { outcome: {
@@ -2172,6 +2369,7 @@ function planTurnTail(session, turn, deps) {
 			errorLinesCount: delta.errorLines.length,
 			redundantCount: delta.redundantSeqs.length,
 			cardSections: cardSectionsOf(card),
+			protectedUserFloorCards: card.protectedUserFloorCards,
 			noise: noiseLanded
 		});
 		return { outcome: {
@@ -2181,21 +2379,6 @@ function planTurnTail(session, turn, deps) {
 			noise: noiseLanded
 		} };
 	}
-	const shadowed = delta.omittedSeqs.filter((seq) => !excluded.has(seq)).sort((a, b) => a - b);
-	const owned = new Set(shadowed);
-	const ownedPositions = [];
-	surface.forEach((seq, index) => {
-		if (owned.has(seq)) ownedPositions.push(index);
-	});
-	const firstPosition = ownedPositions[0];
-	const lastPosition = ownedPositions[ownedPositions.length - 1];
-	const spanSeqs = firstPosition === void 0 || lastPosition === void 0 ? [] : surface.slice(firstPosition, lastPosition + 1);
-	const firstSeq = spanSeqs[0];
-	const lastSeq = spanSeqs[spanSeqs.length - 1];
-	if (firstSeq === void 0 || lastSeq === void 0) return skip("empty-span", {
-		errorLinesCount: delta.errorLines.length,
-		redundantCount: delta.redundantSeqs.length
-	}, noiseLanded);
 	return {
 		outcome: {
 			decision: "skipped",
@@ -2263,6 +2446,7 @@ function landTurnTail(session, plan, deps) {
 			noise: landing.noise,
 			...forwardFieldsOf(deps),
 			cardSections: cardSectionsOf(landing.card),
+			protectedUserFloorCards: landing.card.protectedUserFloorCards,
 			...denoiseFields,
 			floor,
 			liveTokens: deps.liveTokens,
@@ -3439,6 +3623,58 @@ function createForwardPromptMemo(read) {
 		value = plan?.promptText ?? "";
 		return value;
 	} };
+}
+//#endregion
+//#region src/runtime/window-source.ts
+const KNOWN_WINDOWS = /* @__PURE__ */ new Map();
+/** Cache key: provider and model must never bleed into each other. */
+function keyOf(provider, model) {
+	return `${provider}\0${model}`;
+}
+function isPositive(value) {
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+/**
+* Record a window for a route (called only when the routed capacity matched the
+* header's provider/model).
+* @param provider - resolved provider.
+* @param model - resolved model.
+* @param tokens - positive context window.
+* @param at - observation time (tests pin it).
+*/
+function rememberWindow(provider, model, tokens, at = Date.now()) {
+	if (!isPositive(tokens)) return;
+	KNOWN_WINDOWS.set(keyOf(provider, model), {
+		tokens,
+		at
+	});
+}
+/**
+* The last window observed for a route, or undefined when unseen.
+* @param provider - resolved provider.
+* @param model - resolved model.
+*/
+function lastKnownWindow(provider, model) {
+	return KNOWN_WINDOWS.get(keyOf(provider, model))?.tokens;
+}
+/**
+* Reverse-scan this session's events for the newest `request/context` that
+* belongs to the given route. Stops at the first match — this is a tail read,
+* not a full-file read.
+* @param events - the session's loose events, in seq order.
+* @param provider - header provider.
+* @param model - header model.
+* @returns the capacity, or undefined when this session never saw the route.
+*/
+function latestContextWindow(events, provider, model) {
+	for (let index = events.length - 1; index >= 0; index -= 1) {
+		const event = events[index];
+		if (event?.type !== "request/context") continue;
+		const data = event.data;
+		if (data?.provider !== provider || data.model !== model) continue;
+		if (!isPositive(data.contextWindow)) continue;
+		return data.contextWindow;
+	}
 }
 //#endregion
 //#region src/runtime/sediment-guard.ts
@@ -4798,7 +5034,7 @@ var ToolResultPruner = class extends Service {
 				ctx.logger.warn("context-compression terminal pass failed open: %o", error);
 			}
 			try {
-				observeContextUsage(String(agent.session.id), measureForCompaction(this.ctx, agent.session).totalTokens, this.contextWindowForRequest(agent.session));
+				observeContextUsage(String(agent.session.id), measureForCompaction(this.ctx, agent.session).totalTokens, this.contextWindowForRequest(agent.session).tokens);
 			} catch {}
 			this.ensureSavingsProjection(agent.session);
 			try {
@@ -4847,8 +5083,9 @@ var ToolResultPruner = class extends Service {
 	pruneSession(session, options = {}) {
 		this.scanForSeededNativeSummary(session);
 		const stage = options.stage ?? "pressure";
-		const contextWindowTokens = options.contextWindowTokens ?? this.contextWindowForRequest(session);
-		const policy = this.activePolicy(session, contextWindowTokens, stage);
+		const resolvedWindow = this.contextWindowForRequest(session);
+		const contextWindowTokens = options.contextWindowTokens ?? resolvedWindow.tokens;
+		const policy = this.activePolicy(session, contextWindowTokens, stage, resolvedWindow.source);
 		if (policy === void 0) return emptyResult();
 		const profile = policy.profile;
 		const view = measureForCompaction(this.ctx, session);
@@ -5212,7 +5449,7 @@ var ToolResultPruner = class extends Service {
 		}
 		const policy = this.activePolicy(session);
 		const thresholdPercent = settings.autoCompact.thresholdPercent;
-		const contextWindow = policy?.autoCompactTokens !== void 0 && thresholdPercent > 0 ? Math.round(policy.autoCompactTokens / (thresholdPercent / 100)) : this.contextWindowForRequest(session);
+		const contextWindow = policy?.autoCompactTokens !== void 0 && thresholdPercent > 0 ? Math.round(policy.autoCompactTokens / (thresholdPercent / 100)) : this.contextWindowForRequest(session).tokens;
 		const view = measureForCompaction(this.ctx, session);
 		const callInfo = this.turnTailCallInfo(events);
 		const sediment = settings.sediment;
@@ -5413,10 +5650,13 @@ var ToolResultPruner = class extends Service {
 			}, callInfo(typeof callId === "string" ? callId : void 0));
 			if (projected === null) continue;
 			const content = surfaceContent(data);
+			const source = data?.source;
 			out.push({
 				...projected,
 				...type === "assistant/message" ? { text: visibleTextOf(content) } : {},
-				...hasRichContentBlocks(content) ? { hasRichBlocks: true } : {}
+				...hasRichContentBlocks(content) ? { hasRichBlocks: true } : {},
+				...hasRichContentBlocks(content) ? { richBlocks: richBlockFactsOf(content) } : {},
+				...source === void 0 ? {} : { source }
 			});
 		}
 		return out;
@@ -5864,7 +6104,7 @@ var ToolResultPruner = class extends Service {
 		});
 		return plans;
 	}
-	activePolicy(session, contextWindowTokens, stage = "pressure") {
+	activePolicy(session, contextWindowTokens, stage = "pressure", contextWindowSource) {
 		const settings = this.activeSettings(session);
 		try {
 			const policy = resolvePolicy(settings.presetOptions === void 0 ? this.state.config : {
@@ -5878,6 +6118,7 @@ var ToolResultPruner = class extends Service {
 			const auditKey = JSON.stringify({
 				policy,
 				contextWindowTokens: contextWindowTokens ?? null,
+				contextWindowSource: contextWindowSource ?? null,
 				route: route ?? null
 			});
 			if (this.state.policyResolutionAudits.get(session) !== auditKey) {
@@ -5893,6 +6134,7 @@ var ToolResultPruner = class extends Service {
 					sessionId: String(session.id),
 					policy,
 					...contextWindowTokens === void 0 ? {} : { contextWindowTokens },
+					...contextWindowSource === void 0 ? {} : { contextWindowSource },
 					coordination: {
 						thresholdPercent: settings.autoCompact.thresholdPercent,
 						...policy.autoCompactTokens === void 0 ? {} : { autoCompactTokens: policy.autoCompactTokens },
@@ -5911,27 +6153,61 @@ var ToolResultPruner = class extends Service {
 			return;
 		}
 	}
+	/**
+	* Resolve the routed context window for this request (R1).
+	*
+	* Three layers, first hit wins: the host's durable `request/context` fold
+	* (`routed`), a process-local last-known cache keyed by provider/model
+	* (`last-known`), and a reverse scan of this session's own events
+	* (`session-log`). `none` keeps the historical behaviour (fall back to the
+	* preset) and is recorded in the audit so "history did not move" is
+	* answerable. Synchronous by construction; DRSC is never consulted.
+	*/
 	contextWindowForRequest(session) {
+		const none = {
+			tokens: void 0,
+			source: "none"
+		};
 		const settings = this.activeSettings(session);
-		if (settings.profile === "off" || settings.profile === "native") return void 0;
-		if (settings.profile === "custom" && settings.custom.unit !== "context-percent") return void 0;
+		if (settings.profile === "off" || settings.profile === "native") return none;
+		if (settings.profile === "custom" && settings.custom.unit !== "context-percent") return none;
 		const config = session.requestHeader()?.config;
+		if (config === void 0 || config.provider.length === 0 || config.model.length === 0) return none;
 		const routed = session.requestContext();
-		if (config === void 0 || config.provider.length === 0 || config.model.length === 0 || routed === void 0) return;
-		if (routed.provider !== config.provider || routed.model !== config.model) {
-			this.warnOnce(session, `custom-context-window-route:${config.provider}\0${config.model}`, "context-compression kept the context-linked policy inactive because durable route capacity belongs to %s/%s, not %s/%s", routed.provider, routed.model, config.provider, config.model);
-			return;
-		}
-		if (!Number.isSafeInteger(routed.contextWindow) || routed.contextWindow === void 0 || routed.contextWindow <= 0) {
+		if (routed !== void 0 && routed.provider === config.provider && routed.model === config.model) {
+			if (Number.isSafeInteger(routed.contextWindow) && routed.contextWindow !== void 0 && routed.contextWindow > 0) {
+				rememberWindow(config.provider, config.model, routed.contextWindow);
+				return {
+					tokens: routed.contextWindow,
+					source: "routed"
+				};
+			}
 			this.warnOnce(session, `custom-context-window-capacity:${config.provider}\0${config.model}`, "context-compression kept the context-linked policy inactive because %s/%s has no positive durable context capacity", config.provider, config.model);
-			return;
+		} else if (routed !== void 0) this.warnOnce(session, `custom-context-window-route:${config.provider}\0${config.model}`, "context-compression kept the context-linked policy inactive because durable route capacity belongs to %s/%s, not %s/%s", routed.provider, routed.model, config.provider, config.model);
+		const known = lastKnownWindow(config.provider, config.model);
+		if (known !== void 0) {
+			this.warnOnce(session, `window-source:last-known:${config.provider}/${config.model}`, "context-compression used the last known context window for %s/%s (routed capacity not yet durable)", config.provider, config.model);
+			return {
+				tokens: known,
+				source: "last-known"
+			};
 		}
-		return routed.contextWindow;
+		const logged = latestContextWindow(looseEvents(session), config.provider, config.model);
+		if (logged !== void 0) {
+			rememberWindow(config.provider, config.model, logged);
+			this.warnOnce(session, `window-source:session-log:${config.provider}/${config.model}`, "context-compression recovered the context window for %s/%s from this session log", config.provider, config.model);
+			return {
+				tokens: logged,
+				source: "session-log"
+			};
+		}
+		return none;
 	}
 	runRequestBoundary(session, turn, step, signal) {
-		const contextWindowTokens = this.contextWindowForRequest(session);
+		const resolvedWindow = this.contextWindowForRequest(session);
+		const contextWindowTokens = resolvedWindow.tokens;
 		if (signal.aborted) return;
-		const policy = this.activePolicy(session, contextWindowTokens, "fresh");
+		const policy = this.activePolicy(session, contextWindowTokens, "fresh", resolvedWindow.source);
 		if (policy === void 0) return;
 		const capacity = contextWindowTokens === void 0 ? {} : { contextWindowTokens };
 		this.pruneSession(session, {
