@@ -7,6 +7,8 @@
 - **`/ctx-compact` 与 `/ctx-digest` 在真实装机里根本不存在**。`registerCommand` 把 `await import('@deepseek-ai/dsh-commands')`（取 `CommandDefinitionId` 品牌函数）和 `commands.register()` 放在**同一个 `try`** 里，而桌面 profile 把该包解析成一个**空目录**（宿主把真模块打进自己的 bundle，不暴露给插件），import 必然 reject → 整段被空 `catch` 吞掉 → 命令静默不挂载。品牌函数在运行时是恒等函数（`CommandDefinitionId(id) => id`），所以现在 import 失败就退回原样字符串，注册照常进行；`commands.register()` 真的被注册表拒绝时改为 `console.warn` 报出命令名与原因，不再静默。
 - 断言：`command-port-brand-missing.spec.ts` 用 `vi.mock` 抛出与 profile 相同的解析错误，要求命令仍以原样 `definitionId` 挂载（拆掉回退 → 该条转红）；`digest-commands.spec.ts` 增两条——品牌包缺失时仍注册、注册表拒绝时留下告警。
 
+- **`/ctx-compact status` 带参数时不执行命令，而是当普通消息发给模型**。宿主 composer 的 enter 判定把「没有声明 `input` 描述符的宿主命令」当成**只能裸调用**：`/ctx-compact status` 因此落进 `matchEnter` 的 `desc.input === undefined` 分支、返回 `undefined`，被当成普通用户消息提交（日志里能直接看到 `user/message: "/ctx-compact status"` 与一个 turn/start）。同一会话里裸 `/ctx-compact` 却有 `command/run`——差别只在带不带参数。修法是给 `registerCommand` 增加必填的 `inputHint`，注册时下发 `input: { hint }`（`/ctx-compact` = `[dry|now|auto|status]`，`/ctx-digest` = `[status|run [n]|pause|resume|clear]`）。断言：`digest-commands.spec.ts` 新增「declares an input hint so arguments reach the handler」，删掉 `input` 下发即转红。
+
 ## 0.24.1-rc.2 (2026-12-11)
 
 > 快照折叠：宿主每次 runtime-context 文本变化都追加**整条**快照，旧快照从不退场。实测 session-6e17bbe5 一条会话 68 条快照 / 114k 字符，其中 109k 是逐字重复的静态段。

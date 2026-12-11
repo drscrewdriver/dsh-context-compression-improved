@@ -170,6 +170,7 @@ export function registerDigestCommand(ctx: Context): void {
     name: DIGEST_COMMAND_NAME,
     description: 'Per-turn digest: status / run [n] / pause / resume / clear',
     definitionId: 'dsh-context-compression-improved/ctx-digest',
+    inputHint: '[status|run [n]|pause|resume|clear]',
     createHandler: scope => async (invocation) => {
       const rawInput = typeof invocation.rawInput === 'string' ? invocation.rawInput : ''
       const args = parseDigestCommandArgs(rawInput)

@@ -295,6 +295,12 @@ pnpm verify:release
 > bundle），所以它只用来加类型、**不是硬依赖**：import 失败就退回原样字符串，命令照常
 > 注册。注册表真的拒绝定义时会 `console.warn` 出命令名与原因——命令不会静默消失。
 
+> **带参数必须声明 `input.hint`**：宿主 composer 的 enter 判定把没有 `input` 描述符的
+> 宿主命令视为**只能裸调用**——`/ctx-compact status` 会被当成普通用户消息发给模型（日志里
+> 是一条 `user/message`，不是 `command/run`），而裸 `/ctx-compact` 却正常执行。两个命令
+> 因此在注册时都下发 `input: { hint }`；删掉这行下发，`digest-commands.spec.ts` 的
+> 「declares an input hint」会转红。
+
 ### 保证
 
 - **不阻塞 `turn/end`**：入队在同步 turn-tail 之后，单会话队列深度 1。

@@ -32,6 +32,7 @@ export interface CommandsServiceLike {
     definitionId?: unknown
     name: string
     description: string
+    input?: { readonly hint: string }
     handler: (invocation: { agent?: unknown, rawInput?: unknown }) => Promise<CommandReply>
   }) => unknown
 }
@@ -67,8 +68,13 @@ function identityDefinitionId(id: string): unknown {
  * throws, so the plugin's other surfaces are never affected. A registry that
  * *rejects* the definition is different — that is reported, because a command
  * that silently does not exist is indistinguishable from a missing feature.
+ *
+ * `input.hint` is not cosmetic: the composer's enter column treats a host
+ * command WITHOUT an input descriptor as bare-only, so `/<name> status` is
+ * adjudicated as an ordinary message and never reaches the handler. Declaring
+ * the hint is what makes an argument-taking command callable with arguments.
  * @param ctx - host context.
- * @param definition - name, description, and handler factory.
+ * @param definition - name, description, input hint, and handler factory.
  */
 export function registerCommand(
   ctx: Context,
@@ -76,6 +82,8 @@ export function registerCommand(
     readonly name: string
     readonly description: string
     readonly definitionId: string
+    /** Argument hint advertised to the composer; without it the command is bare-only. */
+    readonly inputHint: string
     readonly createHandler: (ctx: Context) => (invocation: { agent?: unknown, rawInput?: unknown }) => Promise<CommandReply>
   },
 ): void {
@@ -89,6 +97,7 @@ export function registerCommand(
         await commands.register({
           name: definition.name,
           description: definition.description,
+          input: { hint: definition.inputHint },
           definitionId: brand(definition.definitionId),
           handler: async invocation => await handler(invocation),
         })

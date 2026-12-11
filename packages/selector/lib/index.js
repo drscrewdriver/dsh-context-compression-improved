@@ -524,8 +524,13 @@ function identityDefinitionId(id) {
 * throws, so the plugin's other surfaces are never affected. A registry that
 * *rejects* the definition is different — that is reported, because a command
 * that silently does not exist is indistinguishable from a missing feature.
+*
+* `input.hint` is not cosmetic: the composer's enter column treats a host
+* command WITHOUT an input descriptor as bare-only, so `/<name> status` is
+* adjudicated as an ordinary message and never reaches the handler. Declaring
+* the hint is what makes an argument-taking command callable with arguments.
 * @param ctx - host context.
-* @param definition - name, description, and handler factory.
+* @param definition - name, description, input hint, and handler factory.
 */
 function registerCommand(ctx, definition) {
 	ctx.inject(["commands"], (injected) => {
@@ -538,6 +543,7 @@ function registerCommand(ctx, definition) {
 				await commands.register({
 					name: definition.name,
 					description: definition.description,
+					input: { hint: definition.inputHint },
 					definitionId: brand(definition.definitionId),
 					handler: async (invocation) => await handler(invocation)
 				});
@@ -743,6 +749,7 @@ function registerCompactCommand(ctx) {
 		name: COMPACT_COMMAND_NAME,
 		description: "Compress now: dry plan / ignore cache / respect cache / status (host owns bare /compact)",
 		definitionId: "dsh-context-compression-improved/ctx-compact",
+		inputHint: "[dry|now|auto|status]",
 		createHandler: (scope) => async (invocation) => {
 			const args = parseCompactCommandArgs(typeof invocation.rawInput === "string" ? invocation.rawInput : "");
 			if (args === void 0) return {
@@ -884,6 +891,7 @@ function registerDigestCommand(ctx) {
 		name: DIGEST_COMMAND_NAME,
 		description: "Per-turn digest: status / run [n] / pause / resume / clear",
 		definitionId: "dsh-context-compression-improved/ctx-digest",
+		inputHint: "[status|run [n]|pause|resume|clear]",
 		createHandler: (scope) => async (invocation) => {
 			const args = parseDigestCommandArgs(typeof invocation.rawInput === "string" ? invocation.rawInput : "");
 			if (args === void 0) return {

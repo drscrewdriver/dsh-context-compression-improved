@@ -238,7 +238,7 @@ describe('command registration is optional-service safe', () => {
    * command — this is exactly how `/ctx-compact status` went missing.
    */
   it('registers even when the definitionId brand package cannot be imported', async () => {
-    const registered: Array<{ name: string, definitionId?: unknown }> = []
+    const registered: Array<{ name: string, definitionId?: unknown, input?: { hint: string } }> = []
     const ctx = {
       inject: (_deps: readonly string[], run: (scope: unknown) => void) => {
         run({ commands: { register: (definition: { name: string, definitionId?: unknown }) => { registered.push(definition); return () => {} } } })
@@ -253,6 +253,34 @@ describe('command registration is optional-service safe', () => {
     expect(registered.map(entry => entry.name)).toContain(COMPACT_COMMAND_NAME)
     // Brand absent → the raw string is still forwarded (never `undefined`).
     expect(registered[0]?.definitionId).toBe('dsh-context-compression-improved/ctx-compact')
+  })
+
+  /**
+   * The composer's enter column treats a host command WITHOUT `input` as
+   * bare-only: `/<name> status` is adjudicated as an ordinary message and the
+   * handler never runs. Registering without a hint is what made
+   * `/ctx-compact status` silently answer as a bare `/ctx-compact`.
+   */
+  it('declares an input hint so arguments reach the handler', async () => {
+    const registered: Array<{ name: string, input?: { hint: string } }> = []
+    const ctx = {
+      inject: (_deps: readonly string[], run: (scope: unknown) => void) => {
+        run({ commands: { register: (definition: { name: string, input?: { hint: string } }) => { registered.push(definition); return () => {} } } })
+      },
+    } as unknown as Context
+    registerCompactCommand(ctx)
+    registerDigestCommand(ctx)
+    for (let i = 0; i < 50 && registered.length < 2; i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    const byName = new Map(registered.map(entry => [entry.name, entry]))
+    for (const name of [COMPACT_COMMAND_NAME, DIGEST_COMMAND_NAME]) {
+      const hint = byName.get(name)?.input?.hint
+      expect(typeof hint).toBe('string')
+      expect((hint ?? '').trim().length).toBeGreaterThan(0)
+    }
+    expect(byName.get(COMPACT_COMMAND_NAME)?.input?.hint).toContain('status')
+    expect(byName.get(DIGEST_COMMAND_NAME)?.input?.hint).toContain('status')
   })
 
   it('reports a registry rejection instead of swallowing it', async () => {

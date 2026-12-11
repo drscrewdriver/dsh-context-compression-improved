@@ -175,6 +175,7 @@ export function registerCompactCommand(ctx: Context): void {
     name: COMPACT_COMMAND_NAME,
     description: 'Compress now: dry plan / ignore cache / respect cache / status (host owns bare /compact)',
     definitionId: 'dsh-context-compression-improved/ctx-compact',
+    inputHint: '[dry|now|auto|status]',
     createHandler: scope => async (invocation) => {
       const rawInput = typeof invocation.rawInput === 'string' ? invocation.rawInput : ''
       const args = parseCompactCommandArgs(rawInput)

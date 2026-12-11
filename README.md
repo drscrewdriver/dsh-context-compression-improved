@@ -341,6 +341,13 @@ Both modes are the same code path, selected by one switch:
 > actually rejects the definition is reported through `console.warn` with the
 > command name and reason — commands never disappear silently.
 
+> **Arguments need an `input.hint`.** The composer's enter column treats a host
+> command with no `input` descriptor as **bare-only**: `/ctx-compact status` is
+> adjudicated as an ordinary message and sent to the model (the log shows a
+> `user/message`, not a `command/run`), while bare `/ctx-compact` runs normally.
+> Both commands therefore register `input: { hint }`; dropping that line turns
+> the `declares an input hint` case in `digest-commands.spec.ts` red.
+
 ### Guarantees
 
 - **Never blocks `turn/end`**: the queue is fired after the synchronous turn-tail pass, depth 1 per session.
