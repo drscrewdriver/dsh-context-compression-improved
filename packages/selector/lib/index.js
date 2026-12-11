@@ -496,11 +496,34 @@ function verifySessionSavingsLines(input = {}) {
 //#endregion
 //#region src/runtime/digest/command-port.ts
 /**
+* Best-effort `CommandDefinitionId` brand; stripped hosts register without it.
+*
+* The brand is a runtime no-op (`CommandDefinitionId(id) => id`), so a missing
+* package must never cost us the whole command. This import fails on the
+* desktop profile — `@deepseek-ai/dsh-commands` resolves to an empty
+* placeholder directory there because the host ships it inside its own bundle —
+* and swallowing that failure with no fallback used to unmount the command
+* silently.
+*/
+async function loadCommandDefinitionId$1() {
+	try {
+		const mod = await import("@deepseek-ai/dsh-commands");
+		return typeof mod.CommandDefinitionId === "function" ? mod.CommandDefinitionId : void 0;
+	} catch {
+		return;
+	}
+}
+/** Identity fallback: the brand carries a type, never runtime behaviour. */
+function identityDefinitionId(id) {
+	return id;
+}
+/**
 * Mount one command on the optional `commands` service.
 *
-* A host without the registry (or whose registry rejects the shape) simply runs
-* without the command: nothing here throws, so the plugin's other surfaces are
-* never affected.
+* A host without the registry simply runs without the command: nothing here
+* throws, so the plugin's other surfaces are never affected. A registry that
+* *rejects* the definition is different — that is reported, because a command
+* that silently does not exist is indistinguishable from a missing feature.
 * @param ctx - host context.
 * @param definition - name, description, and handler factory.
 */
@@ -508,6 +531,20 @@ function registerCommand(ctx, definition) {
 	ctx.inject(["commands"], (injected) => {
 		const commands = injected.commands;
 		if (commands === void 0 || typeof commands.register !== "function") return;
+		const handler = definition.createHandler(ctx);
+		(async () => {
+			const brand = await loadCommandDefinitionId$1() ?? identityDefinitionId;
+			try {
+				await commands.register({
+					name: definition.name,
+					description: definition.description,
+					definitionId: brand(definition.definitionId),
+					handler: async (invocation) => await handler(invocation)
+				});
+			} catch (error) {
+				console.warn(`context-compression: /${definition.name} registration failed: %s`, error instanceof Error ? error.message : String(error));
+			}
+		})();
 	});
 }
 /** The session id an invocation carries (`undefined` when the host exposes none). */

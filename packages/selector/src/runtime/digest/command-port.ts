@@ -36,22 +36,37 @@ export interface CommandsServiceLike {
   }) => unknown
 }
 
-/** Best-effort `CommandDefinitionId` brand; stripped hosts register without it. */
+/**
+ * Best-effort `CommandDefinitionId` brand; stripped hosts register without it.
+ *
+ * The brand is a runtime no-op (`CommandDefinitionId(id) => id`), so a missing
+ * package must never cost us the whole command. This import fails on the
+ * desktop profile — `@deepseek-ai/dsh-commands` resolves to an empty
+ * placeholder directory there because the host ships it inside its own bundle —
+ * and swallowing that failure with no fallback used to unmount the command
+ * silently.
+ */
 async function loadCommandDefinitionId(): Promise<((id: string) => unknown) | undefined> {
   try {
     const mod = (await import('@deepseek-ai/dsh-commands')) as { CommandDefinitionId?: (id: string) => unknown }
-    return mod.CommandDefinitionId
+    return typeof mod.CommandDefinitionId === 'function' ? mod.CommandDefinitionId : undefined
   } catch {
     return undefined
   }
 }
 
+/** Identity fallback: the brand carries a type, never runtime behaviour. */
+function identityDefinitionId(id: string): unknown {
+  return id
+}
+
 /**
  * Mount one command on the optional `commands` service.
  *
- * A host without the registry (or whose registry rejects the shape) simply runs
- * without the command: nothing here throws, so the plugin's other surfaces are
- * never affected.
+ * A host without the registry simply runs without the command: nothing here
+ * throws, so the plugin's other surfaces are never affected. A registry that
+ * *rejects* the definition is different — that is reported, because a command
+ * that silently does not exist is indistinguishable from a missing feature.
  * @param ctx - host context.
  * @param definition - name, description, and handler factory.
  */
@@ -67,21 +82,24 @@ export function registerCommand(
   ctx.inject(['commands'], (injected) => {
     const commands = (injected as { commands?: unknown }).commands as CommandsServiceLike | undefined
     if (commands === undefined || typeof commands.register !== 'function') return
+    const handler = definition.createHandler(ctx)
     void (async () => {
+      const brand = (await loadCommandDefinitionId()) ?? identityDefinitionId
       try {
-        const definitionId = await loadCommandDefinitionId()
-        const handler = definition.createHandler(ctx)
         await commands.register({
           name: definition.name,
           description: definition.description,
-          ...(definitionId === undefined ? {} : { definitionId: definitionId(definition.definitionId) }),
+          definitionId: brand(definition.definitionId),
           handler: async invocation => await handler(invocation),
         })
-      } catch {
-        // Registry rejected the definition (shape drift): the command is absent,
-        // everything else keeps working.
+      } catch (error) {
+        // Registry rejected the definition (shape drift): say so.
+        console.warn(
+          `context-compression: /${definition.name} registration failed: %s`,
+          error instanceof Error ? error.message : String(error),
+        )
       }
-    })
+    })()
   })
 }
 

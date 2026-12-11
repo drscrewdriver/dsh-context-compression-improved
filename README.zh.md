@@ -290,6 +290,11 @@ pnpm verify:release
 - `auto`（默认）尊重缓存：覆盖达标即装配，否则回落宿主摘要。
 - `run [n]` 立即返回，摘要在关键路径之外进行。
 
+> 两个命令只在宿主暴露 `commands` 注册表时挂载。`CommandDefinitionId` 品牌包
+> （`@deepseek-ai/dsh-commands`）在桌面 profile 里解析为**空目录**（宿主把它打进自己的
+> bundle），所以它只用来加类型、**不是硬依赖**：import 失败就退回原样字符串，命令照常
+> 注册。注册表真的拒绝定义时会 `console.warn` 出命令名与原因——命令不会静默消失。
+
 ### 保证
 
 - **不阻塞 `turn/end`**：入队在同步 turn-tail 之后，单会话队列深度 1。

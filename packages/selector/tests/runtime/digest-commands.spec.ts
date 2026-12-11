@@ -230,6 +230,50 @@ describe('command registration is optional-service safe', () => {
     expect(() => registerCompactCommand(ctx)).not.toThrow()
     expect(() => registerDigestCommand(ctx)).not.toThrow()
   })
+
+  /**
+   * The desktop profile resolves `@deepseek-ai/dsh-commands` to an empty
+   * placeholder directory (the host bundles it), so `import()` rejects there.
+   * The brand is a runtime no-op, so a failed import must NOT cost us the
+   * command — this is exactly how `/ctx-compact status` went missing.
+   */
+  it('registers even when the definitionId brand package cannot be imported', async () => {
+    const registered: Array<{ name: string, definitionId?: unknown }> = []
+    const ctx = {
+      inject: (_deps: readonly string[], run: (scope: unknown) => void) => {
+        run({ commands: { register: (definition: { name: string, definitionId?: unknown }) => { registered.push(definition); return () => {} } } })
+      },
+    } as unknown as Context
+    expect(() => registerCompactCommand(ctx)).not.toThrow()
+    // The mount is async (dynamic import of the optional brand), so poll instead
+    // of assuming one macrotask is enough.
+    for (let i = 0; i < 50 && registered.length === 0; i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    expect(registered.map(entry => entry.name)).toContain(COMPACT_COMMAND_NAME)
+    // Brand absent → the raw string is still forwarded (never `undefined`).
+    expect(registered[0]?.definitionId).toBe('dsh-context-compression-improved/ctx-compact')
+  })
+
+  it('reports a registry rejection instead of swallowing it', async () => {
+    const warnings: string[] = []
+    const original = console.warn
+    console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')) }
+    try {
+      const ctx = {
+        inject: (_deps: readonly string[], run: (scope: unknown) => void) => {
+          run({ commands: { register: () => { throw new TypeError('shape drift') } } })
+        },
+      } as unknown as Context
+      registerCompactCommand(ctx)
+      for (let i = 0; i < 50 && warnings.length === 0; i += 1) {
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+    } finally {
+      console.warn = original
+    }
+    expect(warnings.some(line => line.includes(COMPACT_COMMAND_NAME))).toBe(true)
+  })
 })
 
 describe('composition row swap', () => {

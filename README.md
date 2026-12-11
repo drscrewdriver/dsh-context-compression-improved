@@ -333,6 +333,14 @@ Both modes are the same code path, selected by one switch:
 - `auto` (default) respects the cache: assembly when coverage ≥ threshold, Host summarizer otherwise.
 - `run [n]` returns immediately; the digesting happens off the critical path.
 
+> Both commands mount only when the Host exposes the `commands` registry. The
+> `CommandDefinitionId` brand package (`@deepseek-ai/dsh-commands`) resolves to an
+> **empty placeholder directory** on the desktop profile (the Host bundles it), so
+> it is a type-only nicety, never a hard dependency: when the import fails the raw
+> identity string is forwarded and the command still registers. A registry that
+> actually rejects the definition is reported through `console.warn` with the
+> command name and reason — commands never disappear silently.
+
 ### Guarantees
 
 - **Never blocks `turn/end`**: the queue is fired after the synchronous turn-tail pass, depth 1 per session.
