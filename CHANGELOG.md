@@ -1,8 +1,8 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
-## 0.24.0 (2026-12-17)
+## 0.24.0-rc.1 (2026-12-17)
 
-> CCI 外源吸纳批次（plan `cci-absorb-2026-12`）：R2 用户原话逐字保护、R1 窗口情报、R6 rich block 降级、R3 模型面向标记、R4 确定性效率门禁。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`，并把桌面 profile 钉回 `0.22.2`（`npm view dsh-context-compression-improved@0.22.2 version` 可定位）。
+> CCI 外源吸纳批次（plan `cci-absorb-2026-12`）：R2 用户原话逐字保护、R1 窗口情报、R6 rich block 降级、R3 模型面向标记、R4 确定性效率门禁。本 rc 一次性承载全部四项：计划里的 `0.23.0-rc.1`（只含 R2）与 `0.23.0`（转正）两个里程碑号已跳过——功能在同一个提交里落地，按 rc 拆号会让 CHANGELOG 与代码不符，故中间版本只走 `rc` 通道，`latest` 保持 `0.22.2` 不动，直到 `0.24.0` 转正。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`（`rc` 标签回退用 `npm dist-tag add dsh-context-compression-improved@<上一个 rc> rc`），并把桌面 profile 钉回 `0.22.2`（`npm view dsh-context-compression-improved@0.22.2 version` 可定位）。
 
 ### Added
 
