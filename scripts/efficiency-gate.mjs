@@ -96,17 +96,37 @@ function corpusSha(path) {
 }
 
 /**
- * Run the recall audit and return its JSON body whatever its exit status.
- * @returns the audit JSON text.
+ * The audit's JSON is the LAST line of its stdout: the human report shares the
+ * same stream. Pick that line rather than the whole buffer.
+ * @param stdout - combined stdout text.
+ * @returns the parsed record.
  */
-function recallAuditJson() {
-  try {
-    return execFileSync('node', [RECALL, '--expect', '--json'], { cwd: ROOT, encoding: 'utf8' })
-  } catch (error) {
-    const stdout = (error && typeof error === 'object' ? error.stdout : undefined)
-    if (typeof stdout === 'string' && stdout.trim() !== '') return stdout
-    throw error
+function lastJsonLine(stdout) {
+  const lines = stdout.split('\n').map(line => line.trim()).filter(line => line.startsWith('{'))
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    try {
+      return JSON.parse(lines[index])
+    } catch {
+      // keep looking upward: a report line may look like JSON
+    }
   }
+  throw new Error('recall-audit produced no JSON line')
+}
+
+/**
+ * Run the recall audit and return its body whatever its exit status.
+ * @returns the audit record.
+ */
+function recallAudit() {
+  let stdout
+  try {
+    stdout = execFileSync('node', [RECALL, '--expect', '--json'], { cwd: ROOT, encoding: 'utf8' })
+  } catch (error) {
+    const captured = error && typeof error === 'object' ? error.stdout : undefined
+    if (typeof captured !== 'string' || captured.trim() === '') throw error
+    stdout = captured
+  }
+  return lastJsonLine(stdout)
 }
 
 /**
@@ -129,7 +149,7 @@ function measure(corpus) {
   // `recall-audit --expect` exits 1 when the fail rate misses its target: that
   // is a MEASUREMENT, not a crash. Without this the gate dies on a corpus whose
   // recall is bad exactly when the number matters most.
-  const recall = JSON.parse(recallAuditJson())
+  const recall = recallAudit()
   const calls = recall.total ?? 0
   return {
     replayRetainedRatio: source === 0 ? 0 : retained / source,
