@@ -1,6 +1,6 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
-## Unreleased
+## 0.24.1-rc.3 (2026-12-12)
 
 ### Fixed
 
