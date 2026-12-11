@@ -30,7 +30,7 @@ import { isReadToolName, isWriteToolName } from '../triage/masks.ts'
 import { CODE_MODE_OMNIBUS_TOOL_NAMES } from '../tool-names.ts'
 
 /** Segment families the card groups by (spec). */
-export type SegmentKind = 'read' | 'write' | 'exec' | 'assistant' | 'error'
+export type SegmentKind = 'read' | 'write' | 'exec' | 'assistant' | 'error' | 'rich'
 
 /** Read coverage window parsed from call arguments (subset-coverage rule). */
 export interface ReadRange {
@@ -54,6 +54,28 @@ export interface DeltaSegment {
   readonly merged?: number
 }
 
+/**
+ * One rich-content family found in this turn (plan cci-absorb-2026-12 R6).
+ * `seqs` is filled from the owning event; the projection layer supplies the
+ * rest through {@link RichBlockInfo}.
+ */
+export interface RichBlockFact {
+  readonly type: string
+  readonly count: number
+  readonly seqs: readonly number[]
+  /** Local path only when the attachment is readable here; never guessed. */
+  readonly locality: 'local' | 'remote' | 'unknown'
+  readonly path?: string
+}
+
+/** What the projection layer reports per event (the delta adds the seq). */
+export interface RichBlockInfo {
+  readonly type: string
+  readonly count: number
+  readonly locality: 'local' | 'remote' | 'unknown'
+  readonly path?: string
+}
+
 /** Everything the card assembly needs for one turn. */
 export interface TurnDelta {
   readonly turn: number
@@ -62,13 +84,20 @@ export interface TurnDelta {
   readonly errorLines: readonly { readonly seq: number; readonly line: string }[]
   readonly omittedSeqs: readonly number[]
   readonly closingText: string
-  /** Any image/attachment block: the whole card is skipped (fail-open). */
+  /**
+   * Rich content facts (R6). The card now degrades a rich block to ONE
+   * placeholder line instead of dropping the whole turn; only a rich-only turn
+   * still skips (no compactable segment at all).
+   */
   readonly hasRichBlocks: boolean
+  /** Optional so hand-built deltas written before R6 stay type-valid. */
+  readonly richBlocks?: readonly RichBlockFact[]
 }
 
-/** Projected event plus the rich-block flag the projection layer supplies. */
+/** Projected event plus the facts the projection layer supplies. */
 export type TurnDeltaEvent = SurfaceEvent & {
   readonly hasRichBlocks?: boolean
+  readonly richBlocks?: readonly RichBlockInfo[]
   /** Provenance of a user/message, used by the R2 human-user discriminator. */
   readonly source?: { readonly kind?: unknown, readonly rpcId?: unknown }
 }
@@ -117,6 +146,43 @@ export function meaningfulCodeLine(code: string): string {
  * images/attachments, not for the model's scratchpad).
  */
 const NON_RICH_BLOCK_TYPES = new Set(['text', 'tool-call', 'reasoning', 'thinking'])
+
+/**
+ * Rich blocks in one content array, family-grouped, with the ONLY locality the
+ * card is allowed to promise: `local` means a path this host can open.
+ * @param content - a message content value (string, block array, or unknown).
+ * @returns one fact per rich family; empty for text-only content.
+ */
+export function richBlockFactsOf(content: unknown): RichBlockInfo[] {
+  if (!Array.isArray(content)) return []
+  const facts: RichBlockInfo[] = []
+  for (const block of content) {
+    const record = block as { readonly type?: unknown, readonly source?: unknown, readonly url?: unknown } | null
+    const type = record?.type
+    if (typeof type !== 'string' || NON_RICH_BLOCK_TYPES.has(type)) continue
+    const source = record?.source as { readonly kind?: unknown, readonly path?: unknown } | undefined
+    const url = record?.url
+    let locality: RichBlockInfo['locality'] = 'unknown'
+    let path: string | undefined
+    if (source?.kind === 'path' && typeof source.path === 'string' && source.path !== '') {
+      locality = 'local'
+      path = source.path
+    } else if (typeof url === 'string' && url.startsWith('file://')) {
+      locality = 'local'
+      path = decodeURIComponent(url.slice('file://'.length))
+    } else if (source !== undefined || url !== undefined) {
+      locality = 'remote'
+    }
+    facts.push({ type, count: 1, locality, ...(path === undefined ? {} : { path }) })
+  }
+  const grouped = new Map<string, RichBlockInfo>()
+  for (const fact of facts) {
+    const key = `${fact.type}\0${fact.locality}\0${fact.path ?? ''}`
+    const existing = grouped.get(key)
+    grouped.set(key, existing === undefined ? fact : { ...existing, count: existing.count + 1 })
+  }
+  return [...grouped.values()]
+}
 
 /** Whether a content array holds a block that must fail the whole card open. */
 export function hasRichContentBlocks(content: unknown): boolean {
@@ -399,6 +465,7 @@ export function computeTurnDelta(
   const seenLines = new Set<string>()
   let closingText = ''
   let hasRichBlocks = false
+  const richBlocks: RichBlockFact[] = []
 
   const pushLines = (text: string, seq: number, role: 'tool' | 'assistant'): void => {
     for (const line of verbatimFailureLines(text, seq, role, rules)) {
@@ -410,6 +477,9 @@ export function computeTurnDelta(
 
   for (const event of events) {
     if (event.hasRichBlocks === true) hasRichBlocks = true
+    for (const info of event.richBlocks ?? []) {
+      richBlocks.push({ ...info, seqs: [event.seq] })
+    }
     if (event.type === 'turn/end' || event.type === 'user/message') continue
     omittedSeqs.push(event.seq)
     pushLines(event.text ?? '', event.seq, event.type === 'assistant/message' ? 'assistant' : 'tool')
@@ -461,5 +531,6 @@ export function computeTurnDelta(
     omittedSeqs,
     closingText,
     hasRichBlocks,
+    richBlocks,
   }
 }

@@ -8,12 +8,14 @@
  *   assistant → `- 助手：<首句 ≤160 字>`
  *   error     → verbatim lines, never rewritten
  *
- * Rich content (image/attachment blocks) returns `null`: the whole card is
- * skipped rather than silently deleting the block (fail-open).
+ * Rich content (image/attachment blocks) is degraded to ONE placeholder line per
+ * family (plan cci-absorb-2026-12 R6). The wording is load-bearing: a folded
+ * image is an attachment REFERENCE, not pixels, so "可召回" would repeat the
+ * BC #7953 failure. Only a local, readable path is allowed to say "可用 read 打开".
  *
  * @module runtime/turn-tail/segments
  */
-import type { DeltaSegment, SegmentKind, TurnDelta } from './delta.ts'
+import type { DeltaSegment, RichBlockFact, SegmentKind, TurnDelta } from './delta.ts'
 
 /** One rendered card line with its provenance. */
 export interface SegmentOut {
@@ -88,9 +90,25 @@ function execLine(segment: DeltaSegment): string {
     : `- 命令 ${label} → ${result}`
 }
 
-/** Compress one delta into card lines, or `null` when the turn is not cardable. */
-export function compressSegments(delta: TurnDelta): SegmentOut[] | null {
-  if (delta.hasRichBlocks) return null
+/**
+ * One rich-family placeholder line.
+ * @param block - a rich fact from the delta, with its owning seqs.
+ * @returns the line; a local readable path is the ONLY recall promise allowed.
+ */
+function richLine(block: RichBlockFact): string {
+  const base = `- [rich block: ${block.type} ×${String(block.count)} · ${seqSpan(block.seqs)} · 本体未折叠，仍在附件服务；本工具不能取回像素]`
+  return block.locality === 'local' && block.path !== undefined && block.path !== ''
+    ? `${base} 本地路径 ${block.path}（可用 read 打开）`
+    : base
+}
+
+/**
+ * Compress one delta into card lines. A rich block no longer nulls the card:
+ * it becomes a placeholder, and only a rich-ONLY turn skips upstream.
+ * @param delta - this turn's delta.
+ * @returns one line per segment, plus rich placeholders in turn order.
+ */
+export function compressSegments(delta: TurnDelta): SegmentOut[] {
   const out: SegmentOut[] = []
   for (const segment of delta.segments) {
     let line: string
@@ -107,6 +125,9 @@ export function compressSegments(delta: TurnDelta): SegmentOut[] | null {
       default: line = `- ${segment.facts.join(' ')}`
     }
     out.push({ kind: segment.kind, line, seqs: segment.seqs, tokens: segment.textTokens })
+  }
+  for (const block of delta.richBlocks ?? []) {
+    out.push({ kind: 'rich', line: richLine(block), seqs: block.seqs, tokens: 0 })
   }
   return out
 }

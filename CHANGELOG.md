@@ -1,4 +1,24 @@
 # Changelog
+<!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.24.0-rc.2 (2026-12-17)
+
+> M4 出口：**R6 rich block 降级 + R3 模型面向标记 + R4 门禁接线**。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.24.0-rc.1 latest`，并把桌面 profile 钉回 `0.24.0-rc.1`。
+
+### Added
+
+- **⚠️ MODEL-FACING TEXT CHANGE** R6: rich block 不再让整张卡 fail-open。`mixed`（有图 + 至少一个可压缩 segment）出卡并带一行 `[rich block: <type> ×N · seq a-b · 本体未折叠，仍在附件服务；本工具不能取回像素]`；只有本地可读路径才追加 `本地路径 <p>（可用 read 打开）`；纯图轮仍 skip，reason 从 `rich-blocks` 改为 `rich-only`。
+- R3: `release-notes.mjs` 的 `MODEL_FACING` / `splitModelFacing`（P1 正文尾部追加 `### Model-facing 变更`）。
+- R4: `scripts/rich-share.mjs`（rich / mixed / 纯图占比）；`verify-release.mjs` 接 `MODEL_FACING_SOURCES` 与 `efficiency-gate --check` 两道门。
+
+### Changed
+
+- `compressSegments` 不再对 rich block 返回 `null`；rich block 改为占位行，`hasRichBlocks` 保留为事实位。
+- `CHANGELOG` 顶部新增模型面向标记约定行。
+
+### Verification
+
+- `rich-blocks.spec.ts` 三态（mixed 出卡 / 纯图 `rich-only` / 文本轮 `empty-delta`）；`release-notes.spec.ts` 与 `efficiency-tolerance.spec.ts` 覆盖 R3/R4 门禁。
+
 ## 0.24.0-rc.1 (2026-12-17)
 
 > M3 出口：**R1 窗口情报**。R6 rich block 降级与 R3 模型面向门禁不在本版。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.23.0 latest`，并把桌面 profile 钉回 `0.23.0`。

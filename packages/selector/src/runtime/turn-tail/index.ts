@@ -389,8 +389,11 @@ export function planTurnTail(
   const narrative = mode.useFold ? deps.foldNarrative?.(delta) : undefined
   const card = buildTurnTailCard(delta, narrative, deps.semantics, String(session.id), deps.forward, humanUsers)
   if (card === null) {
+    // R6 three states: a rich-only turn has nothing compressible and still
+    // skips; a text-only/tiny turn is empty-delta as before.
+    const richOnly = delta.hasRichBlocks && delta.segments.length === 0 && delta.errorLines.length === 0
     return skip(
-      delta.hasRichBlocks ? 'rich-blocks' : 'empty-delta',
+      richOnly ? 'rich-only' : 'empty-delta',
       { errorLinesCount: delta.errorLines.length, redundantCount: delta.redundantSeqs.length },
       noiseLanded,
     )

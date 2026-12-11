@@ -1,7 +1,7 @@
 import { $ as flattenPlainText, Ct as setSedimentObservation, D as recordScore, Dt as resolveOfficialDeepSeekPrice, E as recordRecertified, Et as priceOfficialDeepSeekUsage, H as scheduleUsageFlush, I as claimFromLand, L as claimOffset, Ot as getSavingsLedger, Q as dedupePlaceholder, S as atomicUnits, St as observeContextUsage, T as invalidateOnTaskChange, Tt as decimalRateNanoUnits, U as setStatsLivePathBusy, V as reclaimFromTailTrim, X as DedupeTable, Y as projectSessionSavings, Z as dedupeHash, _ as supersededReadRule, _t as deepSeekV4TokenizerForModel, at as onlyTextBlock, b as foldTier, c as buildDigestAsk, ct as recoveryMarker, d as releaseSessionDigests, dt as unavailableCount, et as measureForCompaction, f as scheduleTurnDigest, ft as CAPACITY_PRESSURE_RATIO, g as progressNoticeRule, h as collectNoise, i as countSedimentCuts, it as nativePruneContent, j as kickStatsBackfillOnDispose, lt as sameProviderMeasurementKey, mt as countExactCanonicalTextFields, nt as countToolContent, ot as onlyTextBlocks, p as dedupeSameTurn, pt as countOmittedLines, r as appendCut, rt as emptyResult, s as sampleIntegralBoundary, st as pressureCost, t as appendTurnTailDecision, tt as officialRequestUsage, ut as summarize, v as FoldRouter, w as getAdvisorState, wt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, x as SideChannel, y as buildFoldPrompt, z as flushUsageOnDispose } from "./turntail-index.js";
 import { n as viewToolResult, o as eventBySeq, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
 import { n as PTC_BINDING_NOTE, r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
-import { $ as charsForTokens, A as normalizeToolPath, B as mergeExtraPatterns, D as buildShallowFooter, E as skeletonFromRead, F as normalizeTerminalText, H as estimateTokens, I as reduceFreshToolResult, J as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, K as estimateTextTokens, L as verifyReduction, M as shallowFingerprint, N as historicalPlaceholder, O as classifyShallowSample, P as looksLikeDocument, Q as PRUNE_MARKER, R as blockFailureVerdict, S as visibleTextOf, T as manifestFromCall, U as renderTurnCard, V as buildTurnCard, X as DEFAULTS, Y as ContextCompressionSettingsSchema, a as isDigestPaused, at as resolveConfig, c as noteSessionSediment, ct as DEFAULT_CUSTOM_COMPRESSION_POLICY, dt as deepFreeze, et as charsToTokens, ft as COMPRESSION_PROFILES, g as collectTurnMessages, it as parseContextCompressionSettings, j as renderCheckpointLine, k as evaluateDiscardGuard, lt as resolveCustomPolicy, nt as isCompressionProfile, ot as resolvePolicy, q as AUTO_COMPACT_THRESHOLD_LIMITS, r as digestConfigFromSettings, rt as isValidAutoCompactThresholdPercent, s as noteSessionDigestConfig, st as CustomCompressionPolicySchema, tt as codePointLength, u as releaseSessionDigestConfig, ut as assertNever, v as computeTurnDelta, w as isWriteToolName, y as hasRichContentBlocks, z as linePool } from "./store.js";
+import { $ as PRUNE_MARKER, A as evaluateDiscardGuard, B as linePool, C as visibleTextOf, D as skeletonFromRead, E as manifestFromCall, F as looksLikeDocument, H as buildTurnCard, I as normalizeTerminalText, J as AUTO_COMPACT_THRESHOLD_LIMITS, L as reduceFreshToolResult, M as renderCheckpointLine, N as shallowFingerprint, O as buildShallowFooter, P as historicalPlaceholder, R as verifyReduction, S as richBlockFactsOf, T as isWriteToolName, U as estimateTokens, V as mergeExtraPatterns, W as renderTurnCard, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Z as DEFAULTS, a as isDigestPaused, at as parseContextCompressionSettings, c as noteSessionSediment, ct as CustomCompressionPolicySchema, dt as assertNever, et as charsForTokens, ft as deepFreeze, g as collectTurnMessages, it as isValidAutoCompactThresholdPercent, j as normalizeToolPath, k as classifyShallowSample, lt as DEFAULT_CUSTOM_COMPRESSION_POLICY, nt as codePointLength, ot as resolveConfig, pt as COMPRESSION_PROFILES, q as estimateTextTokens, r as digestConfigFromSettings, rt as isCompressionProfile, s as noteSessionDigestConfig, st as resolvePolicy, tt as charsToTokens, u as releaseSessionDigestConfig, ut as resolveCustomPolicy, v as computeTurnDelta, y as hasRichContentBlocks, z as blockFailureVerdict } from "./store.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
 import { n as resolveFoldChannel } from "./fold-route.js";
 import z from "@deepseek-ai/schemastery";
@@ -1695,9 +1695,22 @@ function execLine(segment) {
 	if (label === "") return result === "" ? `- 工具 ${segment.toolName ?? "tool"}` : `- 工具 ${segment.toolName ?? "tool"} → ${result}`;
 	return result === "" ? `- 命令 ${label}` : `- 命令 ${label} → ${result}`;
 }
-/** Compress one delta into card lines, or `null` when the turn is not cardable. */
+/**
+* One rich-family placeholder line.
+* @param block - a rich fact from the delta, with its owning seqs.
+* @returns the line; a local readable path is the ONLY recall promise allowed.
+*/
+function richLine(block) {
+	const base = `- [rich block: ${block.type} ×${String(block.count)} · ${seqSpan(block.seqs)} · 本体未折叠，仍在附件服务；本工具不能取回像素]`;
+	return block.locality === "local" && block.path !== void 0 && block.path !== "" ? `${base} 本地路径 ${block.path}（可用 read 打开）` : base;
+}
+/**
+* Compress one delta into card lines. A rich block no longer nulls the card:
+* it becomes a placeholder, and only a rich-ONLY turn skips upstream.
+* @param delta - this turn's delta.
+* @returns one line per segment, plus rich placeholders in turn order.
+*/
 function compressSegments(delta) {
-	if (delta.hasRichBlocks) return null;
 	const out = [];
 	for (const segment of delta.segments) {
 		let line;
@@ -1726,6 +1739,12 @@ function compressSegments(delta) {
 			tokens: segment.textTokens
 		});
 	}
+	for (const block of delta.richBlocks ?? []) out.push({
+		kind: "rich",
+		line: richLine(block),
+		seqs: block.seqs,
+		tokens: 0
+	});
 	return out;
 }
 //#endregion
@@ -1929,11 +1948,9 @@ function cardSpan(delta) {
 * @returns the card, or null when the turn must not be carded.
 */
 function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward, protectedUserEntries) {
-	if (delta.hasRichBlocks) return null;
 	const segments = compressSegments(delta);
-	if (segments === null) return null;
 	const semanticLines = semantics === void 0 ? [] : semanticBullets(semantics);
-	if (segments.length === 0 && delta.errorLines.length === 0 && semanticLines.length === 0) return null;
+	if (!(delta.segments.length > 0 || delta.errorLines.length > 0 || semanticLines.length > 0)) return null;
 	const span = cardSpan(delta);
 	const pointerSeq = delta.segments.flatMap((segment) => segment.seqs).sort((a, b) => b - a)[0] ?? span.start;
 	const pointer = sessionId === void 0 || span.start <= 0 ? "" : ` 需要逐字细节时：${RUNTIME_TOOL_NAMES.RETRIEVE}(ref="session://${sessionId}/event/${String(pointerSeq)}", query="…")`;
@@ -2313,7 +2330,7 @@ function planTurnTail(session, turn, deps) {
 	}, noiseLanded);
 	const humanUsers = humanUserEvents(deps.projectedEvents, spanSeqs);
 	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id), deps.forward, humanUsers);
-	if (card === null) return skip(delta.hasRichBlocks ? "rich-blocks" : "empty-delta", {
+	if (card === null) return skip(delta.hasRichBlocks && delta.segments.length === 0 && delta.errorLines.length === 0 ? "rich-only" : "empty-delta", {
 		errorLinesCount: delta.errorLines.length,
 		redundantCount: delta.redundantSeqs.length
 	}, noiseLanded);
@@ -5638,6 +5655,7 @@ var ToolResultPruner = class extends Service {
 				...projected,
 				...type === "assistant/message" ? { text: visibleTextOf(content) } : {},
 				...hasRichContentBlocks(content) ? { hasRichBlocks: true } : {},
+				...hasRichContentBlocks(content) ? { richBlocks: richBlockFactsOf(content) } : {},
 				...source === void 0 ? {} : { source }
 			});
 		}

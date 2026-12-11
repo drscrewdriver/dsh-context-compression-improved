@@ -85,7 +85,7 @@ import {
 import { resolveTurnTailMode, turnTailExecutorActive } from './runtime/turn-tail/decide.ts'
 import type { NoiseScan, NoiseEvent } from './runtime/turn-tail/noise.ts'
 import type { CompactionProbeEvent } from './runtime/turn-tail/decide.ts'
-import { hasRichContentBlocks, visibleTextOf, type TurnDeltaEvent } from './runtime/turn-tail/delta.ts'
+import { hasRichContentBlocks, richBlockFactsOf, visibleTextOf, type TurnDeltaEvent } from './runtime/turn-tail/delta.ts'
 import { latestContextWindow, lastKnownWindow, rememberWindow, type ContextWindowSource, type ResolvedContextWindow } from './runtime/window-source.ts'
 import type { SurfaceEvent } from './runtime/sediment-span.ts'
 import { projectSurfaceEvent } from './runtime/sediment-publish.ts'
@@ -1388,6 +1388,7 @@ export class ToolResultPruner extends Service {
         ...(type === 'assistant/message' ? { text: visibleTextOf(content) } : {}),
         ...(hasRichContentBlocks(content) ? { hasRichBlocks: true } : {}),
         // R6: the facts behind the placeholder line (type/count/locality).
+        ...(hasRichContentBlocks(content) ? { richBlocks: richBlockFactsOf(content) } : {}),
         // R2: provenance for the human-user discriminator.
         ...(source === undefined ? {} : { source }),
       })

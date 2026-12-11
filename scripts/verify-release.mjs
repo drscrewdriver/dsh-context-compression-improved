@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { peerRange, selectorDshPeers, supportedHosts } from './hosts.mjs'
+import { MODEL_FACING_SOURCES } from './efficiency-gate.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -337,6 +339,55 @@ const defaults = runtime.DEFAULT_CUSTOM_COMPRESSION_POLICY
 if (defaults?.history?.trigger !== 500_000) fail('Custom History default is not 500000')
 if (defaults?.tailTrim?.trigger !== 700_000 || defaults?.tailTrim?.enabled !== false) {
   fail('Custom TailTrim default is not disabled at 700000')
+}
+
+// ── R3: a model-facing source change must be declared in the CHANGELOG ──
+if (process.argv.includes('--skip-model-facing')) {
+  console.info('model-facing: SKIPPED')
+} else {
+  let previous = ''
+  try {
+    previous = execFileSync('git', ['describe', '--tags', '--abbrev=0', 'HEAD^'], { cwd: root, encoding: 'utf8' }).trim()
+  } catch {
+    // No previous tag (first release of this history): stay skipped.
+  }
+  if (previous === '') {
+    console.info('model-facing: SKIPPED (no previous tag)')
+  } else {
+    const changed = execFileSync('git', ['diff', '--name-only', previous + '..HEAD'], { cwd: root, encoding: 'utf8' })
+      .split('\n').filter(Boolean)
+    const touched = MODEL_FACING_SOURCES.filter(file => changed.includes(file))
+    if (touched.length > 0) {
+      const changelog = await readFile(join(root, 'CHANGELOG.md'), 'utf8')
+      const lines = changelog.split('\n')
+      const version = String(rootPackage.version)
+      const start = lines.findIndex(line => line.trim().startsWith('## ' + version))
+      let section = ''
+      if (start >= 0) {
+        let end = lines.length
+        for (let index = start + 1; index < lines.length; index += 1) {
+          if (/^##\s/u.test(lines[index])) { end = index; break }
+        }
+        section = lines.slice(start + 1, end).join('\n')
+      }
+      const marker = '- **' + '⚠️ MODEL-FACING TEXT CHANGE' + '**'
+      const marked = section.split('\n').some(line => line.startsWith(marker))
+      if (!marked) {
+        fail('model-facing sources changed without a CHANGELOG marker (' + version + '): ' + touched.join(', '))
+      }
+    }
+  }
+}
+
+// ── R4: deterministic efficiency gate (Phase 0.5 tooling) ──
+if (process.argv.includes('--skip-efficiency')) {
+  console.info('efficiency: SKIPPED')
+} else {
+  try {
+    execFileSync('node', [join(root, 'scripts/efficiency-gate.mjs'), '--check'], { cwd: root, stdio: 'inherit' })
+  } catch {
+    fail('efficiency gate did not pass')
+  }
 }
 
 console.info('release verification: OK')

@@ -218,11 +218,13 @@ export function buildTurnTailCard(
   forward?: ForwardPlan | null,
   protectedUserEntries?: readonly ProtectedUserEntry[],
 ): TurnTailCard | null {
-  if (delta.hasRichBlocks) return null
-  const segments: SegmentOut[] | null = compressSegments(delta)
-  if (segments === null) return null
+  const segments: SegmentOut[] = compressSegments(delta)
   const semanticLines = semantics === undefined ? [] : semanticBullets(semantics)
-  if (segments.length === 0 && delta.errorLines.length === 0 && semanticLines.length === 0) return null
+  // Three states (R6): text-only/mixed build the card (mixed carries a
+  // placeholder); rich-only has nothing compressible and stays skipped.
+  // "Compressible" deliberately excludes the placeholder lines themselves.
+  const compactable = delta.segments.length > 0 || delta.errorLines.length > 0 || semanticLines.length > 0
+  if (!compactable) return null
   const span = cardSpan(delta)
   // A RECALL POINTER, not decoration: the card's whole promise is "the原文 is
   // still in the log", and a bare seq range cannot be opened by a reader or an
