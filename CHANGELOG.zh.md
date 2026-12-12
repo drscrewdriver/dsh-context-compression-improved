@@ -6,7 +6,7 @@
 
 - **⚠️ MODEL-FACING TEXT CHANGE** —— **噪声折叠用 `user/message` 顶替了 `tool/result`，打断 tool-call 配对（CCI#15）。** `superseded-read` 规则和历史协议提醒共用同一条发布路径，于是被折叠的历史读在 surface 上留下一个 `user/message` 标记，而那个位置原本是 `tool/result`。assistant 声明 N 个 tool call 后，surface 上只剩 N-1 条结果，下一轮请求直接 `INVALID_REQUEST: DeepSeek Messages tool calls need immediate results`。同一条故障还有第二条路：连续被折叠的多个读被**合并成一条**替换，M 条结果只剩 1 条。
 - 修法：`NoiseRule` 增加 `replacementKind` 与 `mergeRuns`。`superseded-read` 是 `tool-result` + `mergeRuns: false`；`progress-notice` 保持 `user-message` + `mergeRuns: true`，**逐字不变**。`publishToolResultStub` 从原始事件克隆（`turn` / `step` / `message.toolCallId` / `isError`，整条三轴都走 `viewToolResult`），只替换正文，于是那个 call 依然有结果。
-- 断言：规则层 3 例（类型 + 不合并 + 三条相邻结果得三条命中）、发布器 4 例（manifest 形状、四字段保真、manifest 被拒、替换被拒）、执行器 1 例直接驱动 `planAndPublishTurnTail`（两次替换、都是 `tool/result`、call id 各不相同），外加回放新增一条不变式——折叠过的读位置上出现 `user/message` 即判红。红绿自证：把 `replacementKind` 改回 `user-message` 红 3 例；把 `mergeRuns` 改回 `true` 同样红 3 例。全量：146 文件 / 1415 通过、1 跳过。
+- 断言：规则层 3 例（类型 + 不合并 + 三条相邻结果得三条命中）、发布器 4 例（manifest 形状、四字段保真、manifest 被拒、替换被拒）、执行器 1 例直接驱动 `planAndPublishTurnTail`（两次替换、都是 `tool/result`、call id 各不相同），外加回放新增一条不变式——折叠过的读位置上出现 `user/message` 即判红。红绿自证：把 `replacementKind` 改回 `user-message` 红 3 例；把 `mergeRuns` 改回 `true` 同样红 3 例。全量：146 文件 / 1416 通过、1 跳过。
 - `scripts/noise-damage-scan.mjs`（只读、零写入）：把 assistant 声明的 tool-call id 与 surface 做配对，报出所有「本插件写的 `user/message` 占据了缺失的 `tool/result` 位置」的点。发现 0 条退出 0、≥1 条退出 1，支持 `--json`。本机实测：636 个会话文件 0 条；手工 fixture 报 1 条并退出 1。
 - 已落地的损坏会话**不自动改写**——只做只读检测（修复另开）。
 
