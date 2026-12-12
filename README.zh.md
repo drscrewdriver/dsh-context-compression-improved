@@ -59,6 +59,7 @@
 | `sediment.floorCapTokens` | `0` | 同上，绝对上限；两个值都为 0 时彻底不设门。要恢复旧的 450k 门，把它设成 450000 |
 | `sediment.noiseProgressNotice` | `true` | 是否把 progress-union 历史协议提醒当噪声折叠（与总开关、floor 门无关；但仍只作用于自然结束的 turn，见下） |
 | `sediment.noiseKeepRecentNotices` | `1` | 噪声规则保留的最近条数（最新一条是本轮正在用的上报协议） |
+| `sediment.noiseSupersededRead` | `true` | 是否把「同一 surface 上已被更晚一次读覆盖」的历史文件读折叠掉。每条折叠都是**原地 `tool/result`** 替换（一条结果一条替换，绝不跨 seq 合并）：assistant 声明 N 个 tool call 就必须有 N 条结果，否则下一轮请求直接 `INVALID_REQUEST` |
 
 **只沉降自然结束的 turn**：轮尾沉降（A turn 卡 + B 跨 turn 噪声折叠）只在 `turn/end.reason.kind === 'completed'` 时运行。人工点停、dsh-input-traffic / session-guard 强制停止（两者日志同为 `aborted(user)`）、`aborted`、`error`、`max-tokens`、`interrupted`、`forked`、`blocked`，以及缺失/未知 reason 的 turn **一律跳过**，不写任何 surface（尾部原文保留）。每次跳过仍落一条决策记录（`reason='non-completed-turn'` + `turnEndReason`，如 `aborted(user)`），便于回答"为什么这轮没沉降"。
 

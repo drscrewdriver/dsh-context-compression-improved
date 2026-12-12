@@ -1435,6 +1435,9 @@ export class ToolResultPruner extends Service {
         text: sedimentEventText(event),
         ...(source === undefined ? {} : { source }),
         ...(info === undefined ? {} : { toolName: info.name, argsJson: info.argsJson }),
+        // The replacement is cloned from the ORIGINAL event (turn / step /
+        // message.toolCallId / isError), so the projection must carry it.
+        ...(data === undefined ? {} : { data }),
       })
     }
     return { events: scanEvents, surfaceSeqs: [...session.surface.nodes].map(Number) }

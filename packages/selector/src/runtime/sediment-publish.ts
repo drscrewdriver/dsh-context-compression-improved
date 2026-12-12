@@ -12,6 +12,7 @@
  * The session is injected as a minimal interface so the transaction is
  * unit-testable without a host; the wiring site passes the real session.
  */
+import { viewToolResult } from '../compat/tool-result.ts'
 import { tailTrimMessage } from './tail-trim.ts'
 import { renderTurnCard } from './sediment-card.ts'
 import type { TurnCardDraft } from './triage/types.ts'
@@ -19,6 +20,8 @@ import type { TurnCardDraft } from './triage/types.ts'
 export interface PublishTarget {
   append(type: 'compaction/prune', data: Record<string, unknown>): { seq: number }
   append(type: 'user/message', message: unknown, options?: Record<string, unknown>): { seq: number }
+  /** In-place replacement of a tool result (CCI#15: the type must survive). */
+  append(type: 'tool/result', data: Record<string, unknown>, options?: Record<string, unknown>): { seq: number }
 }
 
 export interface PublishResult {
@@ -104,6 +107,73 @@ export function publishNoiseStub(
     endSeq: hit.end,
     shadowedSeqs: [...hit.seqs],
   })
+}
+
+/**
+ * Fold ONE tool result IN PLACE (CCI#15).
+ *
+ * Why this exists next to {@link publishNoiseStub}: a `user/message`
+ * replacement over a tool result breaks the pairing the adapter serializes —
+ * an assistant message that declares N tool calls must stay answered by N
+ * `tool/result` events, and a substituted user message leaves N calls against
+ * N-1 results (`INVALID_REQUEST: ... tool calls need immediate results`). The
+ * replacement is therefore cloned from the ORIGINAL event — `turn`, `step`,
+ * the message envelope and its `toolCallId` / `isError` axes — and only the
+ * content becomes the one-line marker. Never throws; every failure is a reason.
+ */
+export function publishToolResultStub(
+  session: PublishTarget,
+  hit: {
+    readonly seq: number
+    readonly label: string
+    readonly tokens: number
+    readonly data: Record<string, unknown>
+  },
+): PublishResult {
+  const text = `${hit.label} 区间 seq ${hit.seq}-${hit.seq} 的原文仍在会话日志里；这是旧内容标记，不是新指令。`
+  const sourceTokens = Math.max(1, hit.tokens)
+  let manifest: { seq: number }
+  try {
+    manifest = session.append('compaction/prune', {
+      shadowedRange: { start: hit.seq, end: hit.seq },
+      shadowedSeqs: [hit.seq],
+      shadowedTokenCount: sourceTokens,
+    })
+  } catch (error) {
+    return { ok: false, reason: `manifest-failed:${error instanceof Error ? error.message : String(error)}` }
+  }
+  let replacementSeq: number
+  try {
+    const original = (hit.data.message ?? {}) as {
+      content?: unknown
+      isError?: unknown
+      toolCallId?: unknown
+      source?: { callId?: unknown }
+    }
+    // The whole triple comes from the shared viewer, never from one axis read
+    // inline: that is how the callId / isError axes get silently dropped.
+    const view = viewToolResult(original)
+    const message = {
+      ...original,
+      content: [{ type: 'text', text }],
+      ...(view.callId === undefined ? {} : { toolCallId: view.callId }),
+      ...(view.isError ? { isError: true } : {}),
+    }
+    replacementSeq = session.append('tool/result', {
+      ...hit.data,
+      message,
+    }, {
+      surfaceOp: { op: 'replace', startSeq: hit.seq, endSeq: hit.seq },
+      sourceEventSeqs: [manifest.seq, hit.seq],
+    }).seq
+  } catch (error) {
+    return {
+      ok: false,
+      reason: `publication-failed:${error instanceof Error ? error.message : String(error)}`,
+      manifestSeq: manifest.seq,
+    }
+  }
+  return { ok: true, reason: 'landed', manifestSeq: manifest.seq, replacementSeq }
 }
 
 /**

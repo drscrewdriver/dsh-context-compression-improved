@@ -38,6 +38,11 @@ export interface NoiseEvent {
   readonly toolName?: string
   readonly argsJson?: string
   readonly text?: string
+  /**
+   * Raw event data, carried so a replacement can be cloned from the original
+   * event (turn / step / message.toolCallId / isError) instead of invented.
+   */
+  readonly data?: Record<string, unknown>
 }
 
 /** What the wiring site can see: the log projection plus the live surface. */
@@ -52,12 +57,26 @@ export interface NoiseRule {
   readonly label: string
   /** Keep the newest N selected events verbatim (0 = fold all). */
   readonly keepRecent: number
+  /**
+   * Event type the replacement is written as. A rule selecting `tool/result`
+   * MUST replace in place: an assistant message that declares N tool calls has
+   * to stay answered by N results, and a `user/message` replacement makes the
+   * adapter serialize N calls against N-1 results (INVALID_REQUEST).
+   */
+  readonly replacementKind: 'user-message' | 'tool-result'
+  /**
+   * Whether contiguous seqs collapse into ONE replacement. Must be false for
+   * `tool-result` rules: merging M results into one drops M-1 of them, which
+   * is the same fault reached by another road.
+   */
+  readonly mergeRuns: boolean
   readonly select: (events: readonly NoiseEvent[]) => readonly NoiseEvent[]
 }
 
 /** One contiguous run of noise events, ready for one replacement append. */
 export interface NoiseHit {
   readonly rule: NoiseRuleId
+  readonly replacementKind: 'user-message' | 'tool-result'
   readonly seqs: readonly number[]
   readonly start: number
   readonly end: number
@@ -87,6 +106,8 @@ export function progressNoticeRule(keepRecent = 1): NoiseRule {
     id: 'progress-notice',
     label: '[progress-notice 已折叠]',
     keepRecent,
+    replacementKind: 'user-message',
+    mergeRuns: true,
     select: events => events.filter(matchesProgressNotice),
   }
 }
@@ -138,6 +159,8 @@ export function supersededReadRule(keepRecent = 0): NoiseRule {
     id: 'superseded-read',
     label: '[superseded-read 已折叠]',
     keepRecent,
+    replacementKind: 'tool-result',
+    mergeRuns: false,
     select: events => {
       const candidates = readCandidates(events)
       const selected: NoiseEvent[] = []
@@ -188,7 +211,12 @@ export function collectNoise(
       .sort((a, b) => a.seq - b.seq)
     const keep = Math.max(0, rule.keepRecent)
     const foldable = keep === 0 ? selected : selected.slice(0, Math.max(0, selected.length - keep))
-    for (const run of contiguousRuns(foldable.map(event => event.seq))) {
+    // R2: a tool/result rule never merges — each seq is its own replacement,
+    // because merging would answer N declared calls with fewer than N results.
+    const runs = rule.mergeRuns
+      ? contiguousRuns(foldable.map(event => event.seq))
+      : foldable.map(event => [event.seq])
+    for (const run of runs) {
       const runEvents = run
         .map(seq => bySeq.get(seq))
         .filter((event): event is NoiseEvent => event !== undefined)
@@ -196,7 +224,15 @@ export function collectNoise(
       const first = run[0]
       const last = run[run.length - 1]
       if (first === undefined || last === undefined) continue
-      hits.push({ rule: rule.id, seqs: run, start: first, end: last, tokens: runTokens, label: rule.label })
+      hits.push({
+        rule: rule.id,
+        replacementKind: rule.replacementKind,
+        seqs: run,
+        start: first,
+        end: last,
+        tokens: runTokens,
+        label: rule.label,
+      })
       for (const seq of run) excludedSeqs.add(seq)
       tokens += runTokens
     }

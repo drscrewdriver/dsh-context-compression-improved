@@ -671,6 +671,19 @@ async function main() {
       violations.push('turn ' + turn + ': surface 上仍有 ' + remainingNotices.length + ' 条协议提醒（上限 ' + args.keepRecent + '）')
     }
 
+    // ── 不变式 4：tool/result 折叠必须原地保型（CCI#15）──
+    // 每一条 superseded-read 命中都不得留下 user/message 顶替：surface 上被折叠
+    // 的 tool/result 位置必须是新的 tool/result，否则 adapter 会序列化出
+    // 「N 个 tool_calls / N-1 个 result」并 INVALID_REQUEST。
+    for (const seq of afterNodes) {
+      const event = bySeq.get(seq)
+      if (event === undefined) continue
+      if (event.type !== 'user/message') continue
+      if (event.data?.source?.kind !== 'dsh-context-compression') continue
+      if (!String(event.data?.message?.content?.[0]?.text ?? '').includes('superseded-read')) continue
+      violations.push('turn ' + turn + ': 替换 marker seq ' + (originalSeq.get(seq) ?? seq) + ' 是 user/message（应为 tool/result）')
+    }
+
     // ── 不变式 3：错误特征逐字保留（MP-3 的真实语料版）──
     let turnErrorLines = 0
     if (outcome.decision === 'landed' && card !== undefined) {
@@ -738,6 +751,9 @@ async function main() {
   }
   const scanInput = { events: synthetic, surfaceSeqs: synthetic.map(event => event.seq) }
   const rules = [supersededReadRule(), progressNoticeRule(args.keepRecent)]
+  // CCI#15: a tool/result rule never merges, so the benchmark's hit count is
+  // the number of superseded reads (not the number of contiguous runs).
+  const expectedPerSeqHits = collectNoise(scanInput, 1, [supersededReadRule()]).hits.length
   const scanSamples = []
   let syntheticPlan = { hits: [], tokens: 0 }
   for (let round = 0; round < 40; round++) {

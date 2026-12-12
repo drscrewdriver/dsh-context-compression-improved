@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { SedimentClock, canCommitNow } from '../../src/runtime/sediment-clock.ts'
-import { passesRewriteGuard, projectSurfaceEvent, publishSettledCard, type PublishTarget } from '../../src/runtime/sediment-publish.ts'
+import { passesRewriteGuard, projectSurfaceEvent, publishSettledCard, publishToolResultStub, type PublishTarget } from '../../src/runtime/sediment-publish.ts'
 import type { TurnCardDraft } from '../../src/runtime/triage/types.ts'
 
 function draft(retained: number, source: number): TurnCardDraft {
@@ -64,11 +64,12 @@ interface RecordingSession extends PublishTarget {
   calls: Array<{ type: string; data: unknown; options?: unknown }>
 }
 
-function recordingSession(failSecond = false): RecordingSession {
+function recordingSession(failSecond = false, failFirst = false): RecordingSession {
   const session: RecordingSession = {
     calls: [],
-    append(type: 'compaction/prune' | 'user/message', data: unknown, options?: unknown): { seq: number } {
-      if (failSecond && type === 'user/message') throw new Error('disk locked')
+    append(type: 'compaction/prune' | 'user/message' | 'tool/result', data: unknown, options?: unknown): { seq: number } {
+      if (failFirst && type === 'compaction/prune') throw new Error('manifest locked')
+      if (failSecond && (type === 'user/message' || type === 'tool/result')) throw new Error('disk locked')
       session.calls.push({ type, data, options })
       return { seq: session.calls.length + 10 }
     },
@@ -123,6 +124,67 @@ describe('passesRewriteGuard (community 1:15 defense)', () => {
     expect(passesRewriteGuard(draft(5_000, 10_000), 1_000, 3)).toBe(true)
     // zero saving never passes
     expect(passesRewriteGuard(draft(10_000, 10_000), 0, 1)).toBe(false)
+  })
+})
+
+describe('publishToolResultStub (CCI#15 in-place tool/result replacement)', () => {
+  /** The four fields the host pairs a tool result back to its call by. */
+  const originalData = () => ({
+    turn: 7,
+    step: 2,
+    message: {
+      toolCallId: 'call-abc',
+      isError: false,
+      content: [{ type: 'text', text: 'x'.repeat(400) }],
+    },
+  })
+
+  const hitOf = () => ({ seq: 42, label: '[superseded-read 已折叠]', tokens: 120, data: originalData() })
+
+  it('lands a compaction/prune manifest then a tool/result replacement over the single seq', () => {
+    const session = recordingSession()
+    const result = publishToolResultStub(session, hitOf())
+    expect(result.ok).toBe(true)
+    expect(session.calls.map(call => call.type)).toEqual(['compaction/prune', 'tool/result'])
+    const manifest = session.calls[0]?.data as Record<string, unknown>
+    expect(manifest.shadowedRange).toEqual({ start: 42, end: 42 })
+    expect(manifest.shadowedSeqs).toEqual([42])
+    expect(manifest.shadowedTokenCount).toBe(120)
+    const replacement = session.calls[1]
+    const options = replacement?.options as { surfaceOp?: unknown, sourceEventSeqs?: unknown }
+    expect(options.surfaceOp).toEqual({ op: 'replace', startSeq: 42, endSeq: 42 })
+    expect(options.sourceEventSeqs).toEqual([11, 42])
+    const body = replacement?.data as Record<string, unknown>
+    const content = (body.message as { content: Array<{ type: string, text: string }> }).content
+    expect(content).toHaveLength(1)
+    expect(content[0]?.type).toBe('text')
+    expect(content[0]?.text).toContain('seq 42')
+  })
+
+  it('preserves turn / step / toolCallId / isError so the host still pairs the call', () => {
+    const session = recordingSession()
+    publishToolResultStub(session, { ...hitOf(), data: { ...originalData(), message: { ...originalData().message, isError: true } } })
+    const body = session.calls[1]?.data as Record<string, unknown>
+    expect(body.turn).toBe(7)
+    expect(body.step).toBe(2)
+    expect((body.message as Record<string, unknown>).toolCallId).toBe('call-abc')
+    expect((body.message as Record<string, unknown>).isError).toBe(true)
+  })
+
+  it('a refused manifest is a reason, never a throw', () => {
+    const session = recordingSession(false, true)
+    const result = publishToolResultStub(session, hitOf())
+    expect(result.ok).toBe(false)
+    expect(result.reason).toContain('manifest-failed')
+    expect(session.calls).toHaveLength(0)
+  })
+
+  it('a refused replacement is a reason carrying the manifest seq, never a throw', () => {
+    const session = recordingSession(true)
+    const result = publishToolResultStub(session, hitOf())
+    expect(result.ok).toBe(false)
+    expect(result.reason).toContain('publication-failed')
+    expect(result.manifestSeq).toBeDefined()
   })
 })
 

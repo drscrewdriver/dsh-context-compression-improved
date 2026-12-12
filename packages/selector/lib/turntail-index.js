@@ -3842,6 +3842,8 @@ function progressNoticeRule(keepRecent = 1) {
 		id: "progress-notice",
 		label: "[progress-notice 已折叠]",
 		keepRecent,
+		replacementKind: "user-message",
+		mergeRuns: true,
 		select: (events) => events.filter(matchesProgressNotice)
 	};
 }
@@ -3884,6 +3886,8 @@ function supersededReadRule(keepRecent = 0) {
 		id: "superseded-read",
 		label: "[superseded-read 已折叠]",
 		keepRecent,
+		replacementKind: "tool-result",
+		mergeRuns: false,
 		select: (events) => {
 			const candidates = readCandidates(events);
 			const selected = [];
@@ -3923,13 +3927,15 @@ function collectNoise(scan, _turn, rules) {
 		const selected = [...rule.select(visible)].filter((event) => onSurface.has(event.seq)).sort((a, b) => a.seq - b.seq);
 		const keep = Math.max(0, rule.keepRecent);
 		const foldable = keep === 0 ? selected : selected.slice(0, Math.max(0, selected.length - keep));
-		for (const run of contiguousRuns(foldable.map((event) => event.seq))) {
+		const runs = rule.mergeRuns ? contiguousRuns(foldable.map((event) => event.seq)) : foldable.map((event) => [event.seq]);
+		for (const run of runs) {
 			const runTokens = run.map((seq) => bySeq.get(seq)).filter((event) => event !== void 0).reduce((sum, event) => sum + estimateTokens(event.text ?? ""), 0);
 			const first = run[0];
 			const last = run[run.length - 1];
 			if (first === void 0 || last === void 0) continue;
 			hits.push({
 				rule: rule.id,
+				replacementKind: rule.replacementKind,
 				seqs: run,
 				start: first,
 				end: last,

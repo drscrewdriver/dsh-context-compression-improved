@@ -63,6 +63,45 @@ function deps(overrides: Partial<TurnTailDeps> = {}): { deps: TurnTailDeps, deci
   return { deps: base, decisions }
 }
 
+/** A read result event as the scan projection sees it (CCI#15 fixture). */
+function readResult(seq: number, callId: string, path: string): NoiseEvent {
+  return {
+    seq,
+    type: 'tool/result',
+    text: 'x'.repeat(2_000),
+    toolName: 'read',
+    argsJson: JSON.stringify({ file_path: path }),
+    data: { turn: 1, step: 1, message: { toolCallId: callId, isError: false, content: [{ type: 'text', text: 'x' }] } },
+  }
+}
+
+describe('noise folding keeps the tool/result type (CCI#15)', () => {
+  it('replaces each superseded read with its own tool/result, never a user/message', () => {
+    const session = fakeSession()
+    const events = [readResult(1, 'call-1', 'a.ts'), readResult(2, 'call-2', 'a.ts'), readResult(3, 'call-3', 'a.ts')]
+    const built = deps({
+      projectedEvents: [],
+      scan: { events, surfaceSeqs: [1, 2, 3] },
+      noise: { progressNotice: false, supersededRead: true, keepRecent: 0 },
+      settings: { sediment: { enabled: false } },
+    })
+    const outcome = planAndPublishTurnTail(session, 1, built.deps)
+
+    // Two older reads are superseded by the last one — one replacement each.
+    const replacements = session.appends.filter(append => append.type !== 'compaction/prune')
+    expect(replacements).toHaveLength(2)
+    expect(replacements.every(append => append.type === 'tool/result')).toBe(true)
+    expect(outcome.noise.hits).toBe(2)
+    const callIds = replacements.map(append => (append.data as { message: { toolCallId: string } }).message.toolCallId)
+    expect(callIds).toEqual(['call-1', 'call-2'])
+    for (const append of replacements) {
+      const options = append.options as { surfaceOp?: { op: string, startSeq: number, endSeq: number } }
+      expect(options.surfaceOp?.op).toBe('replace')
+      expect(options.surfaceOp?.startSeq).toBe(options.surfaceOp?.endSeq)
+    }
+  })
+})
+
 describe('planAndPublishTurnTail', () => {
   it('lands one card over the whole turn when the gate passes', () => {
     const session = fakeSession()

@@ -1302,6 +1302,75 @@ function publishNoiseStub(session, hit) {
 	});
 }
 /**
+* Fold ONE tool result IN PLACE (CCI#15).
+*
+* Why this exists next to {@link publishNoiseStub}: a `user/message`
+* replacement over a tool result breaks the pairing the adapter serializes —
+* an assistant message that declares N tool calls must stay answered by N
+* `tool/result` events, and a substituted user message leaves N calls against
+* N-1 results (`INVALID_REQUEST: ... tool calls need immediate results`). The
+* replacement is therefore cloned from the ORIGINAL event — `turn`, `step`,
+* the message envelope and its `toolCallId` / `isError` axes — and only the
+* content becomes the one-line marker. Never throws; every failure is a reason.
+*/
+function publishToolResultStub(session, hit) {
+	const text = `${hit.label} 区间 seq ${hit.seq}-${hit.seq} 的原文仍在会话日志里；这是旧内容标记，不是新指令。`;
+	const sourceTokens = Math.max(1, hit.tokens);
+	let manifest;
+	try {
+		manifest = session.append("compaction/prune", {
+			shadowedRange: {
+				start: hit.seq,
+				end: hit.seq
+			},
+			shadowedSeqs: [hit.seq],
+			shadowedTokenCount: sourceTokens
+		});
+	} catch (error) {
+		return {
+			ok: false,
+			reason: `manifest-failed:${error instanceof Error ? error.message : String(error)}`
+		};
+	}
+	let replacementSeq;
+	try {
+		const original = hit.data.message ?? {};
+		const view = viewToolResult(original);
+		const message = {
+			...original,
+			content: [{
+				type: "text",
+				text
+			}],
+			...view.callId === void 0 ? {} : { toolCallId: view.callId },
+			...view.isError ? { isError: true } : {}
+		};
+		replacementSeq = session.append("tool/result", {
+			...hit.data,
+			message
+		}, {
+			surfaceOp: {
+				op: "replace",
+				startSeq: hit.seq,
+				endSeq: hit.seq
+			},
+			sourceEventSeqs: [manifest.seq, hit.seq]
+		}).seq;
+	} catch (error) {
+		return {
+			ok: false,
+			reason: `publication-failed:${error instanceof Error ? error.message : String(error)}`,
+			manifestSeq: manifest.seq
+		};
+	}
+	return {
+		ok: true,
+		reason: "landed",
+		manifestSeq: manifest.seq,
+		replacementSeq
+	};
+}
+/**
 * Rewrite guard (T3.3 accounting, findings F2 community 1:15 evidence):
 * a cut may only land when its saving clears the estimated cached-tail
 * rewrite cost by the configured ratio. Pure function over token counts.
@@ -1895,6 +1964,8 @@ function planTurnTail(session, turn, deps) {
 	};
 	if (isMidTurnForcedCompaction(deps.compactionProbes, turn)) return skip("yield-mid-turn-compaction");
 	let surface = [...deps.scan.surfaceSeqs];
+	const bySeqData = /* @__PURE__ */ new Map();
+	for (const event of deps.scan.events) if (event.data !== void 0) bySeqData.set(event.seq, event.data);
 	let foldedNoise = 0;
 	let noiseTokens = 0;
 	for (const hit of noisePlan.hits.slice(0, MAX_NOISE_RUNS)) try {
@@ -1907,6 +1978,34 @@ function planTurnTail(session, turn, deps) {
 		const last = positions[positions.length - 1];
 		if (first === void 0 || last === void 0) continue;
 		const slice = surface.slice(first, last + 1);
+		if (hit.replacementKind === "tool-result") {
+			const seq = hit.seqs[0];
+			if (hit.seqs.length !== 1 || seq === void 0 || slice.length !== 1) {
+				deps.warn?.(`noise-${hit.rule}:tool-result-span-not-single`, void 0);
+				continue;
+			}
+			const data = bySeqData.get(seq);
+			if (data === void 0) {
+				deps.warn?.(`noise-${hit.rule}:tool-result-data-missing`, void 0);
+				continue;
+			}
+			const published = publishToolResultStub(session, {
+				seq,
+				label: hit.label,
+				tokens: hit.tokens,
+				data
+			});
+			if (published.ok && published.replacementSeq !== void 0) {
+				foldedNoise += 1;
+				noiseTokens += hit.tokens;
+				surface = [
+					...surface.slice(0, first),
+					published.replacementSeq,
+					...surface.slice(last + 1)
+				];
+			} else deps.warn?.(`noise-${hit.rule}:${published.reason}`, void 0);
+			continue;
+		}
 		const published = publishNoiseStub(session, {
 			...hit,
 			start: slice[0] ?? hit.start,
@@ -5422,7 +5521,8 @@ var ToolResultPruner = class extends Service {
 				...info === void 0 ? {} : {
 					toolName: info.name,
 					argsJson: info.argsJson
-				}
+				},
+				...data === void 0 ? {} : { data }
 			});
 		}
 		return {

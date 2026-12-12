@@ -41,7 +41,7 @@ import {
   type TurnTailMode,
   type TurnTailSettingsView,
 } from './decide.ts'
-import { publishNoiseStub, publishTextOverSpan } from '../sediment-publish.ts'
+import { publishNoiseStub, publishTextOverSpan, publishToolResultStub } from '../sediment-publish.ts'
 import type { TurnTailDecision } from '../turntail-index.ts'
 
 /** Minimal append-capable session face (a real Session satisfies it). */
@@ -295,6 +295,12 @@ export function planTurnTail(
   // range. Real-corpus replay rejected exactly that ("sourceEventSeqs must
   // include every shadowed surface node") before this was fixed.
   let surface = [...deps.scan.surfaceSeqs]
+  // Raw event data per seq: a tool/result replacement is cloned from it, never
+  // invented (turn / step / message.toolCallId / isError must survive).
+  const bySeqData = new Map<number, Record<string, unknown>>()
+  for (const event of deps.scan.events) {
+    if (event.data !== undefined) bySeqData.set(event.seq, event.data)
+  }
   let foldedNoise = 0
   let noiseTokens = 0
   for (const hit of noisePlan.hits.slice(0, MAX_NOISE_RUNS)) {
@@ -308,6 +314,39 @@ export function planTurnTail(
       const last = positions[positions.length - 1]
       if (first === undefined || last === undefined) continue
       const slice = surface.slice(first, last + 1)
+      // CCI#15: a tool/result rule replaces IN PLACE, one seq at a time. A
+      // user/message replacement (or a merged run) would answer N declared
+      // tool calls with fewer than N results and break serialization.
+      if (hit.replacementKind === 'tool-result') {
+        const seq = hit.seqs[0]
+        if (hit.seqs.length !== 1 || seq === undefined || slice.length !== 1) {
+          deps.warn?.(`noise-${hit.rule}:tool-result-span-not-single`, undefined)
+          continue
+        }
+        const data = bySeqData.get(seq)
+        if (data === undefined) {
+          deps.warn?.(`noise-${hit.rule}:tool-result-data-missing`, undefined)
+          continue
+        }
+        const published = publishToolResultStub(session, {
+          seq,
+          label: hit.label,
+          tokens: hit.tokens,
+          data,
+        })
+        if (published.ok && published.replacementSeq !== undefined) {
+          foldedNoise += 1
+          noiseTokens += hit.tokens
+          surface = [
+            ...surface.slice(0, first),
+            published.replacementSeq,
+            ...surface.slice(last + 1),
+          ]
+        } else {
+          deps.warn?.(`noise-${hit.rule}:${published.reason}`, undefined)
+        }
+        continue
+      }
       const published = publishNoiseStub(session, {
         ...hit,
         start: slice[0] ?? hit.start,

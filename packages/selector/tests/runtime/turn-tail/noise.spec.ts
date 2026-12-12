@@ -73,3 +73,33 @@ describe('collectNoise', () => {
 
 function rulesOf(...rules: NoiseRule[]): readonly NoiseRule[] { return rules }
 void rulesOf
+
+describe('replacement kind and merge policy (CCI#15)', () => {
+  it('superseded-read replaces in place with tool/result and never merges runs', () => {
+    const rule = supersededReadRule()
+    expect(rule.replacementKind).toBe('tool-result')
+    expect(rule.mergeRuns).toBe(false)
+  })
+
+  it('three adjacent superseded tool/results yield three independent hits', () => {
+    // An assistant message declaring three calls must stay answered by three
+    // results: folding them into ONE replacement drops two results and the
+    // adapter serializes N calls / 1 result (INVALID_REQUEST).
+    const events: NoiseEvent[] = [
+      { seq: 1, type: 'tool/result', text: 'a1', toolName: 'read', argsJson: '{"file_path":"a.ts","offset":0,"limit":10}' },
+      { seq: 2, type: 'tool/result', text: 'a2', toolName: 'read', argsJson: '{"file_path":"a.ts","offset":10,"limit":10}' },
+      { seq: 3, type: 'tool/result', text: 'a3', toolName: 'read', argsJson: '{"file_path":"a.ts","offset":20,"limit":10}' },
+      { seq: 4, type: 'tool/result', text: 'a4', toolName: 'read', argsJson: '{"file_path":"a.ts"}' },
+    ]
+    const plan = collectNoise({ events, surfaceSeqs: surfaceAll(events) }, 1, [supersededReadRule()])
+    expect(plan.hits).toHaveLength(3)
+    expect(plan.hits.map(hit => hit.seqs)).toEqual([[1], [2], [3]])
+    expect(plan.hits.every(hit => hit.replacementKind === 'tool-result')).toBe(true)
+  })
+
+  it('progress-notice keeps replacing with user/message and merging runs', () => {
+    expect(progressNoticeRule().replacementKind).toBe('user-message')
+    expect(progressNoticeRule().mergeRuns).toBe(true)
+  })
+})
+

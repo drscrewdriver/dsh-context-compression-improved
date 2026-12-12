@@ -76,6 +76,7 @@ Besides the master switch `sediment.enabled`, turn-tail compression takes five f
 | `sediment.floorCapTokens` | `0` | Same, as an absolute cap; both at 0 disables the gate entirely. Set 450000 to restore the old behaviour |
 | `sediment.noiseProgressNotice` | `true` | Fold historical progress-union protocol reminders as noise (independent of the master switch and of the floor gate; still only on a naturally-ended turn, see below) |
 | `sediment.noiseKeepRecentNotices` | `1` | How many newest reminders stay verbatim (the newest is the protocol this turn is using) |
+| `sediment.noiseSupersededRead` | `true` | Fold historical file reads that a later read on the same surface already superseded. Every fold is an **in-place `tool/result`** replacement (one result per replacement, never merged): an assistant message that declares N tool calls must stay answered by N results, or the next request fails with `INVALID_REQUEST` |
 
 **Only naturally-ended turns sediment**: turn-tail sedimentation (A turn card + B cross-turn noise fold) runs only when `turn/end.reason.kind === 'completed'`. Manual stops, dsh-input-traffic / session-guard forced stops (both log `aborted(user)`), `aborted`, `error`, `max-tokens`, `interrupted`, `forked`, `blocked`, and turns with a missing/unknown reason are **skipped entirely** — no surface write, the tail keeps its original text. Every skip still leaves one decision-index record (`reason='non-completed-turn'` plus `turnEndReason`, e.g. `aborted(user)`), so "why did nothing happen this turn" stays answerable.
 
