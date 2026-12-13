@@ -14,7 +14,7 @@ import {
   createUserMessage,
   createToolResultMessage,
 } from '@deepseek-ai/dsh-llm'
-import { loadSessionValues } from '../helpers/session-values.ts'
+import { loadSessionValues, type SessionInstance } from '../helpers/session-values.ts'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -177,7 +177,7 @@ describe('collectTaskSemantics over real event shapes', () => {
 // ── K13: the advisory-only invariant, against the real pruner ──────────────
 
 describe('advisory-only invariant (K13): advisor outputs never change landings', () => {
-  async function prunedResult(session: Session): Promise<unknown> {
+  async function prunedResult(session: SessionInstance): Promise<unknown> {
     const ctx = new Context()
     try {
       await ctx.plugin(SessionStore).await()
@@ -198,7 +198,7 @@ describe('advisory-only invariant (K13): advisor outputs never change landings',
     }
   }
 
-  function buildSession(id: string): Session {
+  function buildSession(id: string): SessionInstance {
     const session = Session.create(SessionId(id))
     const callId = CallId('call-1')
     session.append('turn/start', { turn: 1 })

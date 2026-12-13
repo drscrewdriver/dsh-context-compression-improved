@@ -1,5 +1,14 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.24.5 (2026-12-14)
+
+**重打 0.24.5：0.24.4 的 tag CI 止于测试 helper 的 Session 类型注解。**
+
+- packages/selector/tests/helpers/session-values.ts：新增导出 type SessionInstance = InstanceType<SessionRuntimeValues['Session']>。
+- 两个 spec 里 `session: Session` 的注解改为 `SessionInstance` 并补 type import：Session 是运行时值，不能当类型用（TS2749）。
+- 0.24.3 引入该 helper 时就带进了这 4 处 TS2749，pnpm typecheck 的 tests 面一直红。
+- 验证：pnpm typecheck 退 0（此前退 2）；pnpm lint 退 0。
+
 ## 0.24.4 (2026-12-14)
 
 **重打 0.24.4：修测试 helper 的 lint 失败，0.24.3 的 tag CI 止于 pnpm lint。**

@@ -17,7 +17,7 @@ import {
   createUserMessage,
   createToolResultMessage,
 } from '@deepseek-ai/dsh-llm'
-import { loadSessionValues } from '../helpers/session-values.ts'
+import { loadSessionValues, type SessionInstance } from '../helpers/session-values.ts'
 import { type SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import { LegacySettingsProvider } from '../helpers/legacy-settings/index.ts'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -86,7 +86,7 @@ function adviceOf(records: readonly CompressionAuditRecord[]): ReductionAdviceAu
 
 const nsBrand = (value: string): SettingsNamespace => value as unknown as SettingsNamespace
 
-function appendToolTurn(session: Session, turn: number, text: string): void {
+function appendToolTurn(session: SessionInstance, turn: number, text: string): void {
   const callId = CallId(`call-${String(turn)}`)
   session.append('turn/start', { turn })
   if (session.requestHeader() === undefined) {
@@ -149,7 +149,7 @@ async function gatedSettings(ctx: Context): Promise<void> {
   }).await()
 }
 
-function freshSession(ctx: Context, id: string, text: string): Session {
+function freshSession(ctx: Context, id: string, text: string): SessionInstance {
   const session = Session.create(SessionId(id))
   appendToolTurn(session, 1, text)
   const total = measureForCompaction(ctx, session).totalTokens
