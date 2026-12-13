@@ -16,13 +16,23 @@
  * Two contracts are pinned here:
  *   1. text-bearing message events (`assistant/message`, `user/message`) are
  *      recoverable, so the card's promise is true for the whole turn;
- *   2. a genuinely unrecoverable seq (turn/start, step/end, tool/call) fails
- *      with the nearest readable seqs named, so one retry lands.
+ *   2. a structural seq with no body of its own (turn/start, step/end) still
+ *      fails HERE with the nearest readable seqs named, so one retry lands.
+ *
+ * Contract 2 was narrowed by `cci-retrieve-boundary-redirect`: `tool/call` used
+ * to be listed as a third member of that failing set, which locked in the dead
+ * end this module's reader complained about. A call's body is not missing — it
+ * is the paired `tool/result`, matched by call id — so the redirect layer
+ * (`resolveRecallTarget`, see `retrieve-boundary-redirect.spec.ts`) serves it
+ * instead of throwing. `recoverableView` itself is unchanged (a `tool/call`
+ * still carries no text); what changed is that unreadability at this layer no
+ * longer means a failure at the tool layer.
  *
  * @module tests/runtime/retrieve-recoverable-events
  */
 import { describe, expect, it } from 'vitest'
 import { recoverableView, nearestRecoverableHint } from '../../src/runtime/retrieve.ts'
+import { resolveRecallTarget } from '../../src/runtime/retrieve-redirect.ts'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 
 /** Minimal event face; only `type`, `seq` and `data` are read. */
@@ -83,10 +93,33 @@ describe('recoverableView serves text-bearing events, not only tool/result', () 
   })
 
   it('refuses the structural events that carry no message text', () => {
-    for (const type of ['turn/start', 'turn/end', 'step/start', 'step/end', 'tool/call']) {
+    for (const type of ['turn/start', 'turn/end', 'step/start', 'step/end']) {
       expect(recoverableView(ev(923, type))).toBeNull()
     }
     expect(recoverableView(undefined)).toBeNull()
+  })
+
+  it('leaves a tool/call unreadable here but redirectable at the tool layer', () => {
+    const call = ev(545, 'tool/call', {
+      turn: 6,
+      message: { role: 'assistant', content: [], toolCallId: 'call-35f7' },
+    })
+    // This layer still reports "no text body" — that is what makes the refusal
+    // honest for events with genuinely no counterpart.
+    expect(recoverableView(call)).toBeNull()
+    // The old contract stopped there and made this a hard failure. The body is
+    // the paired result, so the redirect layer must find it instead.
+    const result = ev(547, 'tool/result', {
+      turn: 6,
+      message: {
+        role: 'tool',
+        content: [{ type: 'text', text: 'the paired body' }],
+        toolCallId: 'call-35f7',
+      },
+    })
+    const target = resolveRecallTarget([call, result], 545)
+    expect(target?.seq).toBe(547)
+    expect(target?.redirect).toBe('same-call')
   })
 
   it('refuses a message event whose content is not a block array', () => {

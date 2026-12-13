@@ -33,6 +33,7 @@ import {
   type PublishedTailTrim,
 } from './tail-trim.ts'
 import { eventBySeq, sessionEvents } from './session-events.ts'
+import { resolveRecallTarget } from './retrieve-redirect.ts'
 import { getSavingsLedger } from './savings.ts'
 import { claimOffset } from './stats-sync.ts'
 import { viewToolResult } from '../compat/tool-result.ts'
@@ -72,7 +73,7 @@ const REF_PATTERN = /^session:\/\/([^/]+)\/event\/(\d+)$/
  * too, and every other type gets a pointer to the nearest servable seq instead
  * of a dead end.
  */
-const TEXT_EVENT_TYPES: ReadonlySet<string> = new Set(['assistant/message', 'user/message'])
+export const TEXT_EVENT_TYPES: ReadonlySet<string> = new Set(['assistant/message', 'user/message'])
 const MAX_LINES = 1_000
 const DEFAULT_MAX_CHARS = 12_000
 const DEFAULT_MAX_SCAN_CHARS = 250_000
@@ -98,6 +99,7 @@ const PROMPT = 'When a compacted tool result contains a session://<session-id>/e
   + 'Set to_file:true to write the whole selection under the session workspace and read it back in pages. '
   + 'Prefer a query or a tight start_line/max_lines over re-reading the whole result: every recovery re-enters the context and is charged against the savings, so a targeted slice keeps the rest of the reduction. '
   + 'The returned event content comes from the append-only session log, which is the source of truth. '
+  + 'A ref on a tool/call or step boundary is served the paired readable event, disclosed in redirected-from/to. '
   + PTC_BINDING_NOTE
 
 const OUTPUT = {
@@ -226,13 +228,24 @@ function planEvent(
   // header,整体后移一位;裸下标会取到相邻事件(如 seq 41)再因类型不符
   // 抛"event N is not a tool/result"(实机截图连续三次同一错误的根因)。
   const events = sessionEvents(session)
-  const event = eventBySeq(events, seq)
-  const recoverable = recoverableView(event)
-  if (recoverable === null) {
+  const signed = eventBySeq(events, seq)
+  // A card prints a seq RANGE, so a reader lands on call/step boundaries. When
+  // the body is provably the same one (`tool/call` → its paired result, or a
+  // structural event → the same turn's nearest readable body), serve that
+  // instead of refusing; the redirect is disclosed in the head (task below).
+  const target = resolveRecallTarget(events, seq)
+  if (target === null) {
     // A dead end is a defect, not a user error: the card advertised a turn
     // span, so say WHY this seq cannot be served and which seqs can.
-    throw new Error(classifyRefusal(events, seq, event))
+    throw new Error(classifyRefusal(events, seq, signed))
   }
+  const recoverable = recoverableView(target.event)
+  if (recoverable === null) {
+    // Unreachable by construction (the target resolver only returns readable
+    // events); kept as a real refusal rather than a silent empty body.
+    throw new Error(classifyRefusal(events, seq, signed))
+  }
+  const servedSeq = target.seq
   const query = normalizeQuery(args.query, bounds.maxQueryChars)
   const maxLines = resolveMaxLines(args.max_lines)
   const scan = scanBlocks(recoverable.blocks, bounds.maxScanChars)
@@ -242,13 +255,27 @@ function planEvent(
     ? directSlice(lines, args.start_line ?? 1, maxLines, scan.complete, scannedLines.partialTail)
     : querySlice(lines, query, maxLines, scan.complete, scannedLines.partialTail)
   const total = scan.complete ? String(lines.length) : `at least ${String(lines.length)}`
-  const notes = scanNotes(scan, scannedLines, selected, query)
+  // Disclose a redirect in the head instead of swapping the event silently: the
+  // reader asked for one seq and is being served another, and the reason has to
+  // travel with the body. An unredirected recall adds nothing (byte-identical).
+  const redirectHead = target.redirect === undefined
+    ? []
+    : [
+      `redirected-from: event/${String(seq)} (${String(signed?.type ?? 'unknown')}, no text body)`,
+      `redirected-to: event/${String(servedSeq)} (${String(recoverable.type)}, `
+      + `${target.redirect === 'same-call' ? 'same call' : 'same turn'})`,
+    ]
+  const redirectNotes = target.redirect === undefined
+    ? []
+    : ['note: the requested seq is a call/step boundary; served the paired readable event']
+  const notes = [...scanNotes(scan, scannedLines, selected, query), ...redirectNotes]
   return {
     ref,
     head: [
       `source: ${ref}`,
-      `event: ${String(recoverable.type)} (seq ${String(seq)})`,
+      `event: ${String(recoverable.type)} (seq ${String(servedSeq)})`,
       ...recoverable.facets.map(facet => `${facet.label}: ${facet.value}`),
+      ...redirectHead,
     ],
     selected,
     total,
