@@ -10,7 +10,15 @@
  * each symbol from whichever module actually carries it. The specifier is passed
  * as a value so neither the bundler nor `tsc` resolves a package the installed
  * host does not ship.
+ *
+ * These symbols are deliberately `any`: they are host-owned runtime values with no
+ * shared type across the two lines, and the specs below use `Session` both as a
+ * constructor and as a type annotation. Naming a real type here would force a
+ * static import of the 0.3-only package (breaking the 0.2.x floor) or lie about
+ * the 0.2.x shape; `unknown` pushes the cast into every call site instead. The
+ * lint exception is scoped to this one test helper.
  */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 const SESSION_SPECIFIERS = ['@deepseek-ai/dsh-session-store', '@deepseek-ai/dsh-session'] as const
 

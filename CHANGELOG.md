@@ -1,5 +1,13 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.24.4 (2026-12-14)
+
+**重打 0.24.4：修测试 helper 的 lint 失败，0.24.3 的 tag CI 止于 pnpm lint。**
+
+- packages/selector/tests/helpers/session-values.ts：加文件级 eslint-disable @typescript-eslint/no-explicit-any。
+- 为什么是 any 而不是 unknown：spec 里 Session 既当构造器又当类型注解，改 unknown 会让 20+ 处调用点报 TS18046/TS2749；写真实类型则必须静态导入 0.3-only 的 @deepseek-ai/dsh-session-store，破坏 0.2.x 地板。
+- 验证：pnpm lint 退 0（此前 6 处 error）；pnpm typecheck 退 0；version-guard --check 退 0。
+
 ## 0.24.3 (2026-12-13)
 
 **测试值导入改为按宿主线运行时解析，0.2.x 与 0.3.x 双线都能跑。**
