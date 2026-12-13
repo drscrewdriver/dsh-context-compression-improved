@@ -1,5 +1,14 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.24.3 (2026-12-13)
+
+**测试值导入改为按宿主线运行时解析，0.2.x 与 0.3.x 双线都能跑。**
+
+- 新增 packages/selector/tests/helpers/session-values.ts：候选表 [dsh-session-store, dsh-session] 逐符号取值，4 个测试文件改为 const {...} = await loadSessionValues()。
+- 不改静态导入的原因：@deepseek-ai/dsh-session-store 只发布过 0.3.0-alpha.1 / 0.3.0-rc.1，0.2.x 全线无此包，硬改会打断 0.2.2-rc.5 基线。
+- 声明面：hosts.mjs 的 peerRange 上界 <0.4.0-0 经 sync-hosts --write 下发 root / selector / manifest。
+- 验证：候选表只留 store → no host session package exposes default + 2 文件红；还原后 5 files / 26 tests passed。
+
 ## 0.24.2 (2026-12-13)
 
 ### Changed
