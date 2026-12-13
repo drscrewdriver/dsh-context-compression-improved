@@ -751,9 +751,6 @@ async function main() {
   }
   const scanInput = { events: synthetic, surfaceSeqs: synthetic.map(event => event.seq) }
   const rules = [supersededReadRule(), progressNoticeRule(args.keepRecent)]
-  // CCI#15: a tool/result rule never merges, so the benchmark's hit count is
-  // the number of superseded reads (not the number of contiguous runs).
-  const expectedPerSeqHits = collectNoise(scanInput, 1, [supersededReadRule()]).hits.length
   const scanSamples = []
   let syntheticPlan = { hits: [], tokens: 0 }
   for (let round = 0; round < 40; round++) {
