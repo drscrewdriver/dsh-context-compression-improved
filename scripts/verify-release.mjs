@@ -153,7 +153,7 @@ if (selectorPackage.files?.some((entry) => entry.endsWith('.css'))) {
 if (selectorPackage.name !== 'dsh-context-compression-improved') fail('unexpected selector package name')
 if (selectorPackage.publishConfig?.access !== 'public') fail('selector publish access is not public')
 if (selectorPackage.publishConfig?.tag !== 'latest') fail('selector publish tag is not latest')
-// engines 统一后：selector 与 root 同走 hosts.mjs 的 `peerRange`（`>=<floor> <0.3.0-0`）。
+// engines 统一后：selector 与 root 同走 hosts.mjs 的 `peerRange`（`>=<floor> <0.4.0-0`）。
 // 逐 rc 枚举 `hostCells` 只供 README / 矩阵脚本展示，不再下发给 engines 或 peer
 // （见 hosts.mjs 注释）。所以门禁不再数枚举长度（那是统一前的旧形状），
 // 改钉两件事：engines.dsh 必须等于单源 peerRange；每个 dsh-* peer 必须与 engines 全等。

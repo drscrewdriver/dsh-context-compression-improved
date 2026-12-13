@@ -17,11 +17,7 @@ import {
   createUserMessage,
   createToolResultMessage,
 } from '@deepseek-ai/dsh-llm'
-import SessionStore, {
-  Session,
-  SessionId,
-  canonicalHeader,
-} from '@deepseek-ai/dsh-session'
+import { loadSessionValues } from '../helpers/session-values.ts'
 import { type SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import { LegacySettingsProvider } from '../helpers/legacy-settings/index.ts'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -39,6 +35,8 @@ import {
   type CompressionRewriteAuditRecord,
   type ReductionAdviceAuditRecord,
 } from '../../src/runtime/audit.ts'
+
+const { SessionStore, Session, SessionId, canonicalHeader } = await loadSessionValues()
 
 const MODEL = 'deepseek-v4-flash'
 
