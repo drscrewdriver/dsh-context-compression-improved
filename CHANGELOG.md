@@ -1,5 +1,11 @@
 # Changelog
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.24.2 (2026-12-13)
+
+### Changed
+
+- **⚠️ MODEL-FACING TEXT CHANGE** `context_compression_retrieve` 在边界事件上不再报死胡同（契约变更）：ref 落在 `tool/call` 时改服务**配对** `tool/result` 的正文（按 callId 匹配，多命中取 seq 最小），结果头新增 `redirected-from:` / `redirected-to:` 两行、`note:` 一句说明；`turn/start` / `step/start` / `step/end` / `turn/end` 等结构事件改服务**同 turn** 最近的可读事件（先向后再向前）。**不做相邻 seq 猜测**：callId 缺失、或同 turn 内没有可读事件时，仍抛原 `classifyRefusal`（文案逐字不变）。`ref` / `fileStem` / `savingsSeq` / `savingsNote` 仍按模型传入的原始 seq 归账，改判不产生第二本账。既有「`tool/call` 必失败」的测试契约同步改写；提示词只加一句（`redirected-from/to` 会说明改判）。
+
 ## 0.24.1 (2026-12-13)
 
 ### Fixed
