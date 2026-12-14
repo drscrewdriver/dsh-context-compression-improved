@@ -3,7 +3,7 @@
 # @bdd-anchor: countOmittedLines
 # @bdd-anchor: RICH_BLOCK_PRESSURE_COST
 # @bdd-anchor: CAPACITY_PRESSURE_RATIO
-# @bdd-hash: 8402f9f601da
+# @bdd-hash: b1645ef49d75
 
 Feature: pruner/tuning
   作为本仓维护者
