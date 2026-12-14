@@ -1,0 +1,593 @@
+{
+  "$schema": "bdd-shadow/1",
+  "repo": "dsh-context-compression-improved",
+  "srcRoots": [
+    "packages/selector/src"
+  ],
+  "extensions": [
+    ".ts",
+    ".tsx",
+    ".js",
+    ".mjs",
+    ".cjs"
+  ],
+  "expect": {
+    "files": 143,
+    "mirrors": 143,
+    "anchors": 619
+  },
+  "mirrors": [
+    {
+      "src": "packages/selector/src/client/CompressionProfileControls.tsx",
+      "mirror": "bdd/packages/selector/src/client/CompressionProfileControls.feature"
+    },
+    {
+      "src": "packages/selector/src/client/CompressionProfileSelector.tsx",
+      "mirror": "bdd/packages/selector/src/client/CompressionProfileSelector.feature"
+    },
+    {
+      "src": "packages/selector/src/client/CustomPolicyEditor.tsx",
+      "mirror": "bdd/packages/selector/src/client/CustomPolicyEditor.feature"
+    },
+    {
+      "src": "packages/selector/src/client/EstimatorControls.tsx",
+      "mirror": "bdd/packages/selector/src/client/EstimatorControls.feature"
+    },
+    {
+      "src": "packages/selector/src/client/SettingsGroup.tsx",
+      "mirror": "bdd/packages/selector/src/client/SettingsGroup.feature"
+    },
+    {
+      "src": "packages/selector/src/client/bridge-scope.ts",
+      "mirror": "bdd/packages/selector/src/client/bridge-scope.feature"
+    },
+    {
+      "src": "packages/selector/src/client/decode.ts",
+      "mirror": "bdd/packages/selector/src/client/decode.feature"
+    },
+    {
+      "src": "packages/selector/src/client/fab-pos.ts",
+      "mirror": "bdd/packages/selector/src/client/fab-pos.feature"
+    },
+    {
+      "src": "packages/selector/src/client/guide-steps.ts",
+      "mirror": "bdd/packages/selector/src/client/guide-steps.feature"
+    },
+    {
+      "src": "packages/selector/src/client/guide.tsx",
+      "mirror": "bdd/packages/selector/src/client/guide.feature"
+    },
+    {
+      "src": "packages/selector/src/client/index.ts",
+      "mirror": "bdd/packages/selector/src/client/index.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales.ts",
+      "mirror": "bdd/packages/selector/src/client/locales.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales/de.ts",
+      "mirror": "bdd/packages/selector/src/client/locales/de.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales/es.ts",
+      "mirror": "bdd/packages/selector/src/client/locales/es.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales/fr.ts",
+      "mirror": "bdd/packages/selector/src/client/locales/fr.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales/it.ts",
+      "mirror": "bdd/packages/selector/src/client/locales/it.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales/ja.ts",
+      "mirror": "bdd/packages/selector/src/client/locales/ja.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales/ko.ts",
+      "mirror": "bdd/packages/selector/src/client/locales/ko.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales/pt.ts",
+      "mirror": "bdd/packages/selector/src/client/locales/pt.feature"
+    },
+    {
+      "src": "packages/selector/src/client/locales/ru.ts",
+      "mirror": "bdd/packages/selector/src/client/locales/ru.feature"
+    },
+    {
+      "src": "packages/selector/src/client/monitor-fab.ts",
+      "mirror": "bdd/packages/selector/src/client/monitor-fab.feature"
+    },
+    {
+      "src": "packages/selector/src/client/path-ops.ts",
+      "mirror": "bdd/packages/selector/src/client/path-ops.feature"
+    },
+    {
+      "src": "packages/selector/src/client/preset-options.ts",
+      "mirror": "bdd/packages/selector/src/client/preset-options.feature"
+    },
+    {
+      "src": "packages/selector/src/client/savings-card.tsx",
+      "mirror": "bdd/packages/selector/src/client/savings-card.feature"
+    },
+    {
+      "src": "packages/selector/src/client/scope-face.ts",
+      "mirror": "bdd/packages/selector/src/client/scope-face.feature"
+    },
+    {
+      "src": "packages/selector/src/client/settings-capabilities.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-capabilities.feature"
+    },
+    {
+      "src": "packages/selector/src/client/settings-profiles.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-profiles.feature"
+    },
+    {
+      "src": "packages/selector/src/client/settings-routing-labels.ts",
+      "mirror": "bdd/packages/selector/src/client/settings-routing-labels.feature"
+    },
+    {
+      "src": "packages/selector/src/client/settings-routing.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-routing.feature"
+    },
+    {
+      "src": "packages/selector/src/client/settings-section.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-section.feature"
+    },
+    {
+      "src": "packages/selector/src/client/settings-status-header.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-status-header.feature"
+    },
+    {
+      "src": "packages/selector/src/client/settings-threshold.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-threshold.feature"
+    },
+    {
+      "src": "packages/selector/src/client/star-row-copy.ts",
+      "mirror": "bdd/packages/selector/src/client/star-row-copy.feature"
+    },
+    {
+      "src": "packages/selector/src/compaction.ts",
+      "mirror": "bdd/packages/selector/src/compaction.feature"
+    },
+    {
+      "src": "packages/selector/src/compat/entry-list-yaml.ts",
+      "mirror": "bdd/packages/selector/src/compat/entry-list-yaml.feature"
+    },
+    {
+      "src": "packages/selector/src/compat/entry-patch.ts",
+      "mirror": "bdd/packages/selector/src/compat/entry-patch.feature"
+    },
+    {
+      "src": "packages/selector/src/compat/host-generation.ts",
+      "mirror": "bdd/packages/selector/src/compat/host-generation.feature"
+    },
+    {
+      "src": "packages/selector/src/compat/llm-messages.ts",
+      "mirror": "bdd/packages/selector/src/compat/llm-messages.feature"
+    },
+    {
+      "src": "packages/selector/src/compat/settings-lease.ts",
+      "mirror": "bdd/packages/selector/src/compat/settings-lease.feature"
+    },
+    {
+      "src": "packages/selector/src/compat/tool-result.ts",
+      "mirror": "bdd/packages/selector/src/compat/tool-result.feature"
+    },
+    {
+      "src": "packages/selector/src/deepseek-v4-tokenizer.ts",
+      "mirror": "bdd/packages/selector/src/deepseek-v4-tokenizer.feature"
+    },
+    {
+      "src": "packages/selector/src/estimator-catalog.ts",
+      "mirror": "bdd/packages/selector/src/estimator-catalog.feature"
+    },
+    {
+      "src": "packages/selector/src/index.ts",
+      "mirror": "bdd/packages/selector/src/index.feature"
+    },
+    {
+      "src": "packages/selector/src/invariant.ts",
+      "mirror": "bdd/packages/selector/src/invariant.feature"
+    },
+    {
+      "src": "packages/selector/src/preset-overlay.ts",
+      "mirror": "bdd/packages/selector/src/preset-overlay.feature"
+    },
+    {
+      "src": "packages/selector/src/profiles.ts",
+      "mirror": "bdd/packages/selector/src/profiles.feature"
+    },
+    {
+      "src": "packages/selector/src/pruner.ts",
+      "mirror": "bdd/packages/selector/src/pruner.feature"
+    },
+    {
+      "src": "packages/selector/src/pruner/content.ts",
+      "mirror": "bdd/packages/selector/src/pruner/content.feature"
+    },
+    {
+      "src": "packages/selector/src/pruner/session.ts",
+      "mirror": "bdd/packages/selector/src/pruner/session.feature"
+    },
+    {
+      "src": "packages/selector/src/pruner/state.ts",
+      "mirror": "bdd/packages/selector/src/pruner/state.feature"
+    },
+    {
+      "src": "packages/selector/src/pruner/tuning.ts",
+      "mirror": "bdd/packages/selector/src/pruner/tuning.feature"
+    },
+    {
+      "src": "packages/selector/src/pruner/types.ts",
+      "mirror": "bdd/packages/selector/src/pruner/types.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/adaptive-cost.ts",
+      "mirror": "bdd/packages/selector/src/runtime/adaptive-cost.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/append-defer.ts",
+      "mirror": "bdd/packages/selector/src/runtime/append-defer.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/audit.ts",
+      "mirror": "bdd/packages/selector/src/runtime/audit.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/card-merge.ts",
+      "mirror": "bdd/packages/selector/src/runtime/card-merge.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/compact-command.ts",
+      "mirror": "bdd/packages/selector/src/runtime/compact-command.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/config.ts",
+      "mirror": "bdd/packages/selector/src/runtime/config.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/custom-policy.ts",
+      "mirror": "bdd/packages/selector/src/runtime/custom-policy.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/cut-index.ts",
+      "mirror": "bdd/packages/selector/src/runtime/cut-index.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/deepseek-official-pricing.ts",
+      "mirror": "bdd/packages/selector/src/runtime/deepseek-official-pricing.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/deepseek-v4-vision-tokens.ts",
+      "mirror": "bdd/packages/selector/src/runtime/deepseek-v4-vision-tokens.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/denoise/config.ts",
+      "mirror": "bdd/packages/selector/src/runtime/denoise/config.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/denoise/hook.ts",
+      "mirror": "bdd/packages/selector/src/runtime/denoise/hook.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/denoise/incremental.ts",
+      "mirror": "bdd/packages/selector/src/runtime/denoise/incremental.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/denoise/prompt.ts",
+      "mirror": "bdd/packages/selector/src/runtime/denoise/prompt.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/denoise/segment-trace.ts",
+      "mirror": "bdd/packages/selector/src/runtime/denoise/segment-trace.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/denoise/segment.ts",
+      "mirror": "bdd/packages/selector/src/runtime/denoise/segment.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/denoise/validate.ts",
+      "mirror": "bdd/packages/selector/src/runtime/denoise/validate.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest-command.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest-command.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/assemble.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/assemble.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/chunk.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/chunk.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/command-port.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/command-port.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/denoise.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/denoise.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/ingest.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/ingest.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/passthrough.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/passthrough.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/runtime.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/runtime.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/scheduler.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/scheduler.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/store.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/store.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/summarize.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/summarize.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/digest/types.ts",
+      "mirror": "bdd/packages/selector/src/runtime/digest/types.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/display-prefs.ts",
+      "mirror": "bdd/packages/selector/src/runtime/display-prefs.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/fold-route.ts",
+      "mirror": "bdd/packages/selector/src/runtime/fold-route.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/fold-router.ts",
+      "mirror": "bdd/packages/selector/src/runtime/fold-router.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/forward/forward-plan.ts",
+      "mirror": "bdd/packages/selector/src/runtime/forward/forward-plan.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/injected-kinds.ts",
+      "mirror": "bdd/packages/selector/src/runtime/injected-kinds.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/measurement.ts",
+      "mirror": "bdd/packages/selector/src/runtime/measurement.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/monitor.ts",
+      "mirror": "bdd/packages/selector/src/runtime/monitor.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/netgain.ts",
+      "mirror": "bdd/packages/selector/src/runtime/netgain.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/panel-command.ts",
+      "mirror": "bdd/packages/selector/src/runtime/panel-command.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/ptc-disclosure.ts",
+      "mirror": "bdd/packages/selector/src/runtime/ptc-disclosure.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/reducers.ts",
+      "mirror": "bdd/packages/selector/src/runtime/reducers.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/retrieve.ts",
+      "mirror": "bdd/packages/selector/src/runtime/retrieve.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/savings-integral.ts",
+      "mirror": "bdd/packages/selector/src/runtime/savings-integral.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/savings-projection.ts",
+      "mirror": "bdd/packages/selector/src/runtime/savings-projection.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/savings-verify.ts",
+      "mirror": "bdd/packages/selector/src/runtime/savings-verify.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/savings.ts",
+      "mirror": "bdd/packages/selector/src/runtime/savings.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment-card.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment-card.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment-clock.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment-clock.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment-fold-breaker.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment-fold-breaker.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment-guard.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment-guard.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment-ledger.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment-ledger.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment-publish.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment-publish.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment-quality.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment-quality.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment-span.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment-span.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/sediment.ts",
+      "mirror": "bdd/packages/selector/src/runtime/sediment.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/session-events.ts",
+      "mirror": "bdd/packages/selector/src/runtime/session-events.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/session-file-decode.ts",
+      "mirror": "bdd/packages/selector/src/runtime/session-file-decode.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/shallow-tools.ts",
+      "mirror": "bdd/packages/selector/src/runtime/shallow-tools.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/stats-backfill.ts",
+      "mirror": "bdd/packages/selector/src/runtime/stats-backfill.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/stats-db.ts",
+      "mirror": "bdd/packages/selector/src/runtime/stats-db.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/stats-schema.ts",
+      "mirror": "bdd/packages/selector/src/runtime/stats-schema.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/stats-sync.ts",
+      "mirror": "bdd/packages/selector/src/runtime/stats-sync.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tail-trim.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tail-trim.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/token-count.ts",
+      "mirror": "bdd/packages/selector/src/runtime/token-count.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/advisor-prompt.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/advisor-prompt.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/advisor-state.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/advisor-state.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/advisor.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/advisor.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/benefit.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/benefit.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/dedup.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/dedup.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/estimator.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/estimator.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/locator.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/locator.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/read-state.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/read-state.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tokenpilot/sidechannel.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tokenpilot/sidechannel.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/tool-names.ts",
+      "mirror": "bdd/packages/selector/src/runtime/tool-names.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/toolclass.ts",
+      "mirror": "bdd/packages/selector/src/runtime/toolclass.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/triage/masks.ts",
+      "mirror": "bdd/packages/selector/src/runtime/triage/masks.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/triage/shallow.ts",
+      "mirror": "bdd/packages/selector/src/runtime/triage/shallow.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/triage/signals.ts",
+      "mirror": "bdd/packages/selector/src/runtime/triage/signals.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/triage/types.ts",
+      "mirror": "bdd/packages/selector/src/runtime/triage/types.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/card.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/card.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/decide.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/decide.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/delta.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/delta.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/index.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/index.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/noise.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/noise.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/redact.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/redact.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/segments.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/segments.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turntail-index.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turntail-index.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/types.ts",
+      "mirror": "bdd/packages/selector/src/runtime/types.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/value.ts",
+      "mirror": "bdd/packages/selector/src/runtime/value.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/window-source.ts",
+      "mirror": "bdd/packages/selector/src/runtime/window-source.feature"
+    },
+    {
+      "src": "packages/selector/src/settings-bridge.ts",
+      "mirror": "bdd/packages/selector/src/settings-bridge.feature"
+    },
+    {
+      "src": "packages/selector/src/tui-command.ts",
+      "mirror": "bdd/packages/selector/src/tui-command.feature"
+    }
+  ]
+}
