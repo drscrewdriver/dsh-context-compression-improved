@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0 — 2026-12-15
+
+**0.26.0 正式版：把 BDD 影子镜像/锚点与 TDD 引用门禁、CRLF 归一化、retrieve 边界配对、host session 运行时解析与 SessionInstance 注解全部收进正式线；0.25.x 旧版保持原样。**
+
+- 稳定版只做版本/CHANGELOG/生成物与构建同步，业务树与最后一个 rc 一致。
+- latest 指向 0.26.0，rc 线标签留在 0.26.0-rc.26。
+
 ## 0.26.0-rc.26 — 2026-12-15
 
 **测试 helper 新增 SessionInstance 类型别名，advice-never-withholds 与 advisor-invariant 两个 host spec 从静态导入切到运行时 helper 并改用 SessionInstance 注解，修复运行时值不能当类型用的 TS2749；会话行为不变。**
