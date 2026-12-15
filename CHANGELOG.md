@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.26 — 2026-12-15
+
+**测试 helper 新增 SessionInstance 类型别名，advice-never-withholds 与 advisor-invariant 两个 host spec 从静态导入切到运行时 helper 并改用 SessionInstance 注解，修复运行时值不能当类型用的 TS2749；会话行为不变。**
+
+- SessionInstance = InstanceType<SessionRuntimeValues["Session"]>，不静态命名 0.3-only 包。
+- 剩余两个 host spec 的注解与 type import 同步更新，typecheck 测试面恢复绿。
+
 ## 0.26.0-rc.25 — 2026-12-15
 
 **四个宿主 spec 改用运行时探测的 session-values helper，不再静态导入 dsh-session 的值；hosts.mjs 的 peerRange 上界抬到 <0.4.0-0 并经 sync-hosts 下发到根/选择器/清单与 README 管理块。**
