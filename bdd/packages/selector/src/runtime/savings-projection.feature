@@ -5,7 +5,7 @@
 # @bdd-anchor: ProjectedRegistryItem
 # @bdd-anchor: SessionSavingsProjection
 # @bdd-anchor: projectSavingsCore
-# @bdd-hash: 87623b12101b
+# @bdd-hash: 32628b780586
 
 Feature: runtime/savings-projection
   作为本仓维护者

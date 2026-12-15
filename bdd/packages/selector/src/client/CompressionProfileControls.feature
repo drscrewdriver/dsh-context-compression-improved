@@ -4,7 +4,7 @@
 # @bdd-anchor: MonitorPanelControls
 # @bdd-anchor: CodeSkeletonControls
 # @bdd-anchor: SedimentControls
-# @bdd-hash: 9048d4cba45f
+# @bdd-hash: 9deb873ef0bc
 
 Feature: client/CompressionProfileControls
   作为本仓维护者

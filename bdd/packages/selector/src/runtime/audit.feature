@@ -5,7 +5,7 @@
 # @bdd-anchor: CompressionPolicyFrozenAuditRecord
 # @bdd-anchor: CompressionRouteAuditFact
 # @bdd-anchor: CompressionTokenizerAuditFact
-# @bdd-hash: 014d01a021a8
+# @bdd-hash: 598da5cf4152
 
 Feature: runtime/audit
   作为本仓维护者

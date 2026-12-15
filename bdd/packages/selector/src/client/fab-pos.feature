@@ -5,7 +5,7 @@
 # @bdd-anchor: normalizeStored
 # @bdd-anchor: toRatio
 # @bdd-anchor: fromRatio
-# @bdd-hash: d0f9e3e8374e
+# @bdd-hash: cb03d2bed836
 
 Feature: client/fab-pos
   作为本仓维护者

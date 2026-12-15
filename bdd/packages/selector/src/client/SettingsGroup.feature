@@ -1,7 +1,7 @@
 # @bdd-source: packages/selector/src/client/SettingsGroup.tsx
 # @bdd-anchor: SettingsGroupProps
 # @bdd-anchor: SettingsGroup
-# @bdd-hash: 9a2f30721b63
+# @bdd-hash: d651658b242a
 
 Feature: client/SettingsGroup
   作为本仓维护者

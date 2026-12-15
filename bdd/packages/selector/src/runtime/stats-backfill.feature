@@ -5,7 +5,7 @@
 # @bdd-anchor: extractBackfillClaims
 # @bdd-anchor: StatsBackfillPassResult
 # @bdd-anchor: BackfillSessionQueryFace
-# @bdd-hash: 566110ba8156
+# @bdd-hash: ee2fa0ab11bf
 
 Feature: runtime/stats-backfill
   作为本仓维护者

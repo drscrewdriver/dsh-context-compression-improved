@@ -5,7 +5,7 @@
 # @bdd-anchor: canonicalizeForDedupe
 # @bdd-anchor: dedupeHash
 # @bdd-anchor: flattenPlainText
-# @bdd-hash: 4a30e52cb8c4
+# @bdd-hash: 4c949209927a
 
 Feature: runtime/tokenpilot/dedup
   作为本仓维护者

@@ -4,7 +4,7 @@
 # @bdd-anchor: TurnOutcome
 # @bdd-anchor: SedimentOrchestrator
 # @bdd-anchor: estimateTokens
-# @bdd-hash: 444239216567
+# @bdd-hash: 850aff4cf50e
 
 Feature: runtime/sediment
   作为本仓维护者

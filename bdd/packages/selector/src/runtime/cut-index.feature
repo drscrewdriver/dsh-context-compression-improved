@@ -5,7 +5,7 @@
 # @bdd-anchor: readCuts
 # @bdd-anchor: countSedimentCuts
 # @bdd-anchor: MAX_LINES_PER_SESSION
-# @bdd-hash: a1f041e97961
+# @bdd-hash: cbb7b431c831
 
 Feature: runtime/cut-index
   作为本仓维护者

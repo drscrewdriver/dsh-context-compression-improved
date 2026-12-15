@@ -4,7 +4,7 @@
 # @bdd-anchor: TurnSpanOptions
 # @bdd-anchor: planTurnSpan
 # @bdd-anchor: triageSpanBlocks
-# @bdd-hash: d026dfc5b344
+# @bdd-hash: 223ee5fc9b3a
 
 Feature: runtime/sediment-span
   作为本仓维护者

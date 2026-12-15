@@ -5,7 +5,7 @@
 # @bdd-anchor: advisorCandidatePreview
 # @bdd-anchor: collectTailText
 # @bdd-anchor: collectTaskSemantics
-# @bdd-hash: 3628e11c2e0e
+# @bdd-hash: e5f4b6092b7a
 
 Feature: runtime/tokenpilot/advisor
   作为本仓维护者

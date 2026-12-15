@@ -2,7 +2,7 @@
 # @bdd-anchor: name
 # @bdd-anchor: inject
 # @bdd-anchor: apply
-# @bdd-hash: e8a5bdac8ec3
+# @bdd-hash: 537a485e9e1a
 
 Feature: invariant
   作为本仓维护者

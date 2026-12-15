@@ -5,7 +5,7 @@
 # @bdd-anchor: SessionGenerations
 # @bdd-anchor: generationLogFilename
 # @bdd-anchor: parseGenerationLogFilename
-# @bdd-hash: d32f8524e4ab
+# @bdd-hash: c948628ec917
 
 Feature: runtime/session-file-decode
   作为本仓维护者

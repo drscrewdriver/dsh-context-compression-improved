@@ -5,7 +5,7 @@
 # @bdd-anchor: DeepSeekPriceBand
 # @bdd-anchor: DeepSeekPriceApiRoute
 # @bdd-anchor: OfficialDeepSeekModelId
-# @bdd-hash: d5ceedf9771f
+# @bdd-hash: b81ccbf2d10c
 
 Feature: runtime/deepseek-official-pricing
   作为本仓维护者

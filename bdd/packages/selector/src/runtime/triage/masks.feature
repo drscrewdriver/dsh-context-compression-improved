@@ -3,7 +3,7 @@
 # @bdd-anchor: skeletonFromRead
 # @bdd-anchor: isReadToolName
 # @bdd-anchor: isWriteToolName
-# @bdd-hash: eef17e42452f
+# @bdd-hash: 112f8ea0a5a9
 
 Feature: runtime/triage/masks
   作为本仓维护者

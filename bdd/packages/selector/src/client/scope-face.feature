@@ -1,7 +1,7 @@
 # @bdd-source: packages/selector/src/client/scope-face.ts
 # @bdd-anchor: ScopeSnapshot
 # @bdd-anchor: SettingsScope
-# @bdd-hash: 49f7a45fe50d
+# @bdd-hash: 1251e87ae180
 
 Feature: client/scope-face
   作为本仓维护者

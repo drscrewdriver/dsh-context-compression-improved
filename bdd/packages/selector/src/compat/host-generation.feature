@@ -5,7 +5,7 @@
 # @bdd-anchor: noteResolvedSettingsService
 # @bdd-anchor: hostGenerationSnapshot
 # @bdd-anchor: resetHostGenerationCache
-# @bdd-hash: f0171a6147a6
+# @bdd-hash: 8865204a9530
 
 Feature: compat/host-generation
   作为本仓维护者

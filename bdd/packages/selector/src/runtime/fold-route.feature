@@ -2,7 +2,7 @@
 # @bdd-anchor: hasDedicatedFoldRoute
 # @bdd-anchor: resolveFoldChannel
 # @bdd-anchor: foldChannelReady
-# @bdd-hash: 9c66500eb892
+# @bdd-hash: 55207de229cb
 
 Feature: runtime/fold-route
   作为本仓维护者

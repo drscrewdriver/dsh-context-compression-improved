@@ -4,7 +4,7 @@
 # @bdd-anchor: DEFAULT_PTC_COMPRESSION_POLICY
 # @bdd-anchor: CustomPolicyResolutionOptions
 # @bdd-anchor: resolveCustomPolicy
-# @bdd-hash: 0b36b4a1bde4
+# @bdd-hash: 4c74e148394f
 
 Feature: runtime/custom-policy
   作为本仓维护者

@@ -5,7 +5,7 @@
 # @bdd-anchor: SWITCH_SEARCH_APPLICATION_ID
 # @bdd-anchor: STATS_DB_PATH_SEGMENTS
 # @bdd-anchor: StatsClaimKind
-# @bdd-hash: 170c90098efc
+# @bdd-hash: 91691a3c51db
 
 Feature: runtime/stats-schema
   作为本仓维护者

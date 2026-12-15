@@ -5,7 +5,7 @@
 # @bdd-anchor: backoffCooldownMs
 # @bdd-anchor: isCoolingDown
 # @bdd-anchor: buildEstimatorSystemPrompt
-# @bdd-hash: b94aecb8fcce
+# @bdd-hash: d8d8481b1541
 
 Feature: runtime/tokenpilot/estimator
   作为本仓维护者

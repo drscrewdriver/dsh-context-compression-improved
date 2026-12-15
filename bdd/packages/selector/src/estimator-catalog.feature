@@ -5,7 +5,7 @@
 # @bdd-anchor: EstimatorCatalogDeps
 # @bdd-anchor: resolveHostRoute
 # @bdd-anchor: buildEstimatorCatalog
-# @bdd-hash: f2ff0d0ee17c
+# @bdd-hash: e06a8837083d
 
 Feature: estimator-catalog
   作为本仓维护者

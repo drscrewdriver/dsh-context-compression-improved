@@ -3,7 +3,7 @@
 # @bdd-anchor: CommitDecision
 # @bdd-anchor: canCommitNow
 # @bdd-anchor: SedimentClock
-# @bdd-hash: b1b1c143b47f
+# @bdd-hash: 6b4033563eec
 
 Feature: runtime/sediment-clock
   作为本仓维护者

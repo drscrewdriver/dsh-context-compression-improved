@@ -5,7 +5,7 @@
 # @bdd-anchor: deriveAdaptiveTokenBounds
 # @bdd-anchor: ConservativeAdaptiveDecisionInput
 # @bdd-anchor: ConservativeAdaptiveDecision
-# @bdd-hash: 67829bd61061
+# @bdd-hash: 50d53bad4ad2
 
 Feature: runtime/adaptive-cost
   作为本仓维护者
