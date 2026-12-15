@@ -21,6 +21,7 @@ import { buildFoldPrompt, type FoldPrompt } from './fold-router.ts'
 import type { MaskVerdict } from './triage/types.ts'
 import type { SedimentMode, SedimentSettings } from './types.ts'
 import { SedimentFoldBreaker } from './sediment-fold-breaker.ts'
+import { recoverableView } from './retrieve.ts'
 
 /** Minimal append-capable session face (real Session satisfies it). */
 export interface SedimentSession {
@@ -54,6 +55,36 @@ export interface OrchestratorOptions {
 export interface TurnOutcome {
   readonly committed: boolean
   readonly reason: string
+}
+
+/**
+ * The last seq of `[startSeq, endSeq]` that actually carries text.
+ *
+ * A card's pointer promises "the original text is here", so it must name a
+ * RECOVERABLE event. `planTurnSpan` only ever ends on a projected message
+ * surface (it filters `turn/end` out and never sees `step/end`), so today the
+ * span end is already readable — this keeps that property true rather than
+ * assumed, and covers a host that widens the projection later. `undefined`
+ * when the span holds no readable event; the caller keeps `plan.endSeq` then.
+ *
+ * @param events - the raw events of one turn.
+ * @param startSeq - the span's first seq (inclusive).
+ * @param endSeq - the span's last seq (inclusive).
+ * @returns the greatest readable seq inside the span, or `undefined`.
+ */
+export function lastReadableSeq(
+  events: ReadonlyArray<{ seq: number; type: string; data?: Record<string, unknown> }>,
+  startSeq: number,
+  endSeq: number,
+): number | undefined {
+  let best: number | undefined
+  for (const event of events) {
+    const seq = Number(event.seq)
+    if (!Number.isFinite(seq) || seq < startSeq || seq > endSeq) continue
+    if (recoverableView(event as never) === null) continue
+    if (best === undefined || seq > best) best = seq
+  }
+  return best
 }
 
 /** Compiled extra-pattern rules per session settings identity (cheap cache). */
@@ -210,9 +241,10 @@ export class SedimentOrchestrator {
       ...(foldText === undefined ? {} : { foldText }),
       minClosingTokens: settings.minClosingTokens,
       // A card that cannot be opened is a dead end: cite the session and the
-      // span's last seq so the head carries a real recall handle.
+      // span's last READABLE seq so the head carries a handle that resolves
+      // (the span always ends on the turn seam, which has no body of its own).
       sessionId,
-      pointerSeq: plan.endSeq,
+      pointerSeq: lastReadableSeq(rawEvents, plan.startSeq, plan.endSeq) ?? plan.endSeq,
     })
     if (draft === null) {
       this.options.onSkip?.(sessionId, 'tier-skip')
