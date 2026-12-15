@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.20 — 2026-12-15
+
+**package.json 接入 bdd:gen / bdd:check / test:shadow 三个脚本，并修正 pruner/tuning.feature 的一处镜像锚点文字；bdd:check 从本版起成为每版必绿门禁。**
+
+- bdd:gen 运行 gen-bdd-shadow --all，bdd:check 运行 --check，test:shadow 运行 test-shadow --check。
+- test-shadow.mjs 与 allow 清单在下一版 rc.21 补齐。
+
 ## 0.26.0-rc.19 — 2026-12-15
 
 **新增 runtime/gap-runtime-core.spec.ts：锁定 tool-names 常量、ptc-disclosure 回收阈值、digest command-port 会话与回合辅助函数、pruner/tuning 字面量与设置桥在两类路由前缀下的行为。**

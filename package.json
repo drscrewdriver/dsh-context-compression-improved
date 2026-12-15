@@ -1,6 +1,6 @@
 {
   "name": "dsh-context-compression-improved",
-  "version": "0.26.0-rc.19",
+  "version": "0.26.0-rc.20",
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "tag": "latest"
