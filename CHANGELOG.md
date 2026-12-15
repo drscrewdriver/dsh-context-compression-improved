@@ -6,6 +6,14 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.16 — 2026-12-15
+
+**新增 packages/selector/tests/runtime/bdd-anchors.spec.ts：四条断言锁定 manifest 与源码 1:1、镜像头部合法且 @bdd-hash 与源码指纹一致、@bdd-source 指向真实文件、bdd/ 下没有孤儿镜像。**
+
+- 锚点测试对 manifest、镜像头与源码逐项比对，防止影子树漂移。
+- 先把 15 个 LF 源文件的镜像按索引提交字节重算（Windows 工作树 CRLF 与 CI LF 检出不一致），同版内修正指纹。
+- CRLF 归一化在 rc.22 到来前先以当前指纹口径落地。
+
 ## 0.26.0-rc.15 — 2026-12-15
 
 **BDD 影子镜像第 15/15 批：把 manifest 中本批 9 个源码的 Gherkin 影子文件写入 bdd/，每个镜像带 @bdd-source 来源与 @bdd-hash 内容指纹，覆盖范围按 manifest 排序切片。**
