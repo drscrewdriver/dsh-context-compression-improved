@@ -6,6 +6,12 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.25.0 (2026-12-15)
+
+> 预发布 `0.25.0-rc.1` 同内容转正式（release CI 绿）。宿主上界 `>=0.1.0-rc.2 <0.4.0-0`。
+
+- **⚠️ MODEL-FACING TEXT CHANGE** turn 尾卡（`runtime/turn-tail/card.ts`）与沉降发布面（`runtime/sediment-publish.ts`）随吸纳批次改变模型可见文本；边界事件改判见 0.24.2 节。
+
 ## 0.25.0-rc.1 (2026-12-15)
 
 > 合并 `release/0.24.2` 线（0.24.2–0.24.5 的边界事件改判与 0.3 线测试适配）后的统一预发布，并承载 main 的 0.24.0-rc.1 吸纳批次（R2/R1/R6/R3/R4）。宿主上界统一为 `>=0.1.0-rc.2 <0.4.0-0`。
