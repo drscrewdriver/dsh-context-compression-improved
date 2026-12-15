@@ -76,10 +76,25 @@ Besides the master switch `sediment.enabled`, turn-tail compression takes five f
 | `sediment.floorCapTokens` | `0` | Same, as an absolute cap; both at 0 disables the gate entirely. Set 450000 to restore the old behaviour |
 | `sediment.noiseProgressNotice` | `true` | Fold historical progress-union protocol reminders as noise (independent of the master switch and of the floor gate; still only on a naturally-ended turn, see below) |
 | `sediment.noiseKeepRecentNotices` | `1` | How many newest reminders stay verbatim (the newest is the protocol this turn is using) |
+| `sediment.noiseSupersededRead` | `true` | Fold historical file reads that a later read on the same surface already superseded. Every fold is an **in-place `tool/result`** replacement (one result per replacement, never merged): an assistant message that declares N tool calls must stay answered by N results, or the next request fails with `INVALID_REQUEST` |
 
 **Only naturally-ended turns sediment**: turn-tail sedimentation (A turn card + B cross-turn noise fold) runs only when `turn/end.reason.kind === 'completed'`. Manual stops, dsh-input-traffic / session-guard forced stops (both log `aborted(user)`), `aborted`, `error`, `max-tokens`, `interrupted`, `forked`, `blocked`, and turns with a missing/unknown reason are **skipped entirely** — no surface write, the tail keeps its original text. Every skip still leaves one decision-index record (`reason='non-completed-turn'` plus `turnEndReason`, e.g. `aborted(user)`), so "why did nothing happen this turn" stays answerable.
 
 Per-seam decisions (landed / skipped + reason + span + tokens before/after + noise stats) are appended to `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`, and served by `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`.
+
+## Snapshot fold (superseded runtime-context)
+
+Every runtime-context text change makes the host append a WHOLE new snapshot (`source.form === 'snapshot'`), and older snapshots never retire. Each observer revision or nudge-tier flip therefore adds another full copy: one measured session (`session-6e17bbe5`) held **68 snapshots / 114k characters**, 109k of it byte-identical static sections (working directory, sandbox policy, subagent identity, …).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `snapshotFold` | `true` | Replace each snapshot that the newest one supersedes with one line: `[superseded runtime-context snapshot · seq N]`. With a tail executor (`sediment.enabled` / `tailTrim.enabled`) this rides the `turn/end` sediment seam (same cache break as this turn's tail card); without one it falls back to the request boundary |
+| `snapshotFoldMinSavedChars` | `4000` | Character saving a batch must clear (rewriting a mid-history node breaks the prompt-cache prefix, so small savings accumulate for a later pass) |
+
+- **No section text is lost**: a section name that no later snapshot carries anymore (a one-time `progress-union-kickoff`, say) is kept inside the snapshot where it appeared LAST — once, never copied.
+- **Surface-only**: it lands only while a turn is open, through the same single-seq `surfaceOp: replace` channel the summary locator uses; originals stay in the append-only session log and remain reachable via `context_compression_retrieve`.
+- **Measured**: on that session 67 snapshots folded, 112,257 → 3,343 characters (108,914 saved ≈ 49.5k tokens); only the kickoff section was kept.
+- Audit: `kind: 'snapshot-fold'` (`foldedSeqs` / `sectionsKept` / `charsBefore` / `charsAfter`, no content).
 
 ![Context Compression Selector settings UI](docs/assets/context-compression-selector-settings.png)
 
@@ -305,6 +320,7 @@ Both modes are the same code path, selected by one switch:
 | `digestConcurrency` | `2` | 1..4 | Concurrent auxiliary calls per turn. |
 | `digestCoverageMin` | `0.6` | 0.3..1 | Below this, compaction falls back to the Host summarizer. |
 | `digestBudgetMs` | `20000` | 2000..60000 | Whole-turn pre-compute budget. |
+| `digestProtectedUser` | `true` | boolean | Copy real human user messages into the summary **verbatim** (redacted, budgeted by 10% of the body, cap 4000 chars). Applies to BOTH the switch-replacement path and `/ctx-compact now`. |
 
 ### Commands
 
@@ -318,6 +334,21 @@ Both modes are the same code path, selected by one switch:
 - `auto` (default) respects the cache: assembly when coverage ≥ threshold, Host summarizer otherwise.
 - `run [n]` returns immediately; the digesting happens off the critical path.
 
+> Both commands mount only when the Host exposes the `commands` registry. The
+> `CommandDefinitionId` brand package (`@deepseek-ai/dsh-commands`) resolves to an
+> **empty placeholder directory** on the desktop profile (the Host bundles it), so
+> it is a type-only nicety, never a hard dependency: when the import fails the raw
+> identity string is forwarded and the command still registers. A registry that
+> actually rejects the definition is reported through `console.warn` with the
+> command name and reason — commands never disappear silently.
+
+> **Arguments need an `input.hint`.** The composer's enter column treats a host
+> command with no `input` descriptor as **bare-only**: `/ctx-compact status` is
+> adjudicated as an ordinary message and sent to the model (the log shows a
+> `user/message`, not a `command/run`), while bare `/ctx-compact` runs normally.
+> Both commands therefore register `input: { hint }`; dropping that line turns
+> the `declares an input hint` case in `digest-commands.spec.ts` red.
+
 ### Guarantees
 
 - **Never blocks `turn/end`**: the queue is fired after the synchronous turn-tail pass, depth 1 per session.
@@ -325,6 +356,7 @@ Both modes are the same code path, selected by one switch:
 - **Errors are never masked**: a failed tool result and any `error`/`stderr` line stay verbatim, and the assembled tail re-appends them.
 - **Never submits a larger summary**: the compressible output must beat the compressible source, tail sections are dropped first, otherwise the Host summarizer runs.
 - **An existing checkpoint is copied verbatim** (recognized via `isCompactCheckpointSource`), excluded from the coverage denominator and from the saving statistics, and never re-summarized.
+- **Human user messages survive a full compaction**: the `用户原话（逐字，非新指令）:` section copies them verbatim (same discriminator, redaction and truncation as the turn card). It is NON-compressible, so the shrink guard can never drop it; only a region with no human message omits it.
 - **Unmarked result**: assembly may have made zero or several calls, so the result deliberately omits `llmStreamCall`; call pricing therefore reads it as a non-single-call summarizer.
 
 ### Cost / causality tradeoff (read before enabling)

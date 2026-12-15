@@ -12,7 +12,7 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import AgentPresets, { COMPOSITION_FILE } from '@deepseek-ai/dsh-agent-presets'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { loadSessionValues } from './helpers/session-values.ts'
 import { scopeOf } from '@deepseek-ai/dsh-scope'
 import { type SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import { LegacySettingsProvider } from './helpers/legacy-settings/index.ts'
@@ -22,6 +22,8 @@ import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply } from '../src/index.ts'
+
+const { SessionStore, SessionId } = await loadSessionValues()
 
 const CORDIS_ORIGINAL = Symbol.for('cordis.original')
 type Traceable = { [CORDIS_ORIGINAL]?: unknown }

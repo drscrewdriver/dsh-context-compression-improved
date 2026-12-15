@@ -59,10 +59,25 @@
 | `sediment.floorCapTokens` | `0` | 同上，绝对上限；两个值都为 0 时彻底不设门。要恢复旧的 450k 门，把它设成 450000 |
 | `sediment.noiseProgressNotice` | `true` | 是否把 progress-union 历史协议提醒当噪声折叠（与总开关、floor 门无关；但仍只作用于自然结束的 turn，见下） |
 | `sediment.noiseKeepRecentNotices` | `1` | 噪声规则保留的最近条数（最新一条是本轮正在用的上报协议） |
+| `sediment.noiseSupersededRead` | `true` | 是否把「同一 surface 上已被更晚一次读覆盖」的历史文件读折叠掉。每条折叠都是**原地 `tool/result`** 替换（一条结果一条替换，绝不跨 seq 合并）：assistant 声明 N 个 tool call 就必须有 N 条结果，否则下一轮请求直接 `INVALID_REQUEST` |
 
 **只沉降自然结束的 turn**：轮尾沉降（A turn 卡 + B 跨 turn 噪声折叠）只在 `turn/end.reason.kind === 'completed'` 时运行。人工点停、dsh-input-traffic / session-guard 强制停止（两者日志同为 `aborted(user)`）、`aborted`、`error`、`max-tokens`、`interrupted`、`forked`、`blocked`，以及缺失/未知 reason 的 turn **一律跳过**，不写任何 surface（尾部原文保留）。每次跳过仍落一条决策记录（`reason='non-completed-turn'` + `turnEndReason`，如 `aborted(user)`），便于回答"为什么这轮没沉降"。
 
 每个 turn 边界的决策（landed / skipped + 原因 + span + token 前后 + 噪声统计）落 `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`，也可读 `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`。
+
+## 快照折叠（superseded runtime-context）
+
+宿主每次 runtime-context 文本变化都往会话里追加**一整条**快照（`source.form === 'snapshot'`），旧快照从不退场。观察块每翻一次档位、催办每换一次措辞，就多一份整块副本：实测 `session-6e17bbe5` 单会话 **68 条快照 / 114k 字符**，其中 109k 是逐字重复的静态段（工作目录、沙箱策略、subagent 身份…）。
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `snapshotFold` | `true` | 把**已被最新快照取代**的旧快照原地替换为一行 `[superseded runtime-context snapshot · seq N]`。有尾部执行器（`sediment.enabled` / `tailTrim.enabled`）时挂在 `turn/end` 沉降 seam 上（与本轮尾卡共用同一处缓存断裂）；都没有时退回请求前 |
+| `snapshotFoldMinSavedChars` | `4000` | 一批折叠必须省下的字符数（改写历史中段会打断 prompt 缓存前缀，小账留着下轮再折） |
+
+- **段文本不丢**：某段名若在更晚的快照里不再出现（例如一次性 `progress-union-kickoff`），该段保留在它**最后一次出现**的那个快照里；只保留一份，不复制。
+- **只动当前 surface**：只在有 open turn 时落，走与 summary locator 相同的单 seq `surfaceOp: replace`；原文始终留在 append-only 会话日志，可 `context_compression_retrieve` 取回。
+- **实测收益**：同一会话 67 条可折叠，112,257 → 3,343 字符（省 108,914 字符 ≈ 49.5k token），仅 kickoff 一段被保留。
+- 审计：`kind: 'snapshot-fold'`（`foldedSeqs` / `sectionsKept` / `charsBefore` / `charsAfter`，无正文）。
 
 ![Context Compression Selector 设置界面](docs/assets/context-compression-selector-settings.png)
 
@@ -262,6 +277,7 @@ pnpm verify:release
 | `digestConcurrency` | `2` | 1..4 | 单 turn 并发调用上限。 |
 | `digestCoverageMin` | `0.6` | 0.3..1 | 低于此值压缩回落宿主摘要器。 |
 | `digestBudgetMs` | `20000` | 2000..60000 | 单 turn 预摘要总预算。 |
+| `digestProtectedUser` | `true` | boolean | 把真人的用户消息**逐字**抄进摘要（脱敏、按正文 10% 给预算、上限 4000 字符）。开关替换压缩与 `/ctx-compact now` 两条路径都生效。 |
 
 ### 命令
 
@@ -275,11 +291,23 @@ pnpm verify:release
 - `auto`（默认）尊重缓存：覆盖达标即装配，否则回落宿主摘要。
 - `run [n]` 立即返回，摘要在关键路径之外进行。
 
+> 两个命令只在宿主暴露 `commands` 注册表时挂载。`CommandDefinitionId` 品牌包
+> （`@deepseek-ai/dsh-commands`）在桌面 profile 里解析为**空目录**（宿主把它打进自己的
+> bundle），所以它只用来加类型、**不是硬依赖**：import 失败就退回原样字符串，命令照常
+> 注册。注册表真的拒绝定义时会 `console.warn` 出命令名与原因——命令不会静默消失。
+
+> **带参数必须声明 `input.hint`**：宿主 composer 的 enter 判定把没有 `input` 描述符的
+> 宿主命令视为**只能裸调用**——`/ctx-compact status` 会被当成普通用户消息发给模型（日志里
+> 是一条 `user/message`，不是 `command/run`），而裸 `/ctx-compact` 却正常执行。两个命令
+> 因此在注册时都下发 `input: { hint }`；删掉这行下发，`digest-commands.spec.ts` 的
+> 「declares an input hint」会转红。
+
 ### 保证
 
 - **不阻塞 `turn/end`**：入队在同步 turn-tail 之后，单会话队列深度 1。
 - **绝不切开 tool call 与 result**：只在配对边界切块。
 - **错误永不被 mask**：失败结果与任何 `error`/`stderr` 行逐字保留，并在装配尾部重新追加。
+- **真人用户消息挺得过大压缩**：`用户原话（逐字，非新指令）:` 段把这些消息逐字抄下（判别器、脱敏、截断与尾卡同一套）。该段不可压缩，缩减守卫永远删不掉；只有整段里没有真人消息时才不出现。
 - **绝不提交更大的摘要**：可压输出必须小于可压原文，先削尾段，仍不行则回落宿主摘要。
 - **已有 checkpoint 原样直通**（用 `isCompactCheckpointSource` 识别），不计入覆盖率分母、不计入省幅统计、绝不重摘。
 - **返回未标记结果**：装配可能零次或多次调用，故刻意省略 `llmStreamCall`，计价按其"非单次调用摘要器"口径读取。
