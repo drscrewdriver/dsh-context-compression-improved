@@ -6,6 +6,14 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.0 — 2026-12-15
+
+**新增 scripts/gen-bdd-shadow.mjs 生成器与 143 项 bdd-shadow.json 清单：从 packages/selector/src 的每个源码派生 Gherkin 影子镜像与锚点指纹，镜像在 rc.1-rc.15 分批落地，本版暂不接 bdd:check 门禁，源码与清单先独立成版。**
+
+- **⚠️ MODEL-FACING TEXT CHANGE** 基线已含的 turn 尾卡与沉降发布面随旧线带入本版线（旧 tag 到本提交的 diff 仍覆盖它们）；本 rc 本身只新增生成器与清单，不再改动模型所见文本。
+- 生成器支持 --init / --all / --src / --check，并在指纹里归一 STAR_VERSION 字面量。
+- manifest 列出 143 个源码↔镜像对与 expect 计数；影子镜像文件本身尚未入库。
+
 ## 0.24.0-rc.1 (2026-12-17)
 
 > CCI 外源吸纳批次（plan `cci-absorb-2026-12`）：R2 用户原话逐字保护、R1 窗口情报、R6 rich block 降级、R3 模型面向标记、R4 确定性效率门禁。本 rc 一次性承载全部四项：计划里的 `0.23.0-rc.1`（只含 R2）与 `0.23.0`（转正）两个里程碑号已跳过——功能在同一个提交里落地，按 rc 拆号会让 CHANGELOG 与代码不符，故中间版本只走 `rc` 通道，`latest` 保持 `0.22.2` 不动，直到 `0.24.0` 转正。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`（`rc` 标签回退用 `npm dist-tag add dsh-context-compression-improved@<上一个 rc> rc`），并把桌面 profile 钉回 `0.22.2`（`npm view dsh-context-compression-improved@0.22.2 version` 可定位）。
