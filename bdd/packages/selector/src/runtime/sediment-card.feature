@@ -4,7 +4,7 @@
 # @bdd-anchor: decideNarrativeTier
 # @bdd-anchor: buildTurnCard
 # @bdd-anchor: renderTurnCard
-# @bdd-hash: 8ff47ac341a9
+# @bdd-hash: c03568957f26
 
 Feature: runtime/sediment-card
   作为本仓维护者

@@ -1,7 +1,7 @@
 # @bdd-source: packages/selector/src/client/path-ops.ts
 # @bdd-anchor: PathOp
 # @bdd-anchor: applyPathOps
-# @bdd-hash: e39deb41fc16
+# @bdd-hash: 6ca069edbeee
 
 Feature: client/path-ops
   作为本仓维护者

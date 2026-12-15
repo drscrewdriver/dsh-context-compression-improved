@@ -5,7 +5,7 @@
 # @bdd-anchor: AdvisorFailures
 # @bdd-anchor: AdvisorState
 # @bdd-anchor: ADVISOR_SCORES_LIMIT
-# @bdd-hash: 2fc8a7218a48
+# @bdd-hash: 6f725be254cc
 
 Feature: runtime/tokenpilot/advisor-state
   作为本仓维护者

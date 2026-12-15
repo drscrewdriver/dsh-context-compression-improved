@@ -1,7 +1,7 @@
 # @bdd-source: packages/selector/src/runtime/ptc-disclosure.ts
 # @bdd-anchor: DisclosurePolicy
 # @bdd-anchor: effectiveMinReclaim
-# @bdd-hash: 19287377925e
+# @bdd-hash: ecb6168bcaf3
 
 Feature: runtime/ptc-disclosure
   作为本仓维护者

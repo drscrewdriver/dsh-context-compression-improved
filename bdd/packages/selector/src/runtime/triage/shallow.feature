@@ -5,7 +5,7 @@
 # @bdd-anchor: classifyShallowSample
 # @bdd-anchor: ReadPairSide
 # @bdd-anchor: DiscardGuardInput
-# @bdd-hash: fa0aaaac1e53
+# @bdd-hash: da4f15eaa343
 
 Feature: runtime/triage/shallow
   作为本仓维护者

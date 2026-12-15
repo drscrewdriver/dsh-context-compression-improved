@@ -5,7 +5,7 @@
 # @bdd-anchor: buildShallowView
 # @bdd-anchor: parseReadCoverage
 # @bdd-anchor: installShallowTools
-# @bdd-hash: c5e9706616d6
+# @bdd-hash: 99c7c0997fb1
 
 Feature: runtime/shallow-tools
   作为本仓维护者

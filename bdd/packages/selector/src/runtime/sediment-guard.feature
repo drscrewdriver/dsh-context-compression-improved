@@ -5,7 +5,7 @@
 # @bdd-anchor: readStateBlind
 # @bdd-anchor: NetSample
 # @bdd-anchor: FeedbackLoop
-# @bdd-hash: 120fecaf5b6f
+# @bdd-hash: ac0d49a9bc1d
 
 Feature: runtime/sediment-guard
   作为本仓维护者

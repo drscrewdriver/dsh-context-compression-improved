@@ -5,7 +5,7 @@
 # @bdd-anchor: getStatsActiveSessionId
 # @bdd-anchor: claimFromLand
 # @bdd-anchor: reclaimFromTailTrim
-# @bdd-hash: d1b626da48cb
+# @bdd-hash: f33d170d7e4d
 
 Feature: runtime/stats-sync
   作为本仓维护者

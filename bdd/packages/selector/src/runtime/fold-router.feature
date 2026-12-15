@@ -5,7 +5,7 @@
 # @bdd-anchor: FOLD_MAX_TOKENS
 # @bdd-anchor: foldTier
 # @bdd-anchor: FoldPrompt
-# @bdd-hash: 14fd25a57065
+# @bdd-hash: 3ab507e9f8ac
 
 Feature: runtime/fold-router
   作为本仓维护者

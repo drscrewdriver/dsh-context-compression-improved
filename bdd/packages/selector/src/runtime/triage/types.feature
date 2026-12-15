@@ -5,7 +5,7 @@
 # @bdd-anchor: MaskVerdict
 # @bdd-anchor: NarrativeSpan
 # @bdd-anchor: TriageResult
-# @bdd-hash: 71a7290e46d2
+# @bdd-hash: 3e137d33376a
 
 Feature: runtime/triage/types
   作为本仓维护者

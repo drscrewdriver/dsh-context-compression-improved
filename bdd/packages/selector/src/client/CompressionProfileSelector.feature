@@ -4,7 +4,7 @@
 # @bdd-anchor: CompressionSelectorInjected
 # @bdd-anchor: CompressionProfileSelectorProps
 # @bdd-anchor: CompressionProfileSelector
-# @bdd-hash: ba3616266379
+# @bdd-hash: 7572a7a90471
 
 Feature: client/CompressionProfileSelector
   作为本仓维护者

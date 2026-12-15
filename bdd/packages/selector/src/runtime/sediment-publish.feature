@@ -5,7 +5,7 @@
 # @bdd-anchor: publishSettledCard
 # @bdd-anchor: publishTextOverSpan
 # @bdd-anchor: publishNoiseStub
-# @bdd-hash: c84407c737e2
+# @bdd-hash: 912fa1ca83bd
 
 Feature: runtime/sediment-publish
   作为本仓维护者

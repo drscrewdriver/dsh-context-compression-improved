@@ -5,7 +5,7 @@
 # @bdd-anchor: StatsClaimRow
 # @bdd-anchor: StatsBasisTotals
 # @bdd-anchor: StatsSessionAggregate
-# @bdd-hash: 9e63f7cbf9f9
+# @bdd-hash: ea8cf664cc71
 
 Feature: runtime/stats-db
   作为本仓维护者

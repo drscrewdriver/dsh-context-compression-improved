@@ -1,7 +1,7 @@
 # @bdd-source: packages/selector/src/client/EstimatorControls.tsx
 # @bdd-anchor: EstimatorInactiveNotice
 # @bdd-anchor: EstimatorControls
-# @bdd-hash: 6d712de53ef2
+# @bdd-hash: d580a7c6d668
 
 Feature: client/EstimatorControls
   作为本仓维护者

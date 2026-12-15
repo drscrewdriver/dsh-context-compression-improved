@@ -5,7 +5,7 @@
 # @bdd-anchor: MergePlan
 # @bdd-anchor: planCardMerge
 # @bdd-anchor: decodeCardMergeSettings
-# @bdd-hash: c50df2897216
+# @bdd-hash: bd9e8b3218eb
 
 Feature: runtime/card-merge
   作为本仓维护者

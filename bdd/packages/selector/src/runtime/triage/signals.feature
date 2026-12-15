@@ -5,7 +5,7 @@
 # @bdd-anchor: blockFailureVerdict
 # @bdd-anchor: LinePoolContext
 # @bdd-anchor: linePool
-# @bdd-hash: e075a442cb74
+# @bdd-hash: 96bd03a01621
 
 Feature: runtime/triage/signals
   作为本仓维护者

@@ -2,7 +2,7 @@
 # @bdd-anchor: checkNetGain
 # @bdd-anchor: computeNetGain
 # @bdd-anchor: CARD_OVERHEAD_TOKENS
-# @bdd-hash: d4b2fe18fe16
+# @bdd-hash: 156bc382db53
 
 Feature: runtime/netgain
   作为本仓维护者

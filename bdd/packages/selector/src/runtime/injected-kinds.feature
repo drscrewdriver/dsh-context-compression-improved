@@ -2,7 +2,7 @@
 # @bdd-anchor: INJECTED_SOURCE_KINDS
 # @bdd-anchor: isRealUserBoundary
 # @bdd-anchor: isInjectedMessage
-# @bdd-hash: 67ffa5c8663f
+# @bdd-hash: ce182e6eb0b4
 
 Feature: runtime/injected-kinds
   作为本仓维护者

@@ -3,7 +3,7 @@
 # @bdd-anchor: RuntimeToolName
 # @bdd-anchor: CODE_MODE_OMNIBUS_TOOL_NAMES
 # @bdd-anchor: PTC_BINDING_NOTE
-# @bdd-hash: 103d7c03e7da
+# @bdd-hash: 0963b60bfe73
 
 Feature: runtime/tool-names
   作为本仓维护者

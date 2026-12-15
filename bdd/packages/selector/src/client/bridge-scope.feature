@@ -1,7 +1,7 @@
 # @bdd-source: packages/selector/src/client/bridge-scope.ts
 # @bdd-anchor: BridgeScope
 # @bdd-anchor: createBridgeScope
-# @bdd-hash: 5fc7fdf13264
+# @bdd-hash: e58c433acc22
 
 Feature: client/bridge-scope
   作为本仓维护者
