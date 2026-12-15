@@ -6,6 +6,14 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.24 — 2026-12-15
+
+**retrieve 边界事件现在返回配对正文：新增 retrieve-redirect.ts，调整 retrieve.ts 与 sediment.ts 的边界判定位点，并补充 3 个测试、对应影子镜像与第 144 条 manifest 条目；lib/pruner.js 同步重建。**
+
+- **⚠️ MODEL-FACING TEXT CHANGE** retrieve 在 ref 落在边界事件时改判到配对正文，模型看到的取回文本随之变化。
+- 新增 retrieve-redirect.ts 及镜像、bdd-shadow.json 增第 144 条目并同步 expect 计数。
+- lib/pruner.js 跟随源码重建并随切片提交。
+
 ## 0.26.0-rc.23 — 2026-12-15
 
 **scripts/turntail-replay.mjs 删除 #15 遗留的未使用绑定，脚本行为不变，lint 面保持干净；该改动是 stabilize 前的一处脚本清理。**
