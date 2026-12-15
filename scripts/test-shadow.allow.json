@@ -1,0 +1,6 @@
+[
+  {
+    "src": "packages/selector/src/client/star-row-copy.ts",
+    "reason": "prebuild 生成物：scripts/star-version.mjs 每次构建重写，断言应钉在生成器与产物消费者上，不在这里重复"
+  }
+]
