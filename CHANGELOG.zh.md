@@ -1,5 +1,25 @@
 # 更新日志（fork 新增条目）
 
+## 0.25.0-rc.1（2026-12-15）
+
+- 合并 `release/0.24.2` 线的 0.24.2–0.24.5（边界事件改判、0.3 线测试适配），宿主上界统一为 `>=0.1.0-rc.2 <0.4.0-0`。详细条目见英文 CHANGELOG。
+
+## 0.24.2（2026-12-13）
+
+### 变更
+
+- **⚠️ MODEL-FACING TEXT CHANGE** `context_compression_retrieve` 在边界事件上不再报死胡同（契约变更）：ref 落在 `tool/call` 时改服务**配对** `tool/result` 的正文（按 callId 匹配，多命中取 seq 最小），结果头新增 `redirected-from:` / `redirected-to:` 两行、`note:` 一句说明；`turn/start` / `step/start` / `step/end` / `turn/end` 等结构事件改服务**同 turn** 最近的可读事件（先向后再向前）。**不做相邻 seq 猜测**：callId 缺失、或同 turn 内没有可读事件时，仍抛原 `classifyRefusal`（文案逐字不变）。`ref` / `fileStem` / `savingsSeq` / `savingsNote` 仍按模型传入的原始 seq 归账，改判不产生第二本账。
+
+## 0.24.1（2026-12-13）
+
+### 修复
+
+- **⚠️ MODEL-FACING TEXT CHANGE** —— **噪声折叠用 `user/message` 顶替了 `tool/result`，打断 tool-call 配对（CCI#15）。** `superseded-read` 规则和历史协议提醒共用同一条发布路径，于是被折叠的历史读在 surface 上留下一个 `user/message` 标记，而那个位置原本是 `tool/result`。assistant 声明 N 个 tool call 后，surface 上只剩 N-1 条结果，下一轮请求直接 `INVALID_REQUEST: DeepSeek Messages tool calls need immediate results`。同一条故障还有第二条路：连续被折叠的多个读被**合并成一条**替换，M 条结果只剩 1 条。
+- 修法：`NoiseRule` 增加 `replacementKind` 与 `mergeRuns`。`superseded-read` 是 `tool-result` + `mergeRuns: false`；`progress-notice` 保持 `user-message` + `mergeRuns: true`，**逐字不变**。`publishToolResultStub` 从原始事件克隆（`turn` / `step` / `message.toolCallId` / `isError`，整条三轴都走 `viewToolResult`），只替换正文，于是那个 call 依然有结果。
+- 断言：规则层 3 例（类型 + 不合并 + 三条相邻结果得三条命中）、发布器 4 例（manifest 形状、四字段保真、manifest 被拒、替换被拒）、执行器 1 例直接驱动 `planAndPublishTurnTail`（两次替换、都是 `tool/result`、call id 各不相同），外加回放新增一条不变式——折叠过的读位置上出现 `user/message` 即判红。红绿自证：把 `replacementKind` 改回 `user-message` 红 3 例；把 `mergeRuns` 改回 `true` 同样红 3 例。全量：146 文件 / 1416 通过、1 跳过。
+- `scripts/noise-damage-scan.mjs`（只读、零写入）：把 assistant 声明的 tool-call id 与 surface 做配对，报出所有「本插件写的 `user/message` 占据了缺失的 `tool/result` 位置」的点。发现 0 条退出 0、≥1 条退出 1，支持 `--json`。本机实测：636 个会话文件 0 条；手工 fixture 报 1 条并退出 1。
+- 已落地的损坏会话**不自动改写**——只做只读检测（修复另开）。
+
 ## 0.22.2（2026-12-10，include 1.2.0 线适配）
 
 > 修复：在 include 1.2.0 线上插件根本加载不起来（issue #14）。peer 区间本来就是对的，缺的是对宿主自有 YAML 方言与 `applyEntryPatches` 新返回形状的适配。

@@ -4,7 +4,7 @@
  * event reader is NEVER invoked — no accumulation, no card, no append.
  */
 import { describe, expect, it } from 'vitest'
-import { SedimentOrchestrator, type OrchestratorOptions, type SedimentSession } from '../../src/runtime/sediment.ts'
+import { SedimentOrchestrator, lastReadableSeq, type OrchestratorOptions, type SedimentSession } from '../../src/runtime/sediment.ts'
 import { DEFAULT_SEDIMENT_SETTINGS } from '../../src/runtime/config.ts'
 import type { SedimentSettings } from '../../src/runtime/types.ts'
 
@@ -76,6 +76,30 @@ function harness(settings: SedimentSettings | undefined, tailTokens = 10, events
 }
 
 const ON: SedimentSettings = { ...DEFAULT_SEDIMENT_SETTINGS, enabled: true, mode: 'llm-first', foldMode: 'direct', minClosingTokens: 40 }
+
+describe('lastReadableSeq keeps the card pointer on a real body', () => {
+  const events = [
+    { seq: 3, type: 'tool/result', data: { message: { toolCallId: 'c1', content: [{ type: 'text', text: 'body' }] } } },
+    { seq: 4, type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'closing' }] } } },
+    { seq: 5, type: 'step/end', data: {} },
+    { seq: 6, type: 'turn/end', data: { reason: { kind: 'completed' } } },
+  ]
+
+  it('walks back past a structural tail to the last readable seq', () => {
+    expect(lastReadableSeq(events, 3, 6)).toBe(4)
+  })
+
+  it('ignores events outside the span', () => {
+    expect(lastReadableSeq(events, 3, 3)).toBe(3)
+    expect(lastReadableSeq(events, 4, 5)).toBe(4)
+    expect(lastReadableSeq(events, 5, 6)).toBeUndefined()
+  })
+
+  it('reports undefined when the span holds no body (caller keeps plan.endSeq)', () => {
+    expect(lastReadableSeq([{ seq: 9, type: 'step/end', data: {} }], 1, 9)).toBeUndefined()
+    expect(lastReadableSeq([], 1, 9)).toBeUndefined()
+  })
+})
 
 describe('SedimentOrchestrator (T3.6)', () => {
   it('disabled settings short-circuit BEFORE touching events (M1 structural)', async () => {

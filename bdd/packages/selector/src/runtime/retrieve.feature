@@ -2,10 +2,10 @@
 # @bdd-anchor: name
 # @bdd-anchor: inject
 # @bdd-anchor: Config
+# @bdd-anchor: TEXT_EVENT_TYPES
 # @bdd-anchor: MatchMode
 # @bdd-anchor: Selection
-# @bdd-anchor: installContextCompressionRetrieve
-# @bdd-hash: 0ef821276660
+# @bdd-hash: dff7157bcf3c
 
 Feature: runtime/retrieve
   作为本仓维护者
@@ -14,7 +14,7 @@ Feature: runtime/retrieve
 
   Scenario: 【现状】runtime/retrieve 的导出面与锚点一致
     Given 源码文件 "packages/selector/src/runtime/retrieve.ts" 存在于当前工作树
-    And 其导出面包含 `name`、`inject`、`Config`、`MatchMode`、`Selection`、`installContextCompressionRetrieve`
+    And 其导出面包含 `name`、`inject`、`Config`、`TEXT_EVENT_TYPES`、`MatchMode`、`Selection`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/packages/selector/src/runtime/retrieve.feature 的锚点与源码导出一一对应
 

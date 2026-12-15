@@ -13,7 +13,7 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import AgentPresets from '@deepseek-ai/dsh-agent-presets'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import { loadSessionValues } from './helpers/session-values.ts'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
@@ -35,6 +35,8 @@ import type {
   OverlayableAgentPresets,
   PresetOverlayMetadataIo,
 } from '../src/preset-overlay.ts'
+
+const { SessionStore } = await loadSessionValues()
 
 // 0.1.5 removed the settingsNamespace() wrapper; namespaces are validated at runtime.
 const nsBrand = (value: string): SettingsNamespace => value as unknown as SettingsNamespace

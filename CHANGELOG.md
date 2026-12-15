@@ -6,6 +6,45 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.25.0-rc.1 (2026-12-15)
+
+> 合并 `release/0.24.2` 线（0.24.2–0.24.5 的边界事件改判与 0.3 线测试适配）后的统一预发布，并承载 main 的 0.24.0-rc.1 吸纳批次（R2/R1/R6/R3/R4）。宿主上界统一为 `>=0.1.0-rc.2 <0.4.0-0`。
+
+- **⚠️ MODEL-FACING TEXT CHANGE** turn 尾卡（`runtime/turn-tail/card.ts`）与沉降发布面（`runtime/sediment-publish.ts`）随 0.24.0-rc.1 吸纳批次改变模型可见文本；边界事件改判见下方 0.24.2 节。
+
+## 0.24.5 (2026-12-14)
+
+**重打 0.24.5：0.24.4 的 tag CI 止于测试 helper 的 Session 类型注解。**
+
+- packages/selector/tests/helpers/session-values.ts：新增导出 type SessionInstance = InstanceType<SessionRuntimeValues['Session']>。
+- 两个 spec 里 `session: Session` 的注解改为 `SessionInstance` 并补 type import：Session 是运行时值，不能当类型用（TS2749）。
+- 0.24.3 引入该 helper 时就带进了这 4 处 TS2749，pnpm typecheck 的 tests 面一直红。
+- 验证：pnpm typecheck 退 0（此前退 2）；pnpm lint 退 0。
+
+## 0.24.4 (2026-12-14)
+
+**重打 0.24.4：修测试 helper 的 lint 失败，0.24.3 的 tag CI 止于 pnpm lint。**
+
+- packages/selector/tests/helpers/session-values.ts：加文件级 eslint-disable @typescript-eslint/no-explicit-any。
+- 为什么是 any 而不是 unknown：spec 里 Session 既当构造器又当类型注解，改 unknown 会让 20+ 处调用点报 TS18046/TS2749；写真实类型则必须静态导入 0.3-only 的 @deepseek-ai/dsh-session-store，破坏 0.2.x 地板。
+- 验证：pnpm lint 退 0（此前 6 处 error）；pnpm typecheck 退 0；version-guard --check 退 0。
+
+## 0.24.3 (2026-12-13)
+
+**测试值导入改为按宿主线运行时解析，0.2.x 与 0.3.x 双线都能跑。**
+
+- 新增 packages/selector/tests/helpers/session-values.ts：候选表 [dsh-session-store, dsh-session] 逐符号取值，4 个测试文件改为 const {...} = await loadSessionValues()。
+- 不改静态导入的原因：@deepseek-ai/dsh-session-store 只发布过 0.3.0-alpha.1 / 0.3.0-rc.1，0.2.x 全线无此包，硬改会打断 0.2.2-rc.5 基线。
+- 声明面：hosts.mjs 的 peerRange 上界 <0.4.0-0 经 sync-hosts --write 下发 root / selector / manifest。
+- 验证：候选表只留 store → no host session package exposes default + 2 文件红；还原后 5 files / 26 tests passed。
+
+## 0.24.2 (2026-12-13)
+
+### Changed
+
+- **⚠️ MODEL-FACING TEXT CHANGE** `context_compression_retrieve` 在边界事件上不再报死胡同（契约变更）：ref 落在 `tool/call` 时改服务**配对** `tool/result` 的正文（按 callId 匹配，多命中取 seq 最小），结果头新增 `redirected-from:` / `redirected-to:` 两行、`note:` 一句说明；`turn/start` / `step/start` / `step/end` / `turn/end` 等结构事件改服务**同 turn** 最近的可读事件（先向后再向前）。**不做相邻 seq 猜测**：callId 缺失、或同 turn 内没有可读事件时，仍抛原 `classifyRefusal`（文案逐字不变）。`ref` / `fileStem` / `savingsSeq` / `savingsNote` 仍按模型传入的原始 seq 归账，改判不产生第二本账。既有「`tool/call` 必失败」的测试契约同步改写；提示词只加一句（`redirected-from/to` 会说明改判）。
+
+## 0.24.1 (2026-12-13)
 ## 0.24.0-rc.1 (2026-12-17)
 
 > CCI 外源吸纳批次（plan `cci-absorb-2026-12`）：R2 用户原话逐字保护、R1 窗口情报、R6 rich block 降级、R3 模型面向标记、R4 确定性效率门禁。本 rc 一次性承载全部四项：计划里的 `0.23.0-rc.1`（只含 R2）与 `0.23.0`（转正）两个里程碑号已跳过——功能在同一个提交里落地，按 rc 拆号会让 CHANGELOG 与代码不符，故中间版本只走 `rc` 通道，`latest` 保持 `0.22.2` 不动，直到 `0.24.0` 转正。回滚命令：`npm dist-tag add dsh-context-compression-improved@0.22.2 latest`（`rc` 标签回退用 `npm dist-tag add dsh-context-compression-improved@<上一个 rc> rc`），并把桌面 profile 钉回 `0.22.2`（`npm view dsh-context-compression-improved@0.22.2 version` 可定位）。

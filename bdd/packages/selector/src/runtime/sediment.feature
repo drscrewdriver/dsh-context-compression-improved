@@ -2,9 +2,10 @@
 # @bdd-anchor: SedimentSession
 # @bdd-anchor: OrchestratorOptions
 # @bdd-anchor: TurnOutcome
+# @bdd-anchor: lastReadableSeq
 # @bdd-anchor: SedimentOrchestrator
 # @bdd-anchor: estimateTokens
-# @bdd-hash: 850aff4cf50e
+# @bdd-hash: 07f46bd1b1b9
 
 Feature: runtime/sediment
   作为本仓维护者
@@ -13,7 +14,7 @@ Feature: runtime/sediment
 
   Scenario: 【现状】runtime/sediment 的导出面与锚点一致
     Given 源码文件 "packages/selector/src/runtime/sediment.ts" 存在于当前工作树
-    And 其导出面包含 `SedimentSession`、`OrchestratorOptions`、`TurnOutcome`、`SedimentOrchestrator`、`estimateTokens`
+    And 其导出面包含 `SedimentSession`、`OrchestratorOptions`、`TurnOutcome`、`lastReadableSeq`、`SedimentOrchestrator`、`estimateTokens`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/packages/selector/src/runtime/sediment.feature 的锚点与源码导出一一对应
 

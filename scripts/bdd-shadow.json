@@ -12,9 +12,9 @@
     ".cjs"
   ],
   "expect": {
-    "files": 143,
-    "mirrors": 143,
-    "anchors": 619
+    "files": 144,
+    "mirrors": 144,
+    "anchors": 622
   },
   "mirrors": [
     {
@@ -384,6 +384,10 @@
     {
       "src": "packages/selector/src/runtime/reducers.ts",
       "mirror": "bdd/packages/selector/src/runtime/reducers.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/retrieve-redirect.ts",
+      "mirror": "bdd/packages/selector/src/runtime/retrieve-redirect.feature"
     },
     {
       "src": "packages/selector/src/runtime/retrieve.ts",
