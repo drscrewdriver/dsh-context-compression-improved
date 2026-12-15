@@ -6,6 +6,14 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.25 — 2026-12-15
+
+**四个宿主 spec 改用运行时探测的 session-values helper，不再静态导入 dsh-session 的值；hosts.mjs 的 peerRange 上界抬到 <0.4.0-0 并经 sync-hosts 下发到根/选择器/清单与 README 管理块。**
+
+- 新增 packages/selector/tests/helpers/session-values.ts，并带入 0.24.4 的 helper 级 explicit-any 豁免（否则 lint 红）。
+- preset-overlay-loader 与 standing-generation 两个 host spec 改用运行时探测；另两个以 Session 作类型注解的 spec 与 SessionInstance 一起放到 rc.26，保证本版 typecheck 绿。
+- package-contract 对 engines.dsh 的期望同步改为 <0.4.0-0，保证本版测试绿。
+
 ## 0.26.0-rc.24 — 2026-12-15
 
 **retrieve 边界事件现在返回配对正文：新增 retrieve-redirect.ts，调整 retrieve.ts 与 sediment.ts 的边界判定位点，并补充 3 个测试、对应影子镜像与第 144 条 manifest 条目；lib/pruner.js 同步重建。**
