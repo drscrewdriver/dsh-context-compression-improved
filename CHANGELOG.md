@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.19 — 2026-12-15
+
+**新增 runtime/gap-runtime-core.spec.ts：锁定 tool-names 常量、ptc-disclosure 回收阈值、digest command-port 会话与回合辅助函数、pruner/tuning 字面量与设置桥在两类路由前缀下的行为。**
+
+- 把运行时与核心 helper 的 seam 行为钉为断言。
+- 仅新增测试文件，运行时代码不变。
+
 ## 0.26.0-rc.18 — 2026-12-15
 
 **新增 gap-guide-locales.client.spec.tsx：覆盖引导面板的跳过按钮、步骤正文回退链、重开入口与十语文案表键一致性，补齐未引用客户端文件的缺口测试。**
