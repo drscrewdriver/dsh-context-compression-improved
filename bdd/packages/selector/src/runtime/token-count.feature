@@ -5,7 +5,7 @@
 # @bdd-anchor: TokenCount
 # @bdd-anchor: CanonicalTextTokenCounter
 # @bdd-anchor: unavailableTokenCount
-# @bdd-hash: ef6386c4b6f6
+# @bdd-hash: d049cbda5424
 
 Feature: runtime/token-count
   作为本仓维护者

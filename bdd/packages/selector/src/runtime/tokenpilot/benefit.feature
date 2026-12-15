@@ -5,7 +5,7 @@
 # @bdd-anchor: AdviceBand
 # @bdd-anchor: AdviceInput
 # @bdd-anchor: AdviceResult
-# @bdd-hash: 00a893deed71
+# @bdd-hash: f1b692e89200
 
 Feature: runtime/tokenpilot/benefit
   作为本仓维护者

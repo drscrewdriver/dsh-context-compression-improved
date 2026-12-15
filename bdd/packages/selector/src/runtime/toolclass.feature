@@ -1,7 +1,7 @@
 # @bdd-source: packages/selector/src/runtime/toolclass.ts
 # @bdd-anchor: ToolClass
 # @bdd-anchor: classifyToolSource
-# @bdd-hash: d3d1abfb054e
+# @bdd-hash: b003c72bd26e
 
 Feature: runtime/toolclass
   作为本仓维护者

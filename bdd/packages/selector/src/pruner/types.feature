@@ -3,7 +3,7 @@
 # @bdd-anchor: SnapshotCandidate
 # @bdd-anchor: PlannedReplacement
 # @bdd-anchor: HistoryPlanOutcome
-# @bdd-hash: 6bb7788bf960
+# @bdd-hash: 15e9ea431480
 
 Feature: pruner/types
   作为本仓维护者

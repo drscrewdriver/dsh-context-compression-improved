@@ -5,7 +5,7 @@
 # @bdd-anchor: DeepSeekVisionImageGrid
 # @bdd-anchor: DeepSeekVisionImageTokenEstimate
 # @bdd-anchor: isWithinDeepSeekRequestPixelBudget
-# @bdd-hash: 963721ca8aad
+# @bdd-hash: 61dd41fb734f
 
 Feature: runtime/deepseek-v4-vision-tokens
   作为本仓维护者

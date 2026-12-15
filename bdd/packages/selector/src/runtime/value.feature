@@ -1,7 +1,7 @@
 # @bdd-source: packages/selector/src/runtime/value.ts
 # @bdd-anchor: deepFreeze
 # @bdd-anchor: assertNever
-# @bdd-hash: 926ceb424727
+# @bdd-hash: bcfcf5519c07
 
 Feature: runtime/value
   作为本仓维护者

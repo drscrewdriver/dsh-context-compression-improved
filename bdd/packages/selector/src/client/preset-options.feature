@@ -2,7 +2,7 @@
 # @bdd-anchor: PresetOptionsPatch
 # @bdd-anchor: planPresetOptionsOps
 # @bdd-anchor: presetOptionsOpsAccepted
-# @bdd-hash: 39a476623801
+# @bdd-hash: 723906358704
 
 Feature: client/preset-options
   作为本仓维护者

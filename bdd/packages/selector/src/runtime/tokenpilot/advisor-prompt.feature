@@ -5,7 +5,7 @@
 # @bdd-anchor: buildAdvisorSummaryUserPrompt
 # @bdd-anchor: buildAdvisorScoringSystemPrompt
 # @bdd-anchor: buildAdvisorScoringUserPrompt
-# @bdd-hash: 0aa2d09dddf0
+# @bdd-hash: e4b4798e2f81
 
 Feature: runtime/tokenpilot/advisor-prompt
   作为本仓维护者
