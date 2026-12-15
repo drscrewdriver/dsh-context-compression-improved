@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.21 — 2026-12-15
+
+**新增 scripts/test-shadow.mjs 与 test-shadow.allow.json：要求 srcRoots 下每个源码都被仓库测试面引用，只有 star-row-copy.ts 一条生成物豁免；test:shadow 从本版起成为每版必绿门禁。**
+
+- allow 清单每条例外必须写 reason，且只减不增。
+- 未引用清单直接列出并退码 1，门禁口径与 bdd:check 并用。
+
 ## 0.26.0-rc.20 — 2026-12-15
 
 **package.json 接入 bdd:gen / bdd:check / test:shadow 三个脚本，并修正 pruner/tuning.feature 的一处镜像锚点文字；bdd:check 从本版起成为每版必绿门禁。**
