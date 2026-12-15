@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.1 — 2026-12-15
+
+**BDD 影子镜像第 1/15 批：把 manifest 中本批 10 个源码的 Gherkin 影子文件写入 bdd/，每个镜像带 @bdd-source 来源与 @bdd-hash 内容指纹，覆盖范围按 manifest 排序切片。**
+
+- 本批镜像按 manifest 顺序生成，大小 10（8 批×10 + 7 批×9 全序的其中一批）。
+- bdd:check 门禁在 rc.20 脚本接线后才启用，本批只做 --src 重生成零差异校验。
+
 ## 0.26.0-rc.0 — 2026-12-15
 
 **新增 scripts/gen-bdd-shadow.mjs 生成器与 143 项 bdd-shadow.json 清单：从 packages/selector/src 的每个源码派生 Gherkin 影子镜像与锚点指纹，镜像在 rc.1-rc.15 分批落地，本版暂不接 bdd:check 门禁，源码与清单先独立成版。**
