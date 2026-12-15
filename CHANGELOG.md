@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.23 — 2026-12-15
+
+**scripts/turntail-replay.mjs 删除 #15 遗留的未使用绑定，脚本行为不变，lint 面保持干净；该改动是 stabilize 前的一处脚本清理。**
+
+- 只删除未使用绑定，不改变 replay 输出。
+- lint 与 typecheck 门禁保持绿。
+
 ## 0.26.0-rc.22 — 2026-12-15
 
 **生成器与锚点测试的 normalizeForHash 先把 CRLF 归一为 LF 再算指纹，并重生成全部影子镜像；实际 53 个镜像哈希随归一化更新（计划表写 56，按上游提交 09ba0f8 实测修正），不同换行检出现在得到同一指纹。**
