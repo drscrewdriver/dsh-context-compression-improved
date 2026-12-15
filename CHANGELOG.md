@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.18 — 2026-12-15
+
+**新增 gap-guide-locales.client.spec.tsx：覆盖引导面板的跳过按钮、步骤正文回退链、重开入口与十语文案表键一致性，补齐未引用客户端文件的缺口测试。**
+
+- 断言十语 GUIDE_COPY 键集与 zh 完全一致，漏译会直接渲染原始键。
+- 仅新增测试文件，运行时代码不变。
+
 ## 0.26.0-rc.17 — 2026-12-15
 
 **新增 gap-settings-controls.client.spec.tsx：覆盖压缩配置控件、设置分组折叠、profile 4/3/3 分组、状态头四枚徽标、路由提示与 estimator 卡片在 tokenpilot profile 下的控件门控。**
