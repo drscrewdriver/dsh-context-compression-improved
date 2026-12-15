@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.17 — 2026-12-15
+
+**新增 gap-settings-controls.client.spec.tsx：覆盖压缩配置控件、设置分组折叠、profile 4/3/3 分组、状态头四枚徽标、路由提示与 estimator 卡片在 tokenpilot profile 下的控件门控。**
+
+- 补齐未引用客户端文件的缺口测试之一，锁定设置构建块的对外契约。
+- 仅新增测试文件，运行时代码不变。
+
 ## 0.26.0-rc.16 — 2026-12-15
 
 **新增 packages/selector/tests/runtime/bdd-anchors.spec.ts：四条断言锁定 manifest 与源码 1:1、镜像头部合法且 @bdd-hash 与源码指纹一致、@bdd-source 指向真实文件、bdd/ 下没有孤儿镜像。**
