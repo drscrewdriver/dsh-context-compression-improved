@@ -14,13 +14,12 @@ import {
   createUserMessage,
   createToolResultMessage,
 } from '@deepseek-ai/dsh-llm'
-import { canonicalHeader, Session, SessionId } from '@deepseek-ai/dsh-session'
+import { loadSessionValues, type SessionInstance } from '../helpers/session-values.ts'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import SessionStore from '@deepseek-ai/dsh-session'
 import ToolResultPruner from '../../src/pruner.ts'
 import {
   collectTaskSemantics,
@@ -30,6 +29,8 @@ import {
 import { getAdvisorState, recordScore } from '../../src/runtime/tokenpilot/advisor-state.ts'
 import type { AdvisorOutcomeAuditRecord } from '../../src/runtime/audit.ts'
 import type { AdvisorChannel } from '../../src/runtime/tokenpilot/advisor.ts'
+
+const { SessionStore, Session, SessionId, canonicalHeader } = await loadSessionValues()
 
 // ── Orchestration against a scripted channel ───────────────────────────────
 
@@ -176,7 +177,7 @@ describe('collectTaskSemantics over real event shapes', () => {
 // ── K13: the advisory-only invariant, against the real pruner ──────────────
 
 describe('advisory-only invariant (K13): advisor outputs never change landings', () => {
-  async function prunedResult(session: Session): Promise<unknown> {
+  async function prunedResult(session: SessionInstance): Promise<unknown> {
     const ctx = new Context()
     try {
       await ctx.plugin(SessionStore).await()
@@ -197,7 +198,7 @@ describe('advisory-only invariant (K13): advisor outputs never change landings',
     }
   }
 
-  function buildSession(id: string): Session {
+  function buildSession(id: string): SessionInstance {
     const session = Session.create(SessionId(id))
     const callId = CallId('call-1')
     session.append('turn/start', { turn: 1 })

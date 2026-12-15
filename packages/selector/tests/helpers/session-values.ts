@@ -29,6 +29,16 @@ export interface SessionRuntimeValues {
   canonicalHeader: any
 }
 
+/**
+ * The type of a live session, for annotations in the specs.
+ *
+ * `Session` above is a runtime value, so it cannot be used in type position
+ * (`'Session' refers to a value`). `InstanceType` over the same `any` binding keeps
+ * the annotation honest about what it is — the host's session instance — without
+ * naming a package that only exists on one of the two supported lines.
+ */
+export type SessionInstance = InstanceType<SessionRuntimeValues['Session']>
+
 export async function loadSessionValues(): Promise<SessionRuntimeValues> {
   const loaded: any[] = []
   for (const specifier of SESSION_SPECIFIERS) {
