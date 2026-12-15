@@ -6,6 +6,13 @@
 
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
+## 0.26.0-rc.22 — 2026-12-15
+
+**生成器与锚点测试的 normalizeForHash 先把 CRLF 归一为 LF 再算指纹，并重生成全部影子镜像；实际 53 个镜像哈希随归一化更新（计划表写 56，按上游提交 09ba0f8 实测修正），不同换行检出现在得到同一指纹。**
+
+- scripts/gen-bdd-shadow.mjs 与 bdd-anchors.spec.ts 同步加 CRLF→LF 归一。
+- 按上游提交 09ba0f8 口径重生成，改动集为生成器 + 53 镜像 + 锚点。
+
 ## 0.26.0-rc.21 — 2026-12-15
 
 **新增 scripts/test-shadow.mjs 与 test-shadow.allow.json：要求 srcRoots 下每个源码都被仓库测试面引用，只有 star-row-copy.ts 一条生成物豁免；test:shadow 从本版起成为每版必绿门禁。**
