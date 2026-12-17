@@ -12,8 +12,8 @@
     ".cjs"
   ],
   "expect": {
-    "files": 144,
-    "mirrors": 144,
+    "files": 145,
+    "mirrors": 145,
     "anchors": 622
   },
   "mirrors": [
@@ -568,6 +568,10 @@
     {
       "src": "packages/selector/src/runtime/turn-tail/segments.ts",
       "mirror": "bdd/packages/selector/src/runtime/turn-tail/segments.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/superseded-read-fold.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/superseded-read-fold.feature"
     },
     {
       "src": "packages/selector/src/runtime/turntail-index.ts",

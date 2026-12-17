@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { SedimentClock, canCommitNow } from '../../src/runtime/sediment-clock.ts'
-import { passesRewriteGuard, projectSurfaceEvent, publishSettledCard, type PublishTarget } from '../../src/runtime/sediment-publish.ts'
+import { classifySpan, passesRewriteGuard, projectSurfaceEvent, publishSettledCard, publishTextOverSpan, type PublishTarget } from '../../src/runtime/sediment-publish.ts'
 import type { TurnCardDraft } from '../../src/runtime/triage/types.ts'
 
 function draft(retained: number, source: number): TurnCardDraft {
@@ -138,5 +138,97 @@ describe('projectSurfaceEvent', () => {
     const end = projectSurfaceEvent(7, { type: 'turn/end', data: { reason: { kind: 'completed' } } }, undefined)
     expect(end).toMatchObject({ type: 'turn/end', reasonKind: 'completed' })
     expect(projectSurfaceEvent(8, { type: 'workspace/changes', data: {} }, undefined)).toBeNull()
+  })
+})
+
+interface PairingSession extends PublishTarget {
+  calls: Array<{ type: string; data: unknown; options?: unknown }>
+  events: unknown[]
+  snapshotEvents(): readonly unknown[]
+}
+
+function pairingSession(events: unknown[]): PairingSession {
+  const session: PairingSession = {
+    calls: [],
+    events: [...events],
+    snapshotEvents: () => session.events,
+    append(type: 'compaction/prune' | 'user/message', data: unknown, options?: unknown): { seq: number } {
+      session.calls.push({ type, data, options })
+      const seq = 900 + session.calls.length
+      session.events.push({ seq, type, data })
+      return { seq }
+    },
+  }
+  return session
+}
+
+const turnStart = (seq: number): unknown => ({ seq, type: 'turn/start', data: { turn: 1 } })
+const turnEnd = (seq: number): unknown => ({ seq, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+const assistantCall = (seq: number, id: string): unknown => ({
+  seq,
+  type: 'assistant/message',
+  data: { message: { role: 'assistant', content: [{ type: 'tool-call', id, name: 'read', arguments: '{}' }] } },
+})
+const toolResult = (seq: number, id: string): unknown => ({
+  seq,
+  type: 'tool/result',
+  data: { message: { role: 'tool', toolCallId: id, content: [{ type: 'text', text: 'result body '.repeat(200) }] } },
+})
+const userMessage = (seq: number): unknown => ({
+  seq,
+  type: 'user/message',
+  data: { role: 'user', content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } },
+})
+
+describe('publishTextOverSpan pairing guard (#17)', () => {
+  it('closed turn + orphan tool/result span → no-open-turn, zero appends', () => {
+    const session = pairingSession([turnStart(1), assistantCall(2, 'c1'), toolResult(3, 'c1'), turnEnd(4)])
+    const result = publishTextOverSpan(session, 'card', 500, { startSeq: 3, endSeq: 3, shadowedSeqs: [3] })
+    expect(result).toMatchObject({ ok: false, reason: 'no-open-turn' })
+    expect(session.calls).toHaveLength(0)
+  })
+
+  it('open turn + orphan tool/result span → tool-result-span-unsafe, zero appends', () => {
+    const session = pairingSession([turnStart(1), assistantCall(2, 'c1'), toolResult(3, 'c1')])
+    const result = publishTextOverSpan(session, 'card', 500, { startSeq: 3, endSeq: 3, shadowedSeqs: [3] })
+    expect(result).toMatchObject({ ok: false, reason: 'tool-result-span-unsafe' })
+    expect(session.calls).toHaveLength(0)
+  })
+
+  it('call in span without its result → tool-call-result-split, zero appends', () => {
+    const session = pairingSession([turnStart(1), assistantCall(2, 'c1'), toolResult(3, 'c1'), turnEnd(4)])
+    const result = publishTextOverSpan(session, 'card', 500, { startSeq: 2, endSeq: 2, shadowedSeqs: [2] })
+    expect(result).toMatchObject({ ok: false, reason: 'tool-call-result-split' })
+    expect(session.calls).toHaveLength(0)
+  })
+
+  it('mixed span (user message + orphan result) → mixed-tool-span, zero appends', () => {
+    const session = pairingSession([turnStart(1), assistantCall(2, 'c1'), userMessage(3), toolResult(4, 'c1'), turnEnd(5)])
+    const result = publishTextOverSpan(session, 'card', 500, { startSeq: 3, endSeq: 4, shadowedSeqs: [3, 4] })
+    expect(result).toMatchObject({ ok: false, reason: 'mixed-tool-span' })
+    expect(session.calls).toHaveLength(0)
+  })
+
+  it('complete tool-call group still publishes as a user/message card (closed turn)', () => {
+    const session = pairingSession([turnStart(1), assistantCall(2, 'c1'), toolResult(3, 'c1'), turnEnd(4)])
+    const result = publishTextOverSpan(session, 'card', 500, { startSeq: 2, endSeq: 3, shadowedSeqs: [2, 3] })
+    expect(result.ok).toBe(true)
+    expect(session.calls.map(call => call.type)).toEqual(['compaction/prune', 'user/message'])
+  })
+
+  it('user/message-only span publishes unchanged', () => {
+    const session = pairingSession([turnStart(1), userMessage(2), turnEnd(3)])
+    const result = publishTextOverSpan(session, 'card', 500, { startSeq: 2, endSeq: 2, shadowedSeqs: [2] })
+    expect(result.ok).toBe(true)
+    expect(session.calls.map(call => call.type)).toEqual(['compaction/prune', 'user/message'])
+  })
+
+  it('classifySpan labels the four shapes directly', () => {
+    const events = [turnStart(1), assistantCall(2, 'c1'), toolResult(3, 'c1'), userMessage(4), turnEnd(5)]
+    expect(classifySpan(events, [4])).toBe('plain')
+    expect(classifySpan(events, [2, 3])).toBe('plain')
+    expect(classifySpan(events, [2])).toBe('split')
+    expect(classifySpan(events, [3])).toBe('orphan-results')
+    expect(classifySpan(events, [3, 4])).toBe('mixed')
   })
 })

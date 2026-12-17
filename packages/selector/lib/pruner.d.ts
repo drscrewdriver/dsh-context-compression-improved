@@ -594,6 +594,15 @@ declare class ToolResultPruner extends Service {
   private recordNonCompletedTurnSkip;
   private sedimentTurnEnd;
   /**
+   * b (spec §B2, D1=b): fold superseded reads at the NEXT turn's open
+   * pre-step with a `land()`-shaped `tool/result` content replacement.
+   *
+   * No stash is kept: every pass re-scans the log and the live surface through
+   * the shared `superseded-read` noise rule, and folded stubs are excluded by
+   * their prefix — a second pre-step or a restart appends nothing.
+   */
+  private foldSupersededReads;
+  /**
    * Queue this turn for background digesting.
    *
    * The settings are noted even when the feature is off (the engine and the

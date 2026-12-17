@@ -5,7 +5,7 @@
 # @bdd-anchor: normalizeTerminalText
 # @bdd-anchor: reduceFreshToolResult
 # @bdd-anchor: verifyReduction
-# @bdd-hash: d1e676911e45
+# @bdd-hash: 7e82e76ff6c2
 
 Feature: pruner
   作为本仓维护者

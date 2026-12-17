@@ -174,6 +174,7 @@ import { buildDigestAsk, releaseSessionDigests, scheduleTurnDigest } from './run
 import { sampleIntegralBoundary } from './runtime/savings-integral.ts'
 import { projectSessionSavings } from './runtime/savings-projection.ts'
 import { deferOutsideAppend } from './runtime/append-defer.ts'
+import { publishSupersededReadStub, selectSupersededReads } from './runtime/turn-tail/superseded-read-fold.ts'
 
 /** Loose read-only event face for sediment accounting (sessionEvents is opaque across generations). */
 type LooseRecord = Record<string, unknown>
@@ -550,6 +551,16 @@ export class ToolResultPruner extends Service {
             // older original events are never reconsidered after a profile change.
             this.turnClock(agent.session, turn)
             this.runRequestBoundary(agent.session, turn, step - 1, signal)
+            // b (spec §B2, D1=b): superseded-read folding moved out of the
+            // closed turn/end seam into this open pre-step — the only seam
+            // where a replacement tool/result is legal under v4 (#16) and keeps
+            // the toolCallId pairing DeepSeek requires (#17).
+            try {
+              this.foldSupersededReads(agent.session)
+            } catch (error: unknown) {
+              this.auditFailure(agent.session, 'pressure', 'sediment', error)
+              ctx.logger.warn('context-compression superseded-read fold failed open: %o', error)
+            }
           } catch (error: unknown) {
             this.auditFailure(agent.session, 'fresh', 'request-boundary', error)
             ctx.logger.warn('context-compression fresh pass failed open: %o', error)
@@ -1171,7 +1182,11 @@ export class ToolResultPruner extends Service {
       contextWindow,
       noise: {
         progressNotice: sediment?.noiseProgressNotice !== false,
-        supersededRead: true,
+        // turn/end seam has no open turn: folding a tool/result here is unsafe
+        // in both shapes (#16 tool/result outside an open turn, #17 text card
+        // breaking pairing). The fold now runs at the next open pre-step
+        // (spec §B2, foldSupersededReads).
+        supersededRead: hasOpenTurn(session),
         keepRecent: sediment?.noiseKeepRecentNotices ?? 1,
       },
       rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
@@ -1281,6 +1296,80 @@ export class ToolResultPruner extends Service {
     // the synchronous turn-tail work, fire-and-forget, so `turn/end` never waits
     // on an auxiliary model. With the master switch off this is two memory reads.
     this.scheduleTurnDigest(session, turn, settings, events)
+  }
+
+  /**
+   * b (spec §B2, D1=b): fold superseded reads at the NEXT turn's open
+   * pre-step with a `land()`-shaped `tool/result` content replacement.
+   *
+   * No stash is kept: every pass re-scans the log and the live surface through
+   * the shared `superseded-read` noise rule, and folded stubs are excluded by
+   * their prefix — a second pre-step or a restart appends nothing.
+   */
+  private foldSupersededReads(session: Session): void {
+    if (!hasOpenTurn(session)) return
+    const events = looseEvents(session)
+    if (events.length === 0) return
+    const callInfo = this.turnTailCallInfo(events)
+    const scan = this.turnTailNoiseScan(session, events, callInfo)
+    const selection = selectSupersededReads(scan)
+    if (selection.seqs.length === 0) return
+    const bySeq = new Map<number, LooseEvent>()
+    for (const event of events) {
+      if (typeof event.seq === 'number') bySeq.set(event.seq, event)
+    }
+    const sessionId = String(session.id)
+    const profile = this.activeSettings(session).profile
+    let folded = 0
+    for (const seq of selection.seqs) {
+      const event = bySeq.get(seq)
+      const data = looseData(event)
+      if (event === undefined || data === undefined || typeof data.message !== 'object' || data.message === null) continue
+      const originalText = sedimentEventText(event)
+      const tokensBefore = estimateTokens(originalText)
+      const published = publishSupersededReadStub(session as never, { seq, data } as never, tokensBefore)
+      if (!published.ok || published.replacementSeq === undefined) {
+        this.ctx.logger.debug?.('context-compression superseded-read fold %s (%s)', published.reason, sessionId)
+        continue
+      }
+      folded += 1
+      getSavingsLedger().recordSaving({
+        sessionId,
+        component: 'sediment',
+        tokensBefore: published.tokensBefore,
+        tokensAfter: published.tokensAfter,
+        basis: 'characters',
+        sourceSeq: seq,
+        replacementSeq: published.replacementSeq,
+        originalText,
+      })
+      claimFromLand({
+        sessionId,
+        component: 'sediment',
+        tokensBefore: published.tokensBefore,
+        tokensAfter: published.tokensAfter,
+        basis: 'characters',
+        replacementSeq: published.replacementSeq,
+      })
+      appendCut({
+        ts: new Date().toISOString(),
+        sessionId,
+        strategy: 'small-knife',
+        component: 'sediment',
+        eventSeqs: [seq],
+        tokensBefore: published.tokensBefore,
+        tokensAfter: published.tokensAfter,
+        netGain: published.tokensBefore - published.tokensAfter,
+        cacheRecomputeEst: 0,
+        cardRef: `session://${sessionId}/event/${seq}`,
+        profile,
+      })
+    }
+    if (folded > 0) {
+      try {
+        void (this.ctx as { sessions?: { flush?: (s: Session) => unknown } }).sessions?.flush?.(session)
+      } catch { /* durable in the event log; next flush picks it up */ }
+    }
   }
 
   /**

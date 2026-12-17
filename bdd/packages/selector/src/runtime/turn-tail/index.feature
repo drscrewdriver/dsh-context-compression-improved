@@ -5,7 +5,7 @@
 # @bdd-anchor: TurnTailOutcome
 # @bdd-anchor: HumanUserMessage
 # @bdd-anchor: isHumanUser
-# @bdd-hash: 6e076cefcdf1
+# @bdd-hash: c806b0529786
 
 Feature: runtime/turn-tail/index
   作为本仓维护者

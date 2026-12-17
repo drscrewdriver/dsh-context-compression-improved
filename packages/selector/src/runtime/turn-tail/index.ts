@@ -296,6 +296,10 @@ export function planTurnTail(
   // range. Real-corpus replay rejected exactly that ("sourceEventSeqs must
   // include every shadowed surface node") before this was fixed.
   let surface = [...deps.scan.surfaceSeqs]
+  // Only a hit that actually landed may be excluded from the card delta: a
+  // refused/failed fold leaves its events on the surface, so the card must
+  // still see them (spec B1).
+  const foldedSeqs = new Set<number>()
   let foldedNoise = 0
   let noiseTokens = 0
   for (const hit of noisePlan.hits.slice(0, MAX_NOISE_RUNS)) {
@@ -318,6 +322,7 @@ export function planTurnTail(
       if (published.ok && published.replacementSeq !== undefined) {
         foldedNoise += 1
         noiseTokens += hit.tokens
+        for (const seq of hit.seqs) foldedSeqs.add(seq)
         surface = [
           ...surface.slice(0, first),
           published.replacementSeq,
@@ -355,7 +360,7 @@ export function planTurnTail(
   if (gate !== null && !gate.decision) return skip(gate.reason, {}, noiseLanded)
 
   // ── A: the turn card ──
-  const excluded = noisePlan.excludedSeqs
+  const excluded: ReadonlySet<number> = foldedSeqs
   const cardable = deps.projectedEvents.filter(event => !excluded.has(event.seq))
   const delta = computeTurnDelta(cardable, turn)
   // R2: resolve the positional span BEFORE the card, because the card must quote

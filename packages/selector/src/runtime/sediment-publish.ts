@@ -14,6 +14,7 @@
  */
 import { tailTrimMessage } from './tail-trim.ts'
 import { renderTurnCard } from './sediment-card.ts'
+import { sessionEvents } from './session-events.ts'
 import type { TurnCardDraft } from './triage/types.ts'
 
 export interface PublishTarget {
@@ -32,6 +33,87 @@ export interface PublishSpan {
   readonly startSeq: number
   readonly endSeq: number
   readonly shadowedSeqs: readonly number[]
+}
+
+/**
+ * Shape of one span relative to tool-call/tool-result pairing (#17).
+ *
+ *  - `plain`          no orphaned result: an ordinary span, or a complete
+ *                     assistant tool-call group (assistant + its results).
+ *  - `split`          a tool-call inside the span whose result is outside it:
+ *                     replacing the span would delete the call and leave its
+ *                     result dangling.
+ *  - `mixed`          orphaned result(s) next to non-tool events: replacing
+ *                     them with one text card would drop the results while
+ *                     their calls stay alive.
+ *  - `orphan-results` only tool/result events whose call is outside the span:
+ *                     a `user/message` card over them breaks pairing; the only
+ *                     legal replacement is a per-result `tool/result` stub
+ *                     inside an open turn (superseded-read pre-step fold).
+ */
+export type SpanShape = 'plain' | 'split' | 'mixed' | 'orphan-results'
+
+/** True when the event snapshot currently ends inside an open turn. */
+export function openTurnOf(events: readonly unknown[]): boolean {
+  let open = false
+  for (const raw of events) {
+    if (raw === null || typeof raw !== 'object') continue
+    const type = (raw as { type?: unknown }).type
+    if (type === 'turn/start') open = true
+    else if (type === 'turn/end') open = false
+  }
+  return open
+}
+
+/**
+ * Classify the span a `user/message` replacement would shadow (#17 guard).
+ * Calls and results are both restricted to the span's seqs: a call outside
+ * the span whose result is inside is an orphan; a call inside whose result is
+ * outside is a split. A missing/unreadable snapshot classifies as `plain`
+ * (legacy behaviour; a real Session always has `snapshotEvents()`).
+ */
+export function classifySpan(events: readonly unknown[], seqs: readonly number[]): SpanShape {
+  const inSpan = new Set(seqs)
+  const calls = new Set<string>()
+  const results: Array<{ readonly seq: number; readonly callId: string | undefined }> = []
+  let nonToolEvents = 0
+  let spanEvents = 0
+  for (const raw of events) {
+    if (raw === null || typeof raw !== 'object') continue
+    const event = raw as {
+      readonly seq?: unknown
+      readonly type?: unknown
+      readonly data?: { readonly message?: { readonly toolCallId?: unknown; readonly content?: unknown } }
+    }
+    const seq = Number(event.seq)
+    if (!Number.isFinite(seq) || !inSpan.has(seq)) continue
+    spanEvents += 1
+    if (event.type === 'tool/result') {
+      const callId = event.data?.message?.toolCallId
+      results.push({ seq, callId: typeof callId === 'string' ? callId : undefined })
+      continue
+    }
+    nonToolEvents += 1
+    if (event.type !== 'assistant/message') continue
+    const content = event.data?.message?.content
+    if (!Array.isArray(content)) continue
+    for (const block of content) {
+      if (block === null || typeof block !== 'object') continue
+      const record = block as { readonly type?: unknown; readonly id?: unknown }
+      if (record.type === 'tool-call' && typeof record.id === 'string') calls.add(record.id)
+    }
+  }
+  if (spanEvents === 0) return 'plain'
+  const resultIds = new Set<string>()
+  for (const result of results) {
+    if (result.callId !== undefined) resultIds.add(result.callId)
+  }
+  for (const id of calls) {
+    if (!resultIds.has(id)) return 'split'
+  }
+  const orphan = results.some(result => result.callId === undefined || !calls.has(result.callId))
+  if (!orphan) return 'plain'
+  return nonToolEvents > 0 ? 'mixed' : 'orphan-results'
 }
 
 /** Commit one card over the span. Never throws; every failure is a reason code. */
@@ -59,6 +141,18 @@ export function publishTextOverSpan(
 ): PublishResult {
   if (span.shadowedSeqs.length === 0) {
     return { ok: false, reason: 'empty-span' }
+  }
+  // #17 pairing guard: classify BEFORE any append. A text card over an
+  // orphaned tool/result (or over a call without its result) breaks the
+  // DeepSeek tool-call/result adjacency — refuse with zero writes instead.
+  const events = sessionEvents(session as never) as readonly unknown[]
+  if (events.length > 0) {
+    const shape = classifySpan(events, span.shadowedSeqs)
+    if (shape === 'split') return { ok: false, reason: 'tool-call-result-split' }
+    if (shape === 'mixed') return { ok: false, reason: 'mixed-tool-span' }
+    if (shape === 'orphan-results') {
+      return { ok: false, reason: openTurnOf(events) ? 'tool-result-span-unsafe' : 'no-open-turn' }
+    }
   }
   let manifest: { seq: number }
   try {

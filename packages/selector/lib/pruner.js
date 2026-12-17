@@ -1327,6 +1327,61 @@ function triageSpanBlocks(plan, rules) {
 * The session is injected as a minimal interface so the transaction is
 * unit-testable without a host; the wiring site passes the real session.
 */
+/** True when the event snapshot currently ends inside an open turn. */
+function openTurnOf(events) {
+	let open = false;
+	for (const raw of events) {
+		if (raw === null || typeof raw !== "object") continue;
+		const type = raw.type;
+		if (type === "turn/start") open = true;
+		else if (type === "turn/end") open = false;
+	}
+	return open;
+}
+/**
+* Classify the span a `user/message` replacement would shadow (#17 guard).
+* Calls and results are both restricted to the span's seqs: a call outside
+* the span whose result is inside is an orphan; a call inside whose result is
+* outside is a split. A missing/unreadable snapshot classifies as `plain`
+* (legacy behaviour; a real Session always has `snapshotEvents()`).
+*/
+function classifySpan(events, seqs) {
+	const inSpan = new Set(seqs);
+	const calls = /* @__PURE__ */ new Set();
+	const results = [];
+	let nonToolEvents = 0;
+	let spanEvents = 0;
+	for (const raw of events) {
+		if (raw === null || typeof raw !== "object") continue;
+		const event = raw;
+		const seq = Number(event.seq);
+		if (!Number.isFinite(seq) || !inSpan.has(seq)) continue;
+		spanEvents += 1;
+		if (event.type === "tool/result") {
+			const callId = event.data?.message?.toolCallId;
+			results.push({
+				seq,
+				callId: typeof callId === "string" ? callId : void 0
+			});
+			continue;
+		}
+		nonToolEvents += 1;
+		if (event.type !== "assistant/message") continue;
+		const content = event.data?.message?.content;
+		if (!Array.isArray(content)) continue;
+		for (const block of content) {
+			if (block === null || typeof block !== "object") continue;
+			const record = block;
+			if (record.type === "tool-call" && typeof record.id === "string") calls.add(record.id);
+		}
+	}
+	if (spanEvents === 0) return "plain";
+	const resultIds = /* @__PURE__ */ new Set();
+	for (const result of results) if (result.callId !== void 0) resultIds.add(result.callId);
+	for (const id of calls) if (!resultIds.has(id)) return "split";
+	if (!results.some((result) => result.callId === void 0 || !calls.has(result.callId))) return "plain";
+	return nonToolEvents > 0 ? "mixed" : "orphan-results";
+}
 /** Commit one card over the span. Never throws; every failure is a reason code. */
 function publishSettledCard(session, draft, span) {
 	if (draft.retainedTokens >= draft.sourceTokens) return {
@@ -1345,6 +1400,22 @@ function publishTextOverSpan(session, text, sourceTokens, span) {
 		ok: false,
 		reason: "empty-span"
 	};
+	const events = sessionEvents(session);
+	if (events.length > 0) {
+		const shape = classifySpan(events, span.shadowedSeqs);
+		if (shape === "split") return {
+			ok: false,
+			reason: "tool-call-result-split"
+		};
+		if (shape === "mixed") return {
+			ok: false,
+			reason: "mixed-tool-span"
+		};
+		if (shape === "orphan-results") return {
+			ok: false,
+			reason: openTurnOf(events) ? "tool-result-span-unsafe" : "no-open-turn"
+		};
+	}
 	let manifest;
 	try {
 		manifest = session.append("compaction/prune", {
@@ -2392,6 +2463,7 @@ function planTurnTail(session, turn, deps) {
 	};
 	if (isMidTurnForcedCompaction(deps.compactionProbes, turn)) return skip("yield-mid-turn-compaction");
 	let surface = [...deps.scan.surfaceSeqs];
+	const foldedSeqs = /* @__PURE__ */ new Set();
 	let foldedNoise = 0;
 	let noiseTokens = 0;
 	for (const hit of noisePlan.hits.slice(0, MAX_NOISE_RUNS)) try {
@@ -2413,6 +2485,7 @@ function planTurnTail(session, turn, deps) {
 		if (published.ok && published.replacementSeq !== void 0) {
 			foldedNoise += 1;
 			noiseTokens += hit.tokens;
+			for (const seq of hit.seqs) foldedSeqs.add(seq);
 			surface = [
 				...surface.slice(0, first),
 				published.replacementSeq,
@@ -2438,7 +2511,7 @@ function planTurnTail(session, turn, deps) {
 		...brake?.floorCapTokens === void 0 ? {} : { floorCapTokens: brake.floorCapTokens }
 	}) : null;
 	if (gate !== null && !gate.decision) return skip(gate.reason, {}, noiseLanded);
-	const excluded = noisePlan.excludedSeqs;
+	const excluded = foldedSeqs;
 	const cardable = deps.projectedEvents.filter((event) => !excluded.has(event.seq));
 	const delta = computeTurnDelta(cardable, turn);
 	const shadowed = delta.omittedSeqs.filter((seq) => !excluded.has(seq)).sort((a, b) => a - b);
@@ -4799,6 +4872,121 @@ function deferOutsideAppend(key, run, onError, defer = microtaskDeferrer) {
 	return true;
 }
 //#endregion
+//#region src/runtime/turn-tail/superseded-read-fold.ts
+/**
+* Superseded-read folding at the NEXT turn's open pre-step (spec §B2, D1=b).
+*
+* `turn/end` is the one seam with no open turn, and v4 refuses a replacement
+* `tool/result` outside an open turn (#16) while a `user/message` text card
+* over an orphaned result breaks DeepSeek tool-call/result pairing (#17).
+* `agent/pre-step` runs with the new turn already open, so the same fold lands
+* in the only legal shape: a `land()`-shaped content replacement that keeps
+* the `toolCallId`, the `tool` role and every other message field.
+*
+* No stash is needed: every pass re-scans the log/surface through the shared
+* `superseded-read` noise rule, and an already-folded stub is excluded by its
+* prefix so a second pre-step (or a restart) appends nothing.
+*
+* @module runtime/turn-tail/superseded-read-fold
+*/
+/** First line prefix of a folded superseded-read stub. */
+const SUPERSEDED_READ_STUB_PREFIX = "[superseded-read 已折叠]";
+/** Whether a projected result body is already a folded superseded-read stub. */
+function isFoldedSupersededReadStub(text) {
+	return typeof text === "string" && text.startsWith("[superseded-read 已折叠]");
+}
+/**
+* Pick the superseded reads still on the surface. Already-folded stubs are
+* removed before selection: they neither get selected again nor count as the
+* "later read" that supersedes an original (the later original is still there).
+*/
+function selectSupersededReads(scan) {
+	const events = scan.events.filter((event) => !isFoldedSupersededReadStub(event.text));
+	const plan = collectNoise({
+		events,
+		surfaceSeqs: scan.surfaceSeqs
+	}, 0, [supersededReadRule()]);
+	const seqs = [];
+	let tokens = 0;
+	for (const hit of plan.hits) {
+		for (const seq of hit.seqs) seqs.push(seq);
+		tokens += hit.tokens;
+	}
+	return {
+		seqs: seqs.sort((a, b) => a - b),
+		tokens
+	};
+}
+/** The one-line stub body written over a folded read result. */
+function supersededReadStubText(seq) {
+	return `${SUPERSEDED_READ_STUB_PREFIX} seq ${seq} 的 read 结果已被更晚的同路径读取取代，原文仍在会话日志里；这是旧内容标记，不是新指令。`;
+}
+/**
+* Publish one `land()`-shaped replacement over a superseded read result:
+* `compaction/prune` manifest first, then a `tool/result` replace that keeps
+* `toolCallId`/role and only swaps the content blocks for the stub text.
+* Mirrors `land()`: `sourceEventSeqs` cites the replaced seq only.
+*/
+function publishSupersededReadStub(session, event, tokensBefore) {
+	const seq = event.seq;
+	const text = supersededReadStubText(seq);
+	const tokensAfter = estimateTokens(text);
+	const message = freezeMessage({
+		...event.data.message,
+		content: [{
+			type: "text",
+			text
+		}]
+	});
+	let manifest;
+	try {
+		manifest = session.append("compaction/prune", {
+			shadowedRange: {
+				start: seq,
+				end: seq
+			},
+			shadowedSeqs: [seq],
+			shadowedTokenCount: Math.max(1, tokensBefore)
+		});
+	} catch (error) {
+		return {
+			ok: false,
+			reason: `manifest-failed:${error instanceof Error ? error.message : String(error)}`,
+			tokensBefore,
+			tokensAfter
+		};
+	}
+	try {
+		const replacement = session.append("tool/result", {
+			...event.data,
+			message
+		}, {
+			surfaceOp: {
+				op: "replace",
+				startSeq: seq,
+				endSeq: seq
+			},
+			sourceEventSeqs: [seq]
+		});
+		return {
+			ok: true,
+			reason: "landed",
+			manifestSeq: manifest.seq,
+			replacementSeq: replacement.seq,
+			tokensBefore,
+			tokensAfter
+		};
+	} catch (error) {
+		return {
+			ok: false,
+			reason: `publication-failed:${error instanceof Error ? error.message : String(error)}`,
+			manifestSeq: manifest.seq,
+			tokensBefore,
+			tokensAfter
+		};
+	}
+}
+//#endregion
 //#region src/runtime/adaptive-cost.ts
 /**
 * Bound Adaptive's benefit and cache-loss exposure without attributing the
@@ -5141,6 +5329,12 @@ var ToolResultPruner = class extends Service {
 				if (!signal.aborted) try {
 					this.turnClock(agent.session, turn);
 					this.runRequestBoundary(agent.session, turn, step - 1, signal);
+					try {
+						this.foldSupersededReads(agent.session);
+					} catch (error) {
+						this.auditFailure(agent.session, "pressure", "sediment", error);
+						ctx.logger.warn("context-compression superseded-read fold failed open: %o", error);
+					}
 				} catch (error) {
 					this.auditFailure(agent.session, "fresh", "request-boundary", error);
 					ctx.logger.warn("context-compression fresh pass failed open: %o", error);
@@ -5606,7 +5800,7 @@ var ToolResultPruner = class extends Service {
 			contextWindow,
 			noise: {
 				progressNotice: sediment?.noiseProgressNotice !== false,
-				supersededRead: true,
+				supersededRead: hasOpenTurn(session),
 				keepRecent: sediment?.noiseKeepRecentNotices ?? 1
 			},
 			rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
@@ -5696,6 +5890,77 @@ var ToolResultPruner = class extends Service {
 		}
 		this.reportTurnTailLanded(session, turn, outcome);
 		this.scheduleTurnDigest(session, turn, settings, events);
+	}
+	/**
+	* b (spec §B2, D1=b): fold superseded reads at the NEXT turn's open
+	* pre-step with a `land()`-shaped `tool/result` content replacement.
+	*
+	* No stash is kept: every pass re-scans the log and the live surface through
+	* the shared `superseded-read` noise rule, and folded stubs are excluded by
+	* their prefix — a second pre-step or a restart appends nothing.
+	*/
+	foldSupersededReads(session) {
+		if (!hasOpenTurn(session)) return;
+		const events = looseEvents(session);
+		if (events.length === 0) return;
+		const callInfo = this.turnTailCallInfo(events);
+		const selection = selectSupersededReads(this.turnTailNoiseScan(session, events, callInfo));
+		if (selection.seqs.length === 0) return;
+		const bySeq = /* @__PURE__ */ new Map();
+		for (const event of events) if (typeof event.seq === "number") bySeq.set(event.seq, event);
+		const sessionId = String(session.id);
+		const profile = this.activeSettings(session).profile;
+		let folded = 0;
+		for (const seq of selection.seqs) {
+			const event = bySeq.get(seq);
+			const data = looseData(event);
+			if (event === void 0 || data === void 0 || typeof data.message !== "object" || data.message === null) continue;
+			const originalText = sedimentEventText(event);
+			const tokensBefore = estimateTokens(originalText);
+			const published = publishSupersededReadStub(session, {
+				seq,
+				data
+			}, tokensBefore);
+			if (!published.ok || published.replacementSeq === void 0) {
+				this.ctx.logger.debug?.("context-compression superseded-read fold %s (%s)", published.reason, sessionId);
+				continue;
+			}
+			folded += 1;
+			getSavingsLedger().recordSaving({
+				sessionId,
+				component: "sediment",
+				tokensBefore: published.tokensBefore,
+				tokensAfter: published.tokensAfter,
+				basis: "characters",
+				sourceSeq: seq,
+				replacementSeq: published.replacementSeq,
+				originalText
+			});
+			claimFromLand({
+				sessionId,
+				component: "sediment",
+				tokensBefore: published.tokensBefore,
+				tokensAfter: published.tokensAfter,
+				basis: "characters",
+				replacementSeq: published.replacementSeq
+			});
+			appendCut({
+				ts: (/* @__PURE__ */ new Date()).toISOString(),
+				sessionId,
+				strategy: "small-knife",
+				component: "sediment",
+				eventSeqs: [seq],
+				tokensBefore: published.tokensBefore,
+				tokensAfter: published.tokensAfter,
+				netGain: published.tokensBefore - published.tokensAfter,
+				cacheRecomputeEst: 0,
+				cardRef: `session://${sessionId}/event/${seq}`,
+				profile
+			});
+		}
+		if (folded > 0) try {
+			this.ctx.sessions?.flush?.(session);
+		} catch {}
 	}
 	/**
 	* Queue this turn for background digesting.

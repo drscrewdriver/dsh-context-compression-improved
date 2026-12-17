@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- **⚠️ MODEL-FACING TEXT CHANGE** `publishTextOverSpan` 在写 `compaction/prune` 之前先做 tool-call/result 配对分类（`classifySpan`）：span 只含孤儿 `tool/result`、call 在 span 而 result 在外、或混合 span 时零发布并返回原因码（`no-open-turn` / `tool-result-span-unsafe` / `tool-call-result-split` / `mixed-tool-span`），不再把 tool 结果替换成 `user/message` 文本卡而打断 DeepSeek 配对（#17）；turn-tail 噪声循环只把真正落地的命中计入 `excluded`，被拒的命中仍留给卡片 delta（#16/#17）。
+- **⚠️ MODEL-FACING TEXT CHANGE** `superseded-read` 折叠不再在 `turn/end`（无 open turn）发布，改到下一回合 `agent/pre-step`（open turn 内）以 `land()` 同形的 `tool/result` 内容替换发布（保留 `toolCallId` 与角色，`compaction/prune` manifest + `tool/result` replace）；无 open turn 不写，已折叠 stub 由 `[superseded-read 已折叠]` 前缀排除而幂等，turn/end 处 `supersededRead: hasOpenTurn(session)` 恒为 false（#16/#17）。
 - `release-notes.mjs` 的正文标题改用发布版本本身（此前 `x.y.z-rc.N` 的 Pre-release 正文被写成 `## x.y.z`，页面声称了它并不拥有的正式版本号）；`--tag` 缺省值同样不再剥 `-rc.N`。`buildNotes` 回溯 CHANGELOG 的查找键不变。
 
 ## 0.26.0 — 2026-12-15
