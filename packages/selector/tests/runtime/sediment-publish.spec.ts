@@ -4,7 +4,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import { SedimentClock, canCommitNow } from '../../src/runtime/sediment-clock.ts'
-import { passesRewriteGuard, projectSurfaceEvent, publishSettledCard, type PublishTarget } from '../../src/runtime/sediment-publish.ts'
+import {
+  passesRewriteGuard,
+  projectSurfaceEvent,
+  publishSettledCard,
+  type PublishHistoryEvent,
+  type PublishTarget,
+} from '../../src/runtime/sediment-publish.ts'
 import type { TurnCardDraft } from '../../src/runtime/triage/types.ts'
 
 function draft(retained: number, source: number): TurnCardDraft {
@@ -65,9 +71,15 @@ interface RecordingSession extends PublishTarget {
 }
 
 function recordingSession(failSecond = false): RecordingSession {
+  const events: PublishHistoryEvent[] = Array.from({ length: 11 }, (_, seq) => ({
+    seq,
+    type: 'user/message',
+    data: { role: 'user', content: [] },
+  }))
   const session: RecordingSession = {
     calls: [],
-    append(type: 'compaction/prune' | 'user/message', data: unknown, options?: unknown): { seq: number } {
+    snapshotEvents: () => events,
+    append(type: 'compaction/prune' | 'user/message' | 'tool/result', data: unknown, options?: unknown): { seq: number } {
       if (failSecond && type === 'user/message') throw new Error('disk locked')
       session.calls.push({ type, data, options })
       return { seq: session.calls.length + 10 }

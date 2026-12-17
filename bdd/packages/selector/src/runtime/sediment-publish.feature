@@ -1,11 +1,11 @@
 # @bdd-source: packages/selector/src/runtime/sediment-publish.ts
+# @bdd-anchor: PublishHistoryEvent
 # @bdd-anchor: PublishTarget
 # @bdd-anchor: PublishResult
 # @bdd-anchor: PublishSpan
 # @bdd-anchor: publishSettledCard
 # @bdd-anchor: publishTextOverSpan
-# @bdd-anchor: publishNoiseStub
-# @bdd-hash: 912fa1ca83bd
+# @bdd-hash: 5eb9d755787f
 
 Feature: runtime/sediment-publish
   作为本仓维护者
@@ -14,7 +14,7 @@ Feature: runtime/sediment-publish
 
   Scenario: 【现状】runtime/sediment-publish 的导出面与锚点一致
     Given 源码文件 "packages/selector/src/runtime/sediment-publish.ts" 存在于当前工作树
-    And 其导出面包含 `PublishTarget`、`PublishResult`、`PublishSpan`、`publishSettledCard`、`publishTextOverSpan`、`publishNoiseStub`
+    And 其导出面包含 `PublishHistoryEvent`、`PublishTarget`、`PublishResult`、`PublishSpan`、`publishSettledCard`、`publishTextOverSpan`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/packages/selector/src/runtime/sediment-publish.feature 的锚点与源码导出一一对应
 

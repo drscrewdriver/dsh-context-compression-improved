@@ -315,14 +315,21 @@ export function planTurnTail(
         end: slice[slice.length - 1] ?? hit.end,
         seqs: slice,
       })
-      if (published.ok && published.replacementSeq !== undefined) {
-        foldedNoise += 1
-        noiseTokens += hit.tokens
+      const replacements = published.replacementSeqs
+        ?? (published.replacementSeq === undefined ? [] : [published.replacementSeq])
+      if (replacements.length > 0) {
+        // A tool-result-only span lands one stub per node; plain text spans
+        // land one card. A partial batch leaves its unwritten tail at the
+        // original seqs, so replace exactly the nodes that were shadowed.
         surface = [
           ...surface.slice(0, first),
-          published.replacementSeq,
-          ...surface.slice(last + 1),
+          ...replacements,
+          ...surface.slice(first + replacements.length),
         ]
+      }
+      if (published.ok && replacements.length > 0) {
+        foldedNoise += 1
+        noiseTokens += hit.tokens
       } else {
         deps.warn?.(`noise-${hit.rule}:${published.reason}`, undefined)
       }

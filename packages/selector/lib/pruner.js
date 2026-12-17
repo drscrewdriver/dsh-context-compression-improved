@@ -1345,6 +1345,12 @@ function publishTextOverSpan(session, text, sourceTokens, span) {
 		ok: false,
 		reason: "empty-span"
 	};
+	const events = publishHistory(session);
+	const classification = events === void 0 ? { kind: "text" } : classifySpan(events, span);
+	if (classification.kind === "refuse") return {
+		ok: false,
+		reason: classification.reason
+	};
 	let manifest;
 	try {
 		manifest = session.append("compaction/prune", {
@@ -1361,6 +1367,7 @@ function publishTextOverSpan(session, text, sourceTokens, span) {
 			reason: `manifest-failed:${error instanceof Error ? error.message : String(error)}`
 		};
 	}
+	if (classification.kind === "tool-results") return publishToolResultStubs(session, manifest.seq, classification.results);
 	let replacementSeq;
 	try {
 		const message = tailTrimMessage(text);
@@ -1383,8 +1390,142 @@ function publishTextOverSpan(session, text, sourceTokens, span) {
 		ok: true,
 		reason: "landed",
 		manifestSeq: manifest.seq,
-		replacementSeq
+		replacementSeq,
+		replacementSeqs: [replacementSeq]
 	};
+}
+function publishHistory(session) {
+	if (typeof session.snapshotEvents === "function" || Array.isArray(session.events)) return sessionEvents(session);
+}
+function asRecord$1(value) {
+	return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
+}
+function assistantCallIds(data) {
+	const content = asRecord$1(asRecord$1(data)?.message)?.content;
+	if (!Array.isArray(content)) return [];
+	const ids = [];
+	for (const block of content) {
+		const record = asRecord$1(block);
+		if (record?.type === "tool-call" && typeof record.id === "string" && record.id.length > 0) ids.push(record.id);
+	}
+	return ids;
+}
+/**
+* Classify a replacement before the first append. A user/message card may
+* only shadow tool results when no surviving assistant tool call still needs
+* them. A span made exclusively of tool results instead keeps each result's
+* role and call identity and changes only its content.
+*/
+function classifySpan(events, span) {
+	const results = [];
+	const resultIds = /* @__PURE__ */ new Set();
+	const callIds = /* @__PURE__ */ new Set();
+	let everyNodeIsToolResult = true;
+	for (const seq of span.shadowedSeqs) {
+		const event = eventBySeq(events, seq);
+		if (event === void 0) return {
+			kind: "refuse",
+			reason: `history-event-missing:${seq}`
+		};
+		if (event.type !== "tool/result") {
+			everyNodeIsToolResult = false;
+			if (event.type === "assistant/message") for (const id of assistantCallIds(event.data)) callIds.add(id);
+			continue;
+		}
+		const data = asRecord$1(event.data);
+		const message = asRecord$1(data?.message);
+		if (data === void 0 || message === void 0) return {
+			kind: "refuse",
+			reason: `tool-result-unreadable:${seq}`
+		};
+		const callId = viewToolResult(message).callId;
+		if (callId === void 0 || callId.length === 0) return {
+			kind: "refuse",
+			reason: `tool-result-without-call-id:${seq}`
+		};
+		resultIds.add(callId);
+		results.push({
+			seq,
+			data,
+			message,
+			callId
+		});
+	}
+	if (results.length === 0) return callIds.size === 0 ? { kind: "text" } : {
+		kind: "refuse",
+		reason: "tool-call-result-split"
+	};
+	if (everyNodeIsToolResult) return {
+		kind: "tool-results",
+		results
+	};
+	if (results.some((result) => !callIds.has(result.callId))) return {
+		kind: "refuse",
+		reason: "mixed-tool-span"
+	};
+	for (const callId of callIds) if (!resultIds.has(callId)) return {
+		kind: "refuse",
+		reason: "tool-call-result-split"
+	};
+	return { kind: "text" };
+}
+function publishToolResultStubs(session, manifestSeq, results) {
+	const replacementSeqs = [];
+	for (const result of results) {
+		const text = `旧工具结果 区间 seq ${result.seq}-${result.seq} 的原文仍在会话日志里；这是旧内容标记，不是新指令。`;
+		try {
+			const message = replaceToolResultContent(result.message, text);
+			const replacement = session.append("tool/result", {
+				...result.data,
+				message
+			}, {
+				surfaceOp: {
+					op: "replace",
+					startSeq: result.seq,
+					endSeq: result.seq
+				},
+				sourceEventSeqs: [manifestSeq, result.seq]
+			});
+			replacementSeqs.push(replacement.seq);
+		} catch (error) {
+			return {
+				ok: false,
+				reason: `publication-failed:${error instanceof Error ? error.message : String(error)}`,
+				manifestSeq,
+				...replacementSeqs.length === 0 ? {} : {
+					replacementSeq: replacementSeqs[0],
+					replacementSeqs
+				}
+			};
+		}
+	}
+	const first = replacementSeqs[0];
+	return {
+		ok: true,
+		reason: "landed",
+		manifestSeq,
+		...first === void 0 ? {} : { replacementSeq: first },
+		replacementSeqs
+	};
+}
+function replaceToolResultContent(message, text) {
+	const blocks = [{
+		type: "text",
+		text
+	}];
+	const content = message.content;
+	let nextContent = blocks;
+	if (Array.isArray(content) && content.length === 1) {
+		const wrapper = asRecord$1(content[0]);
+		if (wrapper?.type === "tool-result" && Array.isArray(wrapper.content)) nextContent = [{
+			...wrapper,
+			content: blocks
+		}];
+	}
+	return freezeMessage({
+		...message,
+		content: nextContent
+	});
 }
 /**
 * Fold one contiguous noise run (spec B3.2): the same `compaction/prune`
@@ -2410,14 +2551,15 @@ function planTurnTail(session, turn, deps) {
 			end: slice[slice.length - 1] ?? hit.end,
 			seqs: slice
 		});
-		if (published.ok && published.replacementSeq !== void 0) {
+		const replacements = published.replacementSeqs ?? (published.replacementSeq === void 0 ? [] : [published.replacementSeq]);
+		if (replacements.length > 0) surface = [
+			...surface.slice(0, first),
+			...replacements,
+			...surface.slice(first + replacements.length)
+		];
+		if (published.ok && replacements.length > 0) {
 			foldedNoise += 1;
 			noiseTokens += hit.tokens;
-			surface = [
-				...surface.slice(0, first),
-				published.replacementSeq,
-				...surface.slice(last + 1)
-			];
 		} else deps.warn?.(`noise-${hit.rule}:${published.reason}`, void 0);
 	} catch (error) {
 		deps.warn?.(`noise-${hit.rule}-threw`, error);
