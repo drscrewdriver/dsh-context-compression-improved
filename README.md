@@ -362,3 +362,81 @@ Both modes are the same code path, selected by one switch:
 ### Cost / causality tradeoff (read before enabling)
 
 Per-turn summaries are written without reading the whole region, so cross-turn causal chains (one bug chased across ten turns) are weaker than a single full-region summary. Mitigations: each chunk prompt carries one message of connective context, and the assembly keeps the turn number and seq range. Digests also cost auxiliary tokens on every turn; the coverage gate means that investment is wasted whenever compaction cannot assemble. Leave `digestEnabled` off unless the auxiliary endpoint is cheap.
+
+## Global compaction takeover: entry / band / retained boundary / rollback
+
+> In one line: with `compactTakeover` on, CCI takes over the Host's **global** compaction trigger. It is **not** a sidecar — it opens no second compaction channel, issues no extra model call, and does not bypass the Host's durable path; it only replaces *when to compact / where to cut* for the same `compactIfNeeded` with a configured absolute band.
+
+### Three entry points
+
+| Entry | Decides | Effective |
+|---|---|---|
+| `digestEnabled` | whether the row config swaps in our engine (master switch) | restart |
+| `compactTakeover` | when to compact (absolute band / throttle / per-turn cap) | instant |
+| `/ctx-compact takeover on\|off` | writes the same `sediment` document as the settings page | instant (row config still needs a restart) |
+
+### Trigger band
+
+`pressure = W − reserved output − headroom(20000)`; the absolute band only exists when `W ≥ 400000` and `pressure ≥ trigger + 20000`. Example (reserved output 8192):
+
+| W | pressure | mode | trigger | urgent |
+|---|---|---|---|---|
+| 1,000,000 | 971,808 | absolute | 350,000 | 400,000 |
+| 512,000 | 483,808 | absolute | 350,000 | 400,000 |
+| 400,000 | 371,808 | absolute | 350,000 | 371,808 |
+| 200,000 | 171,808 | ratio (Host 0.8 × W) | — | — |
+
+- `< trigger` → returns `null` and does **not** call the Host (otherwise it compacts again at 0.8 × W).
+- `[trigger, urgent)` → pressure band: the span's digest coverage must reach `digestCoverageMin`, else it waits (`takeover-deferred`).
+- `≥ urgent` → forced, coverage ignored; bounded by `takeoverThrottleMs`(15000) and `takeoverMaxPerTurn`(2).
+
+### Retained boundary
+
+The tail keeps `compactRetainTokens`(20000) and snaps to a natural boundary inside a `±25%` band (as little as 15000, as much as 25000); every cut must pass the tool call/result pairing check. The row config deliberately writes **neither** `retainRatio` nor `retainTokens`: a small window plus `retainTokens` makes the Host's spec resolution throw.
+
+### Rollback
+
+- Turn `compactTakeover` off → the Host's own trigger line returns instantly; the engine is byte-identical to today.
+- Turn `digestEnabled` off → the row config falls back verbatim (restart required).
+- Any internal error fails open: audit first, then delegate to the Host implementation.
+
+The `band:` line of `/ctx-compact status` shows the current mode and its three watermarks, and `last route=takeover-*` says who compacted last.
+
+## lean equivalent tier: why no prompt, why no forced PTC
+
+> In one line: the savings profile gets the same kind of fixed-cost reduction lean-v3 gets, **without adding a single prompt** and **without forcing PTC**. It uses only mechanisms the Host already exposes.
+
+**Keys**: `leanSurface` (`auto`|`on`|`off`) / `leanPromptFree` / `leanToolDeny` (0..16 names) / `leanCompactRatio` (0.15..0.40) / `leanCompactImmediate` / `leanNoPtc`.
+
+### Mechanism-by-mechanism (adopted / rejected)
+
+| lean-v3 mechanism | This plugin | Decision |
+|---|---|---|
+| 13 behaviour rules (added prompt) | own two standing guidance sections | **reverse**: zero its own two sections, add none |
+| early compact `thresholdRatio 0.25` / `retainTokens 20000` | inherited Host `0.8` / `65536` | **adopted** as the savings threshold |
+| tool-output trimming 8192 / 4096+1024 | reducers + TailTrim (stronger) | reuse, unchanged |
+| stop 6 low-frequency plugins (fixed schema cost) | none | **core of this tier**: `tools.restrict({deny})` |
+| remove `time-context` / `tool-schedule` | covered on the history side | reuse |
+| skill-catalog description truncation | none | README points at the Host key, not rebuilt |
+| PTC tool folding (`run_code` only) | none | **rejected** (no forced PTC), with a reverse assertion |
+| prefix-cache stabilizer | `prefixPolicy` / `cache-strict` | reuse |
+
+### Threshold table (same shape as lean-v3)
+
+`trigger = floor(W × leanCompactRatio(0.25))`; `retain = min(20000, max(trigger − 8192, floor(W × 0.08)))`; delegation when `W` is unknown, `trigger ≥ pressure`, or `trigger ≤ retain + 8192`.
+
+| W (output 8192, headroom 20000) | trigger | retain |
+|---|---|---|
+| 1,000,000 | 250,000 | 20,000 |
+| 512,000 | 128,000 | 20,000 |
+| 200,000 | 50,000 | 20,000 |
+| 128,000 | 32,000 | 20,000 |
+| 64,000 | 16,000 | 8,192 |
+
+### Prompt cost and rollback
+
+- `leanPromptFree`: neither `tool:context-compression-retrieve` nor `tool:context-compression-shallow` is registered, and the 262-character PTC note leaves every description. The tools themselves stay callable.
+- `leanNoPtc`: `presentAs` is never called — a PTC deployment keeps its own presentation.
+- **Narrowed promise**: the row config is byte-identical to before only when `digestEnabled=false` **and lean is not active**. With lean active the row carries `thresholdRatio` + `headroomTokens` + `retainRatio: 0.2` (never `retainTokens`: the probe proved a fixed 20k tail makes the Host's spec resolution throw on small windows).
+- Rollback: `leanSurface='off'` returns to the previous behaviour on the next assembly for the prompt/tool surface; the row config needs a restart.
+- `/ctx-lean status` prints `profile=… lean=… ratio=… retain=… denied=trimmed/requested promptfree=… ptc=untouched`.

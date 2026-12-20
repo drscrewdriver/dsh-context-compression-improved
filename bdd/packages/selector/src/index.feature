@@ -2,7 +2,7 @@
 # @bdd-anchor: registerMonitorRoute
 # @bdd-anchor: Config
 # @bdd-anchor: apply
-# @bdd-hash: cec3a6062410
+# @bdd-hash: c814a24ae91e
 
 Feature: index
   作为本仓维护者

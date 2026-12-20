@@ -25,6 +25,18 @@ export const INJECTED_SOURCE_KINDS: ReadonlySet<string> = new Set([
   'dsh-ops-ptc',
   'compaction-basic',
   'dsh-agent-presets',
+  // plan cci-breakpoint-hot-compression §三 R3: the per-turn runtime snapshot
+  // (accumulating) and the progress board injected every turn are host/plugin
+  // noise too. Leaving them out made an injection count as a real user
+  // boundary (span start) and kept it verbatim, so no seam could ever fold it.
+  'runtime-context',
+  'plugin:dsh-progress-union',
+])
+
+/** Source kinds whose body is the accumulating history-injection channel. */
+export const HISTORY_INJECTION_KINDS: ReadonlySet<string> = new Set([
+  'runtime-context',
+  'plugin:dsh-progress-union',
 ])
 
 /**
@@ -42,7 +54,21 @@ export function isRealUserBoundary(event: {
   data?: { source?: { kind?: unknown } }
 }): boolean {
   if (event.type !== 'user/message') return false
-  const kind = event.data?.source?.kind
+  return isRealUserSource(event.data?.source)
+}
+
+/**
+ * Whether a `user/message` provenance triple denotes a real user message.
+ *
+ * The source-level half of {@link isRealUserBoundary}, for callers that have
+ * already projected the triple onto their own event shape (surface events do
+ * not keep `data`).
+ * @param source - the `data.source` triple, or undefined when the host did not
+ * tag the message (treated as a real user for older hosts).
+ * @returns true when the message is a real user boundary.
+ */
+export function isRealUserSource(source: { readonly kind?: unknown } | undefined): boolean {
+  const kind = source?.kind
   if (typeof kind !== 'string') return true // no source = real user (old host compat)
   return !INJECTED_SOURCE_KINDS.has(kind)
 }

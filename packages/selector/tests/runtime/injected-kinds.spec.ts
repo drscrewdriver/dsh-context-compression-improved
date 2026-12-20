@@ -4,7 +4,13 @@
  * @module dsh-context-compression-improved/tests/runtime/injected-kinds
  */
 import { describe, expect, it } from 'vitest'
-import { isInjectedMessage, isRealUserBoundary, INJECTED_SOURCE_KINDS } from '../../src/runtime/injected-kinds.ts'
+import {
+  HISTORY_INJECTION_KINDS,
+  isInjectedMessage,
+  isRealUserBoundary,
+  isRealUserSource,
+  INJECTED_SOURCE_KINDS,
+} from '../../src/runtime/injected-kinds.ts'
 
 describe('F13: INJECTED_SOURCE_KINDS whitelist', () => {
   it('contains at least 5 known injection kinds', () => {
@@ -14,6 +20,30 @@ describe('F13: INJECTED_SOURCE_KINDS whitelist', () => {
     expect(INJECTED_SOURCE_KINDS.has('skill-catalog')).toBe(true)
     expect(INJECTED_SOURCE_KINDS.has('dsh-context-compression')).toBe(true)
     expect(INJECTED_SOURCE_KINDS.has('dsh-ops-ptc')).toBe(true)
+  })
+
+  /**
+   * plan cci-breakpoint-hot-compression §三 R3: both accumulating history
+   * injections must be in the whitelist, otherwise each one reads back as a
+   * real user boundary and no seam is allowed to fold it.
+   */
+  it('covers the two history-injection kinds (runtime-context / progress-union)', () => {
+    expect(INJECTED_SOURCE_KINDS.has('runtime-context')).toBe(true)
+    expect(INJECTED_SOURCE_KINDS.has('plugin:dsh-progress-union')).toBe(true)
+    expect([...HISTORY_INJECTION_KINDS].sort()).toEqual(['plugin:dsh-progress-union', 'runtime-context'])
+  })
+
+  it('classifies a runtime-context snapshot as injected, not a user boundary', () => {
+    const event = { type: 'user/message', data: { source: { kind: 'runtime-context' } } }
+    expect(isInjectedMessage(event)).toBe(true)
+    expect(isRealUserBoundary(event)).toBe(false)
+  })
+
+  it('isRealUserSource reads the projected triple (surface events keep no data)', () => {
+    expect(isRealUserSource({ kind: 'runtime-context' })).toBe(false)
+    expect(isRealUserSource({ kind: 'plugin:dsh-progress-union' })).toBe(false)
+    expect(isRealUserSource({ kind: 'user' })).toBe(true)
+    expect(isRealUserSource(undefined)).toBe(true)
   })
 })
 

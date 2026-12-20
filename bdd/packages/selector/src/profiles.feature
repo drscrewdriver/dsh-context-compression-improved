@@ -5,7 +5,7 @@
 # @bdd-anchor: CustomPrefixPolicy
 # @bdd-anchor: CustomCompressionBudget
 # @bdd-anchor: LegacyCustomHistoryPolicy
-# @bdd-hash: 6a72e750057a
+# @bdd-hash: 3bf5311cc589
 
 Feature: profiles
   作为本仓维护者

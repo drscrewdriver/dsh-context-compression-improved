@@ -5,7 +5,7 @@
 # @bdd-anchor: PROTECTED_USER_HEADING
 # @bdd-anchor: PROTECTED_USER_MAX_CHARS
 # @bdd-anchor: PROTECTED_USER_FLOOR
-# @bdd-hash: e6f19502dd31
+# @bdd-hash: ab0d0172c8da
 
 Feature: runtime/turn-tail/card
   作为本仓维护者

@@ -17,7 +17,7 @@ import path from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionSeq as SessionSeqBrand } from '@deepseek-ai/dsh-session'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { PTC_BINDING_NOTE, RUNTIME_TOOL_NAMES } from './tool-names.ts'
+import { RUNTIME_TOOL_NAMES, withPtcNote } from './tool-names.ts'
 import {
   buildShallowFooter,
   classifyShallowSample,
@@ -154,28 +154,47 @@ export function parseReadCoverage(argsJson: string): ReadPairSide['coverage'] {
   return { kind: 'slice', from, to }
 }
 
+/** Install-time switches owned by the lean tier (plan F3/F5). */
+export interface ShallowInstallOptions {
+  /** Lean `leanPromptFree`: register no `systemPrompt.section` at all. */
+  readonly promptFree?: boolean
+  /** Append `PTC_BINDING_NOTE` to every description (defaults to `!promptFree`). */
+  readonly ptcNote?: boolean
+}
+
 /**
  * Register probe/shallow/discard. Reachability and the pairing registry are
  * in-process truth; every tool call stays inside the caller's own session.
+ *
+ * @param ctx plugin context owning the tool registry and system prompt.
+ * @param options lean-tier install switches (prompt-free / PTC note).
  */
-export function installShallowTools(ctx: Context): void {
+export function installShallowTools(ctx: Context, options: ShallowInstallOptions = {}): void {
+  const ptcNote = options.ptcNote ?? options.promptFree !== true
   const OUTPUT = {
     schema: { type: 'string' as const },
     render: (_args: unknown, value: string) => [{ type: 'text' as const, text: value }],
   }
 
-  ctx.systemPrompt.section({
-    name: 'tool:context-compression-shallow',
-    order: 115,
-    text: `Before reading a large unknown file, call ${RUNTIME_TOOL_NAMES.PROBE} with its path to pick the right shallow view, then ${RUNTIME_TOOL_NAMES.SHALLOW} to get the map (declaration/outline/keys + checkpoint line) instead of the full body. `
-      + `After a full read supersedes a live map, or a map's body is no longer needed, ${RUNTIME_TOOL_NAMES.DISCARD} frees it — the checkpoint line always remains and ${RUNTIME_TOOL_NAMES.RETRIEVE} can still recover the body. `
-      + 'Never reconstitute discarded output from memory or guesswork; use the ref. '
-      + PTC_BINDING_NOTE,
-  })
+  if (options.promptFree !== true) {
+    ctx.systemPrompt.section({
+      name: 'tool:context-compression-shallow',
+      order: 115,
+      text: withPtcNote(
+        `Before reading a large unknown file, call ${RUNTIME_TOOL_NAMES.PROBE} with its path to pick the right shallow view, then ${RUNTIME_TOOL_NAMES.SHALLOW} to get the map (declaration/outline/keys + checkpoint line) instead of the full body. `
+          + `After a full read supersedes a live map, or a map's body is no longer needed, ${RUNTIME_TOOL_NAMES.DISCARD} frees it — the checkpoint line always remains and ${RUNTIME_TOOL_NAMES.RETRIEVE} can still recover the body. `
+          + 'Never reconstitute discarded output from memory or guesswork; use the ref.',
+        ptcNote,
+      ),
+    })
+  }
 
   ctx.tools.register(defineTool({
     name: RUNTIME_TOOL_NAMES.PROBE,
-    description: `Read at most the first ${PROBE_SAMPLE_BYTES} bytes of a file and return the recommended shallow view method with reasons. ${PTC_BINDING_NOTE}`,
+    description: withPtcNote(
+      `Read at most the first ${PROBE_SAMPLE_BYTES} bytes of a file and return the recommended shallow view method with reasons.`,
+      ptcNote,
+    ),
     parameters: {
       path: { type: 'string', required: true, description: 'File path to probe.' },
     },
@@ -201,7 +220,10 @@ export function installShallowTools(ctx: Context): void {
 
   ctx.tools.register(defineTool({
     name: RUNTIME_TOOL_NAMES.SHALLOW,
-    description: 'Return a shallow view (declaration skeleton / JSON keys / outline / csv header + head/tail) of a file plus its permanent checkpoint line. Cheaper than a full read; pairs with discard and retrieve. ' + PTC_BINDING_NOTE,
+    description: withPtcNote(
+      'Return a shallow view (declaration skeleton / JSON keys / outline / csv header + head/tail) of a file plus its permanent checkpoint line. Cheaper than a full read; pairs with discard and retrieve.',
+      ptcNote,
+    ),
     parameters: {
       path: { type: 'string', required: true, description: 'File path to view shallowly.' },
       method: { type: 'string', description: `Override the classified view: json-skeleton | code-skeleton | csv-header | toc-lines | head-tail.` },
@@ -236,7 +258,10 @@ export function installShallowTools(ctx: Context): void {
 
   ctx.tools.register(defineTool({
     name: RUNTIME_TOOL_NAMES.DISCARD,
-    description: 'Free one side of a shallow/full read pair from the context: the live shallow map (only when a covering full read spans it) or a full read whose map suffices. The checkpoint line always remains; retrieve can recover bodies by ref. ' + PTC_BINDING_NOTE,
+    description: withPtcNote(
+      'Free one side of a shallow/full read pair from the context: the live shallow map (only when a covering full read spans it) or a full read whose map suffices. The checkpoint line always remains; retrieve can recover bodies by ref.',
+      ptcNote,
+    ),
     parameters: {
       ref: { type: 'string', required: true, description: 'session://<current-session-id>/event/<seq> of the shallow map to discard.' },
       covering_ref: { type: 'string', description: 'event ref of the full read that supersedes the map (required to discard the map).' },

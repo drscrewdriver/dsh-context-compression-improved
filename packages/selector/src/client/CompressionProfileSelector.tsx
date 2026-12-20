@@ -32,6 +32,13 @@ export interface CompressionSelectorInjected {
   saveAutoCompact: (thresholdPercent: number) => Promise<void>
   saveCodeSkeleton: (enabled: boolean) => Promise<void>
   saveSediment: (enabled: boolean) => Promise<void>
+  /**
+   * Patch of `sediment` members written in ONE transaction (plan
+   * cci-breakpoint-hot-compression phase 4, group F): the digest master switch
+   * plus the eleven takeover keys share this path so a half-written band can
+   * never exist.
+   */
+  saveSedimentPatch: (patch: import('../runtime/types.ts').SedimentSettingsPatch) => Promise<void>
   saveSedimentMode: (mode: 'mechanical' | 'llm-first') => Promise<void>
   /** `sediment.forwardEnabled`: read the progress board's forward view. */
   saveForward: (enabled: boolean) => Promise<void>

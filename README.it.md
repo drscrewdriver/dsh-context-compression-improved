@@ -145,3 +145,81 @@ I contributi seguono la disciplina upstream: aggiungere prima la regressione che
 - Progetto upstream e lavori precedenti: [WilliamShi666/dsh-context-compression-selector](https://github.com/WilliamShi666/dsh-context-compression-selector) di WilliamShi666 (MIT).
 - Aggiunte del fork (gate dello scheletro di codice, tooling, documentazione localizzata): drscrewdriver.
 - MIT — vedere [LICENSE](LICENSE) (nota di copyright upstream conservata) e [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) per la provenienza dei tokenizer inclusi.
+
+## Rilevamento della compressione globale: ingresso / banda / confine di conservazione / ripristino
+
+> In una riga: con `compactTakeover` attivo, CCI rileva il trigger di compressione **globale** dell'host. **Non** è un sidecar — non apre un secondo canale di compressione, non emette chiamate al modello aggiuntive e non aggira il percorso durevole dell'host; sostituisce solo il "quando comprimere / dove tagliare" dello stesso `compactIfNeeded` con una banda assoluta guidata dalla configurazione.
+
+### Tre ingressi
+
+| Ingresso | Decide | Effetto |
+|---|---|---|
+| `digestEnabled` | se la config di riga passa al nostro motore (interruttore principale) | riavvio |
+| `compactTakeover` | quando comprimere (banda assoluta / limitatore / tetto per turn) | immediato |
+| `/ctx-compact takeover on\|off` | scrive lo stesso documento `sediment` della pagina impostazioni | immediato (la config di riga richiede riavvio) |
+
+### Banda di attivazione
+
+`pressure = W − output riservato − headroom(20000)`; la banda assoluta esiste solo con `W ≥ 400000` e `pressure ≥ trigger + 20000`. Esempio (output riservato 8192):
+
+| W | pressure | modalità | trigger | urgent |
+|---|---|---|---|---|
+| 1,000,000 | 971,808 | absolute | 350,000 | 400,000 |
+| 512,000 | 483,808 | absolute | 350,000 | 400,000 |
+| 400,000 | 371,808 | absolute | 350,000 | 371,808 |
+| 200,000 | 171,808 | ratio (Host 0.8 × W) | — | — |
+
+- `< trigger` → restituisce `null` e **non** chiama l'host (altrimenti comprimerebbe di nuovo a 0,8 × W).
+- `[trigger, urgent)` → banda di pressione: la copertura digest dell'intervallo deve raggiungere `digestCoverageMin`, altrimenti attende (`takeover-deferred`).
+- `≥ urgent` → forzato, copertura ignorata; limitato da `takeoverThrottleMs`(15000) e `takeoverMaxPerTurn`(2).
+
+### Confine di conservazione
+
+La coda conserva `compactRetainTokens`(20000) e si aggancia a un confine naturale entro una banda del `±25%` (almeno 15000, al massimo 25000); ogni taglio deve superare il controllo di accoppiamento tool call/result. La config di riga **deliberatamente non scrive** `retainRatio` né `retainTokens`: su una finestra piccola `retainTokens` fa fallire la risoluzione della spec dell'host.
+
+### Ripristino
+
+- Spegnere `compactTakeover` → ritorno immediato alla linea di trigger dell'host; il motore è identico a oggi, parola per parola.
+- Spegnere `digestEnabled` → la config di riga torna identica (riavvio necessario).
+- Ogni errore interno è fail-open: prima l'audit, poi la delega all'implementazione dell'host.
+
+La riga `band:` di `/ctx-compact status` mostra la modalità corrente e i tre livelli, `last route=takeover-*` dice chi ha compresso l'ultima volta.
+
+## Livello lean: perché nessun prompt, perché nessun PTC forzato
+
+> In una riga: il profilo risparmio ottiene la stessa riduzione di costo fisso di lean-v3, **senza aggiungere un solo prompt** e **senza forzare PTC**. Usa solo meccanismi che l host espone già.
+
+**Chiavi**: `leanSurface` (`auto`|`on`|`off`) / `leanPromptFree` / `leanToolDeny` (0..16 nomi) / `leanCompactRatio` (0.15..0.40) / `leanCompactImmediate` / `leanNoPtc`.
+
+### Meccanismo per meccanismo (adottato / rifiutato)
+
+| Meccanismo lean-v3 | Questo plugin | Decisione |
+|---|---|---|
+| 13 regole di comportamento (prompt aggiunto) | due sezioni guida proprie | **invertito**: azzerare le due proprie, non aggiungerne |
+| compattazione anticipata `thresholdRatio 0.25` / `retainTokens 20000` | ereditato dall host `0.8` / `65536` | **adottato** come soglia risparmio |
+| taglio degli output 8192 / 4096+1024 | reducers + TailTrim (più forte) | riuso, invariato |
+| stop di 6 plugin rari (costo schema fisso) | nessuno | **cuore del livello**: `tools.restrict({deny})` |
+| rimozione di `time-context` / `tool-schedule` | coperto lato cronologia | riuso |
+| troncamento descrizione catalogo skill | nessuno | il README indica la chiave host, non la ricostruisce |
+| ripiegamento strumenti PTC (solo `run_code`) | nessuno | **rifiutato** (nessun PTC forzato), con asserzione inversa |
+| stabilizzatore cache di prefisso | `prefixPolicy` / `cache-strict` | riuso |
+
+### Tabella soglie (stessa forma di lean-v3)
+
+`trigger = floor(W × leanCompactRatio(0.25))`; `retain = min(20000, max(trigger − 8192, floor(W × 0.08)))`; delega se `W` ignoto, `trigger ≥ pressure` o `trigger ≤ retain + 8192`.
+
+| W (output 8192, headroom 20000) | trigger | retain |
+|---|---|---|
+| 1,000,000 | 250,000 | 20,000 |
+| 512,000 | 128,000 | 20,000 |
+| 200,000 | 50,000 | 20,000 |
+| 128,000 | 32,000 | 20,000 |
+| 64,000 | 16,000 | 8,192 |
+
+### Costo dei prompt e ripristino
+
+- `leanPromptFree`: nessuna delle due sezioni `tool:context-compression-retrieve` / `tool:context-compression-shallow` viene registrata, e la nota PTC di 262 caratteri sparisce da tutte le descrizioni. Gli strumenti restano richiamabili.
+- `leanNoPtc`: `presentAs` non viene mai chiamato — un deployment PTC mantiene la sua presentazione.
+- **Promessa ristretta**: la config di riga è identica byte per byte solo quando `digestEnabled=false` **e lean non è attivo**. Attivo, contiene `thresholdRatio` + `headroomTokens` + `retainRatio: 0.2` (mai `retainTokens`: la sonda ha dimostrato che una coda fissa da 20k fa fallire la risoluzione della spec dell host su finestre piccole).
+- Ripristino: `leanSurface='off'` riporta prompt e superficie al prossimo assemblaggio; la config di riga richiede un riavvio.
+- `/ctx-lean status` stampa `profile=… lean=… ratio=… retain=… denied=rimossi/richiesti promptfree=… ptc=untouched`.

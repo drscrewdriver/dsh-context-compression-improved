@@ -21,6 +21,8 @@ export type CompressionAuditComponent =
   | 'native-tool-result'
   | 'dedupe'
   | 'summary-locator'
+  /** Breakpoint segment card (plan cci-breakpoint-hot-compression). */
+  | 'segment-card'
 
 /** Non-mutating outcome of evaluating one component at one runtime boundary. */
 export type CompressionAuditEvaluationStatus = 'disabled' | 'skipped'
@@ -249,12 +251,38 @@ export type CompressionAuditRecord =
   | CompressionPolicyResolvedAuditRecord
   | CompressionRewriteAuditRecord
   | CompressionComponentEvaluationAuditRecord
+  | CompressionTakeoverAuditRecord
   | CompressionFailureAuditRecord
   | NativeAutoCompactAuditRecord
   | SummaryLocatorAuditRecord
   | EstimatorOutcomeAuditRecord
   | AdvisorOutcomeAuditRecord
   | ReductionAdviceAuditRecord
+
+/**
+ * One takeover decision (plan cci-breakpoint-hot-compression, task_41/42).
+ *
+ * Recorded for every call the engine intercepts — including the delegations and
+ * the refusals — because "why did it not compact" is the question a user asks
+ * when the band did not fire. Content-free: watermarks and counts only.
+ */
+export interface CompressionTakeoverAuditRecord extends CompressionAuditBase {
+  readonly kind: 'takeover'
+  readonly profile: CompressionProfile
+  readonly stage: 'pressure'
+  readonly trigger: 'pressure' | 'context-overflow'
+  readonly mode: 'absolute' | 'ratio' | 'delegate'
+  readonly decision: 'compact' | 'idle' | 'delegate'
+  readonly reason: string
+  readonly route?: 'early' | 'urgent'
+  readonly currentTokens?: number
+  readonly triggerTokens?: number
+  readonly urgentTokens?: number
+  readonly retainTokens?: number
+  readonly coverage?: number
+  readonly startSeq?: number
+  readonly endSeq?: number
+}
 
 /** Minimal logger method consumed by the audit publisher. */
 export interface CompressionAuditLogger {

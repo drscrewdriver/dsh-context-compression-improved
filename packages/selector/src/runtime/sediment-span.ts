@@ -18,6 +18,7 @@ import type { TriageResult } from './triage/types.ts'
 import { blockFailureVerdict, linePool, type LineRule } from './triage/signals.ts'
 import { manifestFromCall, skeletonFromRead } from './triage/masks.ts'
 import { estimateTokens } from './sediment-card.ts'
+import { isRealUserSource } from './injected-kinds.ts'
 
 /** Minimal projected event the wiring site must provide per surface node. */
 export interface SurfaceEvent {
@@ -33,6 +34,12 @@ export interface SurfaceEvent {
   readonly isError?: boolean
   /** `turn/end` reason kind, e.g. 'completed' | 'interrupted'. */
   readonly reasonKind?: string
+  /**
+   * `user/message` provenance. `kind === 'user'` (with an `rpcId`) is a real
+   * user boundary; a host injection (`runtime-context`, `plugin:*`, …) is not
+   * and must stay foldable instead of being protected verbatim.
+   */
+  readonly source?: { readonly kind?: unknown, readonly rpcId?: unknown }
 }
 
 export interface TurnSpanPlan {
@@ -46,16 +53,22 @@ export interface TurnSpanPlan {
   readonly closingText: string
   /** Kept-verbatim seqs: user messages, tail rounds, closing — never in the span. */
   readonly keptSeqs: readonly number[]
+  /**
+   * Injected `user/message` seqs inside the turn (plan cci-breakpoint-hot-compression
+   * §三.1): NOT protected, so the noise rules can fold their older copies.
+   */
+  readonly injectedSeqs: readonly number[]
 }
 
 export interface TurnSpanOptions {
   readonly tailRoundsKept?: number
 }
 
-interface Round { readonly start: number; readonly end: number }
+/** Inclusive start/end event INDEX of one closed tool round. */
+export interface Round { readonly start: number; readonly end: number }
 
 /** Close tool rounds over the projected events (open-stack, same shape as the replay harness). */
-function closeRounds(events: readonly SurfaceEvent[]): Round[] {
+export function closeRounds(events: readonly SurfaceEvent[]): Round[] {
   const rounds: Round[] = []
   let open = 0
   let start = -1
@@ -83,7 +96,16 @@ export function planTurnSpan(events: readonly SurfaceEvent[], options: TurnSpanO
   const turnEnd = events.find(event => event.type === 'turn/end')
   const completed = turnEnd?.reasonKind === 'completed'
   const body = events.filter(event => event.type !== 'turn/end')
-  const keptSeqs: number[] = body.filter(event => event.type === 'user/message').map(event => event.seq)
+  // Real user boundaries only: a host-injected user/message (runtime-context
+  // snapshot, progress board, skill catalog) is history noise, not something
+  // the span must keep verbatim (§三.1 — this used to protect every injection).
+  const keptSeqs: number[] = []
+  const injectedSeqs: number[] = []
+  for (const event of body) {
+    if (event.type !== 'user/message') continue
+    if (isRealUserSource(event.source)) keptSeqs.push(event.seq)
+    else injectedSeqs.push(event.seq)
+  }
 
   const rounds = closeRounds(body)
   // Closing body: last assistant text without tool-calls, after the last closed round.
@@ -127,6 +149,7 @@ export function planTurnSpan(events: readonly SurfaceEvent[], options: TurnSpanO
     blocks,
     closingText,
     keptSeqs,
+    injectedSeqs,
   }
 }
 

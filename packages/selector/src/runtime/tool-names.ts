@@ -40,3 +40,18 @@ export const PTC_BINDING_NOTE =
   `Call it directly as a tool when the environment allows direct tool calls; `
   + `if this environment routes all tool use through a program (${CODE_MODE_OMNIBUS_TOOL_NAMES.join(' / ')}), `
   + `call it from inside that program via the tool SDK instead of emitting a standalone call.`
+
+/**
+ * Append the calling-convention note to one tool description, or not.
+ *
+ * The savings tier (plan cci-breakpoint-hot-compression F3/F5) removes the note
+ * from every description: it is 262 characters × 4 descriptions of static cost
+ * on a tier whose whole point is fixed-cost reduction. The default (`enabled`
+ * left undefined or true) is byte-for-byte today's text.
+ * @param text - the description without the note.
+ * @param enabled - whether the note is appended.
+ * @returns the description to register.
+ */
+export function withPtcNote(text: string, enabled?: boolean): string {
+  return enabled === false ? text : `${text} ${PTC_BINDING_NOTE}`
+}

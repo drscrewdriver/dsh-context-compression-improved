@@ -181,6 +181,19 @@ export interface SedimentSettings {
   noiseProgressNotice?: boolean
   /** How many newest protocol reminders the noise rule keeps (default 1). */
   noiseKeepRecentNotices?: number
+  /**
+   * Fold historical `runtime-context` snapshots (plan cci-breakpoint-hot-compression
+   * §三, R3). Default true: the host re-lands one snapshot per turn and the
+   * older copies are pure accumulated noise.
+   */
+  noiseRuntimeContext?: boolean
+  /** How many newest runtime-context snapshots stay verbatim (0..3, default 1). */
+  noiseKeepRecentRuntimeContext?: number
+  /**
+   * Fold historical progress-board injections (default false: the raw board is
+   * the only carrier until the card's own board anchor lands).
+   */
+  noiseProgressBoard?: boolean
   /** Fold narrative channel (Phase 4): '' keeps tier 2 inert. */
   foldMode?: '' | 'host' | 'direct'
   /** LAN fold endpoints share one OpenAI-compatible base URL (direct mode). */
@@ -228,7 +241,109 @@ export interface SedimentSettings {
   denoiseMaxChunks?: number
   /** Reasoning budget kept in the material (0..8000; 0 = drop reasoning). */
   denoiseReasoningTokens?: number
+  /**
+   * Breakpoint segment cards (plan cci-breakpoint-hot-compression, Phase 2):
+   * precompute a card when a breakpoint appears. Precompute NEVER appends —
+   * it only renders text into the draft cache, so turning it on cannot change
+   * the session. Default true.
+   */
+  segmentPrecompute?: boolean
+  /** Where a cached segment card lands: `turn-end` (default), `pre-step`, `off`. */
+  segmentApplyAt?: 'turn-end' | 'pre-step' | 'off'
+  /** Draft TTL in ms (60000..21600000, default 1800000). */
+  segmentTtlMs?: number
+  /** Drafts kept per session, LRU (1..64, default 8). */
+  segmentCacheMax?: number
+  /** Persist drafts to `~/.dsh/storages/dsh-context-compression/segments-<sid>.jsonl`. */
+  segmentDiskCache?: boolean
+  /** Smallest compressible unit in tokens (1000..100000, default 8000). */
+  segmentMinTokens?: number
+  /** Cost gate for the `pre-step` band only: `strict` (default) or `off`. */
+  segmentCacheGate?: 'strict' | 'off'
+  /** Segment cards allowed to land per turn (0..8, default 2). */
+  segmentMaxPerTurn?: number
+  /** Anchor kinds that may segment (subset of failure/user/write/stub). */
+  segmentAnchorKinds?: readonly ('failure' | 'user' | 'write' | 'stub')[]
+  /**
+   * Global-compaction takeover (plan cci-breakpoint-hot-compression, Phase 4).
+   * OFF by default: with it off the engine delegates to the Host verbatim, so
+   * rolling back is a single switch. `digestEnabled` still decides whether the
+   * row is swapped for this plugin's engine at all.
+   */
+  compactTakeover?: boolean
+  /** Pressure band in tokens; only meaningful when the window is ≥ 400k (300000..400000). */
+  compactTriggerTokens?: number
+  /** Forced band in tokens (400000..500000); above 400000 needs `compactUpgradeConfirmed`. */
+  compactUrgentTokens?: number
+  /** Explicit opt-in for an urgent band above the regular 400k ceiling. */
+  compactUpgradeConfirmed?: boolean
+  /** Tail tokens kept verbatim by the takeover's own cut interval (2000..200000). */
+  compactRetainTokens?: number
+  /** `headroomTokens` written into the compaction row's config (0..200000). */
+  compactHeadroomTokens?: number
+  /** Ratio-mode `thresholdRatio` percent; `null` follows the Host Auto Compact slider (20..90). */
+  compactThresholdPercent?: number | null
+  /** How hard the retain boundary snaps to natural breakpoints. */
+  compactBoundarySnap?: 'natural' | 'round' | 'off'
+  /** Pressure band requires digest coverage; the forced band never does. */
+  compactEarlyRequiresCoverage?: boolean
+  /** Minimum gap between forced compactions in ms (5000..120000). */
+  takeoverThrottleMs?: number
+  /** Forced compactions allowed per turn (1..4). */
+  takeoverMaxPerTurn?: number
+  /**
+   * Lean equivalent tier (plan cci-breakpoint-hot-compression, Phase 6): the
+   * lean-v3 shape — no prompt text, no forced PTC, a smaller tool surface and a
+   * 0.25 ratio line. `auto` follows the `savings` profile; `on`/`off` force it.
+   */
+  leanSurface?: 'auto' | 'on' | 'off'
+  /** Zero this plugin's two prompt sections and drop the PTC note (default true). */
+  leanPromptFree?: boolean
+  /** Tool names `tools.restrict({deny})` may trim (≤16; existence-filtered). */
+  leanToolDeny?: readonly string[]
+  /** `thresholdRatio` written into the compaction row when lean is active (0.15..0.40). */
+  leanCompactRatio?: number
+  /** `true` = runtime `compactIfNeeded` override instead of the row config. */
+  leanCompactImmediate?: boolean
+  /** Never call `tools.presentAs` / never force the PTC surface. */
+  leanNoPtc?: boolean
 }
+
+/**
+ * Writable subset the settings surface may patch in ONE transaction
+ * (plan cci-breakpoint-hot-compression phase 4, group F). Deliberately narrow:
+ * the digest master switch and the eleven takeover keys are written together,
+ * so a half-configured band cannot exist, and unrelated sediment fields are
+ * not reachable from this path.
+ */
+export type SedimentSettingsPatch = Partial<Pick<SedimentSettings,
+  | 'digestEnabled'
+  | 'compactTakeover'
+  | 'compactTriggerTokens'
+  | 'compactUrgentTokens'
+  | 'compactUpgradeConfirmed'
+  | 'compactRetainTokens'
+  | 'compactHeadroomTokens'
+  | 'compactThresholdPercent'
+  | 'compactBoundarySnap'
+  | 'compactEarlyRequiresCoverage'
+  | 'takeoverThrottleMs'
+  | 'takeoverMaxPerTurn'
+  | 'leanSurface'
+  | 'leanPromptFree'
+  | 'leanToolDeny'
+  | 'leanCompactRatio'
+  | 'leanCompactImmediate'
+  | 'leanNoPtc'
+  | 'segmentPrecompute'
+  | 'segmentApplyAt'
+  | 'segmentTtlMs'
+  | 'segmentCacheMax'
+  | 'segmentDiskCache'
+  | 'segmentMinTokens'
+  | 'segmentCacheGate'
+  | 'segmentMaxPerTurn'
+>>
 
 /**
  * Persisted sub-capability overrides for the `tokenpilot-inspired` preset.

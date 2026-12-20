@@ -22,8 +22,13 @@ import { estimateTokens } from '../sediment-card.ts'
 import { isReadToolName } from '../triage/masks.ts'
 import { pathFromArgs, readRangeFromArgs, type ReadRange } from './delta.ts'
 
-/** Rule ids the first release ships (B4: table-driven, one rule per noise class). */
-export type NoiseRuleId = 'superseded-read' | 'progress-notice'
+/**
+ * Rule ids (B4: table-driven, one rule per noise class). The `runtime-context`
+ * and `progress-board` families were added by plan cci-breakpoint-hot-compression
+ * §三 (R3): host/plugin history injections that re-land one user/message per
+ * turn and accumulate.
+ */
+export type NoiseRuleId = 'superseded-read' | 'progress-notice' | 'runtime-context' | 'progress-board'
 
 /** Minimal projection of one surface event for noise selection. */
 export interface NoiseEvent {
@@ -79,6 +84,70 @@ export function matchesProgressNotice(event: NoiseEvent): boolean {
   return source?.kind === 'plugin:dsh-progress-union'
     && source.form === 'notice'
     && source.summary === '任务进度上报协议'
+}
+
+/**
+ * Which history-injection class a `user/message` belongs to, if any.
+ *
+ * The ONE judge shared by the turn-tail noise rules and the digest ingest
+ * projection (spec §三.4): two seams that each re-derived "is this injected"
+ * would drift apart, and a folded-late injection would silently become a
+ * summarised "thing the user said".
+ * @param source - the event's `data.source` triple.
+ * @returns the noise class, or undefined for a real user message.
+ */
+export function historyInjectionClass(
+  source: NoiseEvent['source'],
+): 'runtime-context' | 'progress-board' | undefined {
+  const kind = source?.kind
+  if (kind === 'runtime-context') return 'runtime-context'
+  if (kind === 'plugin:dsh-progress-union' && source?.form !== 'notice') return 'progress-board'
+  return undefined
+}
+
+/** Per-turn runtime-context snapshot (accumulates one user/message per turn). */
+export function matchesRuntimeContext(event: NoiseEvent): boolean {
+  return event.type === 'user/message' && historyInjectionClass(event.source) === 'runtime-context'
+}
+
+/** Per-turn progress-board injection (protocol reminders are a separate class). */
+export function matchesProgressBoard(event: NoiseEvent): boolean {
+  return event.type === 'user/message' && historyInjectionClass(event.source) === 'progress-board'
+}
+
+/**
+ * Historical runtime-context snapshots, newest `keepRecent` kept.
+ *
+ * The newest snapshot is the live one: folding it would blind the agent to the
+ * board it is working against. Only the piled-up older copies are noise.
+ * @param keepRecent - how many newest snapshots stay verbatim (default 1).
+ * @returns the rule, ready for {@link collectNoise}.
+ */
+export function runtimeContextRule(keepRecent = 1): NoiseRule {
+  return {
+    id: 'runtime-context',
+    label: '[runtime-context 已折叠]',
+    keepRecent,
+    select: events => events.filter(matchesRuntimeContext),
+  }
+}
+
+/**
+ * Historical progress-board injections, newest `keepRecent` kept.
+ *
+ * Off by default (spec §三.3): the card's own task-board anchor carries the
+ * board forward, and that anchor has to land before the raw injection can be
+ * folded without creating a task-state blind spot.
+ * @param keepRecent - how many newest board injections stay verbatim.
+ * @returns the rule, ready for {@link collectNoise}.
+ */
+export function progressBoardRule(keepRecent = 1): NoiseRule {
+  return {
+    id: 'progress-board',
+    label: '[progress-board 已折叠]',
+    keepRecent,
+    select: events => events.filter(matchesProgressBoard),
+  }
 }
 
 /** Historical progress-union reminders, newest `keepRecent` kept (B3, default 1). */
@@ -245,4 +314,59 @@ export function classifyToolResult(
   const bulk = options.bulkTokens ?? DIGEST_BULK_READ_TOKENS
   if (tokens >= bulk) return { noise: true, reason: 'bulk-read', ...base }
   return { noise: false, ...base }
+}
+
+/** Minimal raw-event shape the noise projection reads (session log events). */
+export interface NoiseProjectionEvent {
+  readonly seq?: unknown
+  readonly type?: unknown
+  readonly data?: {
+    readonly source?: unknown
+    readonly message?: unknown
+  }
+}
+
+/** Callback bag the projection needs from the wiring site. */
+export interface NoiseProjectionOptions {
+  /** Plain text of one event, computed by the caller's own content projection. */
+  readonly textOf: (event: NoiseProjectionEvent) => string
+  /** Resolve a tool call id to its name and raw argument JSON. */
+  readonly callInfo: (callId: string | undefined) => { name: string, argsJson: string } | undefined
+}
+
+/**
+ * Project raw session events into the events a noise rule can see.
+ *
+ * The `source` triple is passed through verbatim: it is the ONLY judge of the
+ * `runtime-context` / `progress-board` classes (spec §三.5). Dropping it here
+ * would leave those rules silently matching nothing — the failure mode this
+ * function exists to make assertable.
+ * @param events - raw session-log events, seq order.
+ * @param options - text projection and call-id resolution.
+ * @returns the projected noise events (user/assistant/tool results only).
+ */
+export function projectNoiseEvents(
+  events: readonly NoiseProjectionEvent[],
+  options: NoiseProjectionOptions,
+): NoiseEvent[] {
+  const out: NoiseEvent[] = []
+  for (const event of events) {
+    const seq = event.seq
+    if (typeof seq !== 'number') continue
+    const type = event.type as string
+    if (type !== 'user/message' && type !== 'tool/result' && type !== 'assistant/message') continue
+    const data = event.data
+    const source = data?.source as NoiseEvent['source']
+    const message = data?.message as { readonly toolCallId?: unknown } | undefined
+    const callId = message?.toolCallId
+    const info = options.callInfo(typeof callId === 'string' ? callId : undefined)
+    out.push({
+      seq,
+      type,
+      text: options.textOf(event),
+      ...(source === undefined ? {} : { source }),
+      ...(info === undefined ? {} : { toolName: info.name, argsJson: info.argsJson }),
+    })
+  }
+  return out
 }

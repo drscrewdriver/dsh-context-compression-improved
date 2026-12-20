@@ -44,6 +44,32 @@ describe('planTurnSpan (T3.3)', () => {
     expect(planTurnSpan(interrupted).completed).toBe(false)
   })
 
+  /**
+   * §三.1 (task_25): a host-injected user/message is NOT a protected boundary.
+   * Before the wiring every `user/message` landed in `keptSeqs`, so the
+   * accumulating runtime-context snapshot could never be folded.
+   */
+  it('injected user messages are listed apart and never protected', () => {
+    const withInjection = turn([
+      { seq: 1, type: 'user/message', text: 'fix the build', source: { kind: 'user' } },
+      { seq: 2, type: 'user/message', text: 'board snapshot', source: { kind: 'runtime-context' } },
+      a(3, 1), t(4, 'no errors yet', 'pwsh', '{"command":"npm run build"}'),
+      a(5, 1), t(6, bigRead, 'read', JSON.stringify({ file_path: 'src/big.ts' })),
+      a(7, 1), t(8, 'Error: TS2345 not assignable', 'pwsh', '{"command":"tsc"}', false),
+      a(9, 0, '修好了：构建通过。'.repeat(6)),
+    ])
+    const plan = planTurnSpan(withInjection)
+    expect(plan.keptSeqs).toContain(1)
+    expect(plan.keptSeqs).not.toContain(2)
+    expect(plan.injectedSeqs).toEqual([2])
+  })
+
+  it('a turn with no source tag keeps every user message protected (old host)', () => {
+    const plan = planTurnSpan(threeRoundTurn)
+    expect(plan.keptSeqs).toContain(1)
+    expect(plan.injectedSeqs).toEqual([])
+  })
+
   it('single-round turns leave an empty span (nothing to cut before the kept round)', () => {
     const single = turn([
       { seq: 1, type: 'user/message', text: 'hi' },

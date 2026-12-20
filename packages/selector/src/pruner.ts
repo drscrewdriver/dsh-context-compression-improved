@@ -83,12 +83,12 @@ import {
   type ForwardProvenance,
 } from './runtime/forward/forward-plan.ts'
 import { resolveTurnTailMode, turnTailExecutorActive } from './runtime/turn-tail/decide.ts'
-import type { NoiseScan, NoiseEvent } from './runtime/turn-tail/noise.ts'
+import { projectNoiseEvents, type NoiseProjectionEvent, type NoiseScan } from './runtime/turn-tail/noise.ts'
 import type { CompactionProbeEvent } from './runtime/turn-tail/decide.ts'
 import { hasRichContentBlocks, richBlockFactsOf, visibleTextOf, type TurnDeltaEvent } from './runtime/turn-tail/delta.ts'
 import { latestContextWindow, lastKnownWindow, rememberWindow, type ContextWindowSource, type ResolvedContextWindow } from './runtime/window-source.ts'
 import type { SurfaceEvent } from './runtime/sediment-span.ts'
-import { projectSurfaceEvent } from './runtime/sediment-publish.ts'
+import { projectSurfaceEvent, publishTextOverSpan } from './runtime/sediment-publish.ts'
 import { appendTurnTailDecision, type TurnTailDecision } from './runtime/turntail-index.ts'
 import { FoldRouter, foldTier } from './runtime/fold-router.ts'
 import { resolveFoldChannel } from './runtime/fold-route.ts'
@@ -168,13 +168,26 @@ import {
   isDigestPaused,
   noteSessionDigestConfig,
   noteSessionSediment,
+  noteSessionTakeoverConfig,
   releaseSessionDigestConfig,
+  releaseSessionTakeoverConfig,
+  takeoverConfigFromSettings,
 } from './runtime/digest/runtime.ts'
 import { buildDigestAsk, releaseSessionDigests, scheduleTurnDigest } from './runtime/digest/scheduler.ts'
 import { sampleIntegralBoundary } from './runtime/savings-integral.ts'
 import { projectSessionSavings } from './runtime/savings-projection.ts'
 import { deferOutsideAppend } from './runtime/append-defer.ts'
 import { publishSupersededReadStub, selectSupersededReads } from './runtime/turn-tail/superseded-read-fold.ts'
+import { createSegmentRegistry } from './runtime/breakpoint/registry.ts'
+import { createDraftCache, type DraftCache } from './runtime/breakpoint/draft-cache.ts'
+import { precomputeSegmentDrafts as runSegmentPrecompute } from './runtime/breakpoint/precompute.ts'
+import type { SegmentCandidateOptions } from './runtime/breakpoint/candidates.ts'
+import { segmentPreStepAllowed } from './runtime/breakpoint/cost-gate.ts'
+import type { SegmentCardDraft } from './runtime/breakpoint/draft-cache.ts'
+import { bumpSegmentCounter, clearSegmentCounters } from './runtime/breakpoint/stats.ts'
+import { installLeanSurface, releaseLeanSurface, type LeanToolFace } from './runtime/lean/surface.ts'
+import { noteSessionLeanView, releaseSessionLeanView, resolveLeanView } from './runtime/lean/active.ts'
+import { appendDraftToDisk, readDraftsFromDisk } from './runtime/breakpoint/disk-cache.ts'
 
 /** Loose read-only event face for sediment accounting (sessionEvents is opaque across generations). */
 type LooseRecord = Record<string, unknown>
@@ -375,6 +388,33 @@ export function unwrapSettingsEntry(value: unknown): unknown {
 }
 
 /**
+ * Resolve the lean tier's install-time prompt switches (plan F3/F5).
+ *
+ * Read once, exactly like {@link readSettingsDocument}: an unreadable or
+ * malformed document falls back to today's behaviour (both sections registered,
+ * PTC note present), because a composition-time read must never remove guidance
+ * on a guess.
+ * @param ctx - the context that owns the recovery tools.
+ * @returns `promptFree` / `ptcNote` for both prompt registrations.
+ */
+function resolveLeanInstallOptions(ctx: Context): { readonly promptFree: boolean, readonly ptcNote: boolean } {
+  try {
+    const settingsHost = ctx.get('settings') as {
+      describe?: () => Array<{ ns: unknown, value?: unknown }>
+      get?: (ns: never) => unknown
+    } | undefined
+    const raw = (settingsHost?.describe?.().find(
+      (entry) => String(entry.ns) === 'context-compression-improved-bundle',
+    )?.value ?? settingsHost?.get?.(CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as never)) as ContextCompressionSettings | undefined
+    const document = unwrapSettingsEntry(raw) as ContextCompressionSettings | undefined
+    const view = resolveLeanView(document?.sediment, document?.profile)
+    return { promptFree: view.promptFree, ptcNote: !view.promptFree }
+  } catch {
+    return { promptFree: false, ptcNote: true }
+  }
+}
+
+/**
  * Whether a fresh candidate is BELOW the fresh trigger. Uses the real token
  * count when an exact tokenizer is available (DeepSeek routes), and otherwise
  * falls back to the 4.0 chars/token estimate — byte-for-byte the pre-existing
@@ -417,9 +457,14 @@ export class ToolResultPruner extends Service {
   constructor(ctx: Context, config: ToolResultPruneConfig = {}) {
     super(ctx, 'toolResultPruner')
     ctx.inject(['tools', 'systemPrompt'], recoveryCtx => {
-      installContextCompressionRetrieve(recoveryCtx)
+      // Lean tier (plan cci-breakpoint-hot-compression F3/F5): when the savings
+      // tier is on, this plugin's two standing prompt sections and the 262-char
+      // PTC note are fixed cost it exists to remove. Resolved once at install:
+      // sections are static registrations, so a profile switch needs a reload.
+      const lean = resolveLeanInstallOptions(recoveryCtx)
+      installContextCompressionRetrieve(recoveryCtx, {}, lean)
       // Upgrade-discard pair primitives (plan cci-sedimentation-triage Phase 4.5).
-      installShallowTools(recoveryCtx)
+      installShallowTools(recoveryCtx, lean)
     })
     this.state = {
       config: resolveConfig(config),
@@ -459,8 +504,20 @@ export class ToolResultPruner extends Service {
             try {
               releaseSessionDigests(String(session.id))
               releaseSessionDigestConfig(String(session.id))
+              releaseSessionTakeoverConfig(String(session.id))
               // Semantic denoise tier: abort in-flight calls, no dangling queue.
               this.releaseDenoise(session)
+              // Breakpoint segment state is per-session memory: a disposed
+              // session must leave no cache, registry entry or counter behind.
+              this.segmentCaches.delete(String(session.id))
+              this.segmentCacheKeys.delete(String(session.id))
+              this.segmentPrecomputeAt.delete(String(session.id))
+              this.segmentDiskHydrated.delete(String(session.id))
+              this.segmentRegistry.clear(String(session.id))
+              clearSegmentCounters(String(session.id))
+              // Lean masking is scope-bound: a disposed session leaves none.
+              releaseLeanSurface(session)
+              releaseSessionLeanView(String(session.id))
             } catch {
               /* release is best-effort and never affects dispose */
             }
@@ -481,6 +538,17 @@ export class ToolResultPruner extends Service {
 
     ctx.on('session/event', (session, event) => {
       this.scanForSeededNativeSummary(session)
+      // Breakpoint segment cards, PRECOMPUTE half (plan
+      // cci-breakpoint-hot-compression B1): a breakpoint appeared, so render
+      // the card now and park the TEXT in the cache. Zero append by
+      // construction — `runSegmentPrecompute` has no session handle, and the
+      // apply half is a separate seam. Cost is one projection + pure card
+      // assembly, throttled per session; failures are audited, never thrown.
+      try {
+        this.precomputeSegmentDraftsFor(session)
+      } catch (error: unknown) {
+        this.auditFailure(session, 'pressure', 'sediment', error)
+      }
       // Semantic denoise tier (plan cci-segment-denoise Phase 4): a durable
       // tool/result means the atomic unit that produced it is complete, so the
       // segment can be denoised while the turn is still running. Zero-cost when
@@ -561,6 +629,20 @@ export class ToolResultPruner extends Service {
               this.auditFailure(agent.session, 'pressure', 'sediment', error)
               ctx.logger.warn('context-compression superseded-read fold failed open: %o', error)
             }
+            // Breakpoint segment cards, `pre-step` band (plan
+            // cci-breakpoint-hot-compression, task_17). AFTER the superseded-read
+            // fold so both cuts see the same surface, and behind the adaptive
+            // cost gate: this is the one band that can invalidate the provider's
+            // prefix cache inside an open turn.
+            try {
+              this.foldBreakpointSegments(agent.session)
+            } catch (error: unknown) {
+              this.auditFailure(agent.session, 'pressure', 'sediment', error)
+              ctx.logger.warn('context-compression segment pre-step failed open: %o', error)
+            }
+            // Lean tier: mask the configured low-frequency tools before the step
+            // assembles the wire schemas (plan F4). Idempotent per session.
+            this.applyLeanSurface(agent.session, agent.ctx)
           } catch (error: unknown) {
             this.auditFailure(agent.session, 'fresh', 'request-boundary', error)
             ctx.logger.warn('context-compression fresh pass failed open: %o', error)
@@ -838,6 +920,9 @@ export class ToolResultPruner extends Service {
       }
       autoCompactThresholdSource = 'generation-config'
     }
+    // Freeze the lean view with the settings it came from (plan F2): the engine
+    // resolves the runtime ratio band per session, never from a stale global.
+    noteSessionLeanView(String(session.id), resolveLeanView(resolved.sediment, resolved.profile))
     const snapshot = deepFreeze(structuredClone(resolved))
     this.state.sessionSettings.set(session, snapshot)
     emitCompressionAudit(this.ctx.logger, {
@@ -851,6 +936,33 @@ export class ToolResultPruner extends Service {
       deploymentConfig: this.state.config,
     })
     return snapshot
+  }
+
+  /**
+   * Apply the lean tier's tool masking to one session's agent scope (plan F4).
+   *
+   * Idempotent by construction (`installLeanSurface` keys on session + list), so
+   * calling it every step costs one settings read and no Host work. Failures are
+   * audited, never thrown: a tool-mask failure must not stop a step.
+   * @param session - the session whose agent is running.
+   * @param agentCtx - the agent's scoped context (`agent.ctx`).
+   */
+  private applyLeanSurface(session: Session, agentCtx: unknown): void {
+    try {
+      const settings = this.activeSettings(session)
+      const view = resolveLeanView(settings.sediment, settings.profile)
+      if (!view.active || view.deny.length === 0) return
+      const tools = (agentCtx as { tools?: LeanToolFace } | undefined)?.tools
+      if (tools === undefined) return
+      installLeanSurface({
+        session,
+        tools,
+        deny: view.deny,
+        warn: (message: string): void => { this.ctx.logger.warn('%s', message) },
+      })
+    } catch (error: unknown) {
+      this.auditFailure(session, 'pressure', 'sediment', error)
+    }
   }
 
   // ── Semantic denoise tier (plan cci-segment-denoise) ──────────────────────
@@ -967,6 +1079,21 @@ export class ToolResultPruner extends Service {
   private readonly sedimentOrchestrators = new WeakMap<Session, SedimentOrchestrator>()
   private readonly sedimentWatchers = new WeakMap<Session, SedimentFeedbackWatcher>()
   private readonly sedimentCuts = new Map<string, number>()
+  /**
+   * Breakpoint segment cards (plan cci-breakpoint-hot-compression, Phase 2).
+   * Three per-session facts, all memory-only:
+   *  - `segmentRegistry`: seqs a landed segment card already shadows (task_9);
+   *  - `segmentCaches`: rendered-but-unapplied drafts, TTL + LRU (task_13);
+   *  - `segmentPrecomputeAt`: last precompute clock, the 200ms throttle (B1).
+   */
+  private readonly segmentRegistry = createSegmentRegistry()
+  private readonly segmentCaches = new Map<string, DraftCache>()
+  /** Knob signature each cache was built with (a settings change rebuilds it). */
+  private readonly segmentCacheKeys = new Map<string, string>()
+  /** Sessions whose opt-in disk mirror was already merged into the cache. */
+  private readonly segmentDiskHydrated = new Set<string>()
+  private readonly segmentPrecomputeAt = new Map<string, number>()
+
   private readonly ptcAgingMemo = new WeakMap<
     Session,
     { events: number, mode: string, readState: boolean, blocked: boolean }
@@ -1106,6 +1233,227 @@ export class ToolResultPruner extends Service {
     }
   }
 
+  /** Throttle for the precompute half: at most one pass per session per tick. */
+  private static readonly SEGMENT_PRECOMPUTE_THROTTLE_MS = 200
+
+  /**
+   * Precompute segment-card drafts for the open turn (plan
+   * cci-breakpoint-hot-compression, task_14).
+   *
+   * Writes NOTHING to the session: the only side effect is the draft cache, and
+   * an expired / lost draft costs a recompute. Configuration is read first, so
+   * `segmentPrecompute=false` costs one settings read per event and nothing
+   * else — that is the zero-drift switch asserted by task_10.
+   */
+  private precomputeSegmentDraftsFor(session: Session): void {
+    const settings = this.activeSettings(session)
+    const sediment = settings.sediment
+    if (sediment?.segmentPrecompute === false) return
+    const now = Date.now()
+    const sessionId = String(session.id)
+    const last = this.segmentPrecomputeAt.get(sessionId)
+    if (last !== undefined && now - last < ToolResultPruner.SEGMENT_PRECOMPUTE_THROTTLE_MS) return
+    const events = looseEvents(session)
+    let turn: number | undefined
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const candidate = events[index]
+      if (candidate?.type !== 'turn/start') continue
+      const value = looseData(candidate)?.turn
+      if (typeof value === 'number') { turn = value; break }
+    }
+    const cache = this.segmentCacheFor(session, sediment?.segmentTtlMs, sediment?.segmentCacheMax)
+    // Opt-in disk mirror (task_22): merge surviving drafts ONCE per session
+    // before computing, so a restart-resumed long turn keeps what it rendered.
+    if (sediment?.segmentDiskCache === true && !this.segmentDiskHydrated.has(sessionId)) {
+      this.segmentDiskHydrated.add(sessionId)
+      for (const draft of readDraftsFromDisk(sessionId, now, sediment?.segmentTtlMs ?? 1_800_000)) {
+        cache.store(draft)
+      }
+    }
+    if (turn === undefined) return
+    this.segmentPrecomputeAt.set(sessionId, now)
+    const callInfo = this.turnTailCallInfo(events)
+    const options: SegmentCandidateOptions = {
+      minTokens: sediment?.segmentMinTokens ?? 8_000,
+      maxPerTurn: sediment?.segmentMaxPerTurn ?? 2,
+      appliedSeqs: this.segmentRegistry.read(sessionId),
+    }
+    const result = runSegmentPrecompute({
+      sessionId,
+      turn,
+      events: this.projectTurnTailEvents(events, turn, callInfo),
+      seqs: [...session.surface.nodes].map(Number),
+      snapshot: sessionEvents(session) as readonly unknown[],
+      anchorKinds: sediment?.segmentAnchorKinds ?? ['failure', 'user', 'write', 'stub'],
+      cache,
+      now,
+      options,
+    })
+    bumpSegmentCounter(sessionId, 'precomputed', result.drafts.length)
+    if (sediment?.segmentDiskCache === true) {
+      for (const draft of result.drafts) appendDraftToDisk(draft)
+    }
+  }
+
+  /**
+   * Apply cached segment drafts at a seam (plan cci-breakpoint-hot-compression,
+   * task_16 `turn-end` / task_18 publication / task_19 accounting).
+   *
+   * Precompute rendered the text; THIS is the only place a segment card is
+   * allowed to append. Every failure is fail-open: a refused draft is dropped
+   * (or kept until its TTL) and the seam continues, because the whole-turn card
+   * and the session log are unaffected by a missing segment card.
+   *
+   * @param session - the owning session (the only append door).
+   * @param settings - resolved settings; `segmentApplyAt` decides the band.
+   * @param events - whole session log (tail cost + original text).
+   * @param seam - which band is calling; a mismatched band does nothing.
+   * @returns seqs of the segment cards that landed (their shadowed seqs).
+   */
+  private applySegmentDrafts(
+    session: Session,
+    settings: ContextCompressionSettings,
+    events: readonly LooseEvent[],
+    seam: 'turn-end' | 'pre-step',
+    gate?: (draft: SegmentCardDraft) => { readonly allowed: boolean, readonly reason: string },
+  ): readonly number[] {
+    const sediment = settings.sediment
+    const band = sediment?.segmentApplyAt ?? 'turn-end'
+    if (band !== seam) return []
+    const sessionId = String(session.id)
+    const cache = this.segmentCaches.get(sessionId)
+    if (cache === undefined) return []
+    const live = cache.list(sessionId, Date.now())
+    bumpSegmentCounter(sessionId, 'hit', live.length)
+    if (live.length === 0) return []
+    const surface = new Set([...session.surface.nodes].map(Number))
+    const maxPerTurn = Math.max(0, sediment?.segmentMaxPerTurn ?? 2)
+    const ratio = sediment?.rewriteGuardRatio ?? 3
+    const landed: number[] = []
+    for (const draft of live) {
+      if (landed.length >= maxPerTurn * 2) break
+      if (!draft.shadowedSeqs.every(seq => surface.has(seq))) {
+        cache.remove(sessionId, draft.startSeq, draft.endSeq)
+        bumpSegmentCounter(sessionId, 'expired')
+        continue
+      }
+      const saving = draft.sourceTokens - draft.retainedTokens
+      if (!(saving > 0)) {
+        cache.remove(sessionId, draft.startSeq, draft.endSeq)
+        continue
+      }
+      // Re-prefill cost: everything still on the surface AFTER the unit has to
+      // be sent again at full price once the prefix changes (spec B4). The
+      // rewrite guard compares the saving against that tail.
+      let tailTokens = 0
+      for (const event of events) {
+        const seq = event.seq
+        if (typeof seq !== 'number' || seq <= draft.endSeq || !surface.has(seq)) continue
+        tailTokens += estimateTokens(sedimentEventText(event))
+      }
+      if (saving < tailTokens * ratio) continue
+      // Band-specific cost gate (the `pre-step` band pays a cache-miss prefill;
+      // the `turn-end` band has no gate because the prefix changes anyway).
+      if (gate !== undefined) {
+        const verdict = gate(draft)
+        if (!verdict.allowed) {
+          this.ctx.logger.debug?.('context-compression segment gate %s (%s)', verdict.reason, sessionId)
+          continue
+        }
+      }
+      const published = publishTextOverSpan(session as never, draft.text, draft.sourceTokens, {
+        startSeq: draft.startSeq,
+        endSeq: draft.endSeq,
+        shadowedSeqs: [...draft.shadowedSeqs],
+      })
+      if (!published.ok || published.replacementSeq === undefined) {
+        this.ctx.logger.debug?.('context-compression segment apply %s (%s)', published.reason, sessionId)
+        continue
+      }
+      cache.remove(sessionId, draft.startSeq, draft.endSeq)
+      this.segmentRegistry.register(sessionId, draft.shadowedSeqs)
+      this.segmentRegistry.register(sessionId, [published.replacementSeq])
+      bumpSegmentCounter(sessionId, 'applied')
+      landed.push(draft.startSeq, draft.endSeq)
+      const originalText = draft.shadowedSeqs
+        .map(seq => sedimentEventText(eventBySeq(events, seq)))
+        .filter(text => text !== '')
+        .join('\n')
+      getSavingsLedger().recordSaving({
+        sessionId,
+        component: 'sediment',
+        tokensBefore: draft.sourceTokens,
+        tokensAfter: draft.retainedTokens,
+        basis: 'characters',
+        sourceSeq: draft.startSeq,
+        replacementSeq: published.replacementSeq,
+        originalText,
+      })
+      claimFromLand({
+        sessionId,
+        component: 'sediment',
+        tokensBefore: draft.sourceTokens,
+        tokensAfter: draft.retainedTokens,
+        basis: 'characters',
+        replacementSeq: published.replacementSeq,
+      })
+      appendCut({
+        ts: new Date().toISOString(),
+        sessionId,
+        strategy: 'segment-early',
+        component: 'sediment',
+        eventSeqs: [...draft.shadowedSeqs],
+        tokensBefore: draft.sourceTokens,
+        tokensAfter: draft.retainedTokens,
+        netGain: saving,
+        cacheRecomputeEst: tailTokens,
+        cardRef: `session://${sessionId}/event/${published.replacementSeq}`,
+        profile: settings.profile,
+      })
+      emitCompressionAudit(this.ctx.logger, {
+        schemaVersion: 1,
+        kind: 'rewrite',
+        sessionId,
+        profile: settings.profile,
+        component: 'segment-card',
+        stage: 'pressure',
+        reducer: 'mechanical-segment-card',
+        manifestEventType: 'compaction/prune',
+        manifestSeq: published.manifestSeq ?? draft.startSeq,
+        replacementSeq: published.replacementSeq,
+        sourceSeqs: [...draft.shadowedSeqs],
+        tokensBefore: draft.sourceTokens,
+        tokensAfter: draft.retainedTokens,
+        tokensRemoved: saving,
+        measurementBasis: 'characters',
+        tokenizerId: 'characters',
+        tokenizerRevision: 'chars-per-token-4.0',
+      })
+    }
+    return landed
+  }
+
+  /** The session's draft cache, rebuilt when the TTL / LRU knobs change. */
+  private segmentCacheFor(
+    session: Session,
+    ttlMs: number | undefined,
+    max: number | undefined,
+  ): DraftCache {
+    const sessionId = String(session.id)
+    const key = `${String(ttlMs ?? '')}/${String(max ?? '')}`
+    const cached = this.segmentCaches.get(sessionId)
+    // A settings change mid-turn must not keep serving drafts rendered under
+    // the old TTL / bound: the signature mismatch rebuilds (and drops) them.
+    if (cached !== undefined && this.segmentCacheKeys.get(sessionId) === key) return cached
+    const cache = createDraftCache({
+      ...(ttlMs === undefined ? {} : { ttlMs }),
+      ...(max === undefined ? {} : { max }),
+    })
+    this.segmentCaches.set(sessionId, cache)
+    this.segmentCacheKeys.set(sessionId, key)
+    return cache
+  }
+
   private sedimentTurnEnd(session: Session): void {
     // Plan turntail-fix: ONE seam, two independent executors.
     //   B 噪声折叠——每次 turn/end 都跑,与三个开关和 450k 门无关(spec B6);
@@ -1167,6 +1515,17 @@ export class ToolResultPruner extends Service {
         forward = null
       }
     }
+    // Segment cards first (plan cci-breakpoint-hot-compression, task_16): the
+    // drafts were rendered while the turn was open, so landing them here is
+    // pure assembly. They MUST land before the whole-turn card is planned, or
+    // that card would canonize a span the segment cards then overwrite.
+    let segmentSeqs: readonly number[] = []
+    try {
+      this.applySegmentDrafts(session, settings, events, 'turn-end')
+      segmentSeqs = [...this.segmentRegistry.read(String(session.id))]
+    } catch (error: unknown) {
+      this.auditFailure(session, 'pressure', 'sediment', error)
+    }
     // The deps object is built ONCE and shared by the synchronous plan/land and
     // by the deferred semantic landing, so a card can never be published from a
     // different projection than the one it was planned from.
@@ -1174,6 +1533,7 @@ export class ToolResultPruner extends Service {
       // tailTrim rides the resolved POLICY (per-profile), not the settings
       // document: mirror it into the settings view so mode selection sees it.
       settings: { ...settings, tailTrim: { enabled: policy?.tailTrim?.enabled === true } },
+      ...segmentSeqs.length === 0 ? {} : { segmentSeqs },
       projectedEvents: this.projectTurnTailEvents(events, turn, callInfo),
       scan: this.turnTailNoiseScan(session, events, callInfo),
       compactionProbes: this.turnTailCompactionProbes(events),
@@ -1188,6 +1548,13 @@ export class ToolResultPruner extends Service {
         // (spec §B2, foldSupersededReads).
         supersededRead: hasOpenTurn(session),
         keepRecent: sediment?.noiseKeepRecentNotices ?? 1,
+        // History-injection cleanup (plan cci-breakpoint-hot-compression §三):
+        // the runtime snapshot is folded by default (older copies only), the
+        // board injection stays raw until the board anchor ships.
+        runtimeContext: sediment?.noiseRuntimeContext !== false,
+        keepRecentRuntimeContext: sediment?.noiseKeepRecentRuntimeContext ?? 1,
+        progressBoard: sediment?.noiseProgressBoard === true,
+        keepRecentProgressBoard: 1,
       },
       rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
       ...(forward === null ? (forwardSkipped === undefined ? {} : { forwardSkipped }) : { forward }),
@@ -1299,6 +1666,43 @@ export class ToolResultPruner extends Service {
   }
 
   /**
+   * `pre-step` band of the segment cards (plan cci-breakpoint-hot-compression,
+   * task_17): land cached drafts inside the exposure window so the current
+   * turn's peak drops, behind the adaptive cost gate.
+   *
+   * The gate needs the last completed request's cache split; when that is not
+   * derivable the answer is "no" — this band is an optimisation, and a wrong
+   * guess is paid per request (spec B4).
+   */
+  private foldBreakpointSegments(session: Session): void {
+    if (!hasOpenTurn(session)) return
+    const settings = this.activeSettings(session)
+    if ((settings.sediment?.segmentApplyAt ?? 'turn-end') !== 'pre-step') return
+    const cache = this.segmentCaches.get(String(session.id))
+    if (cache === undefined || cache.size(String(session.id)) === 0) return
+    const events = looseEvents(session)
+    const view = measureForCompaction(this.ctx, session)
+    const policy = this.activePolicy(session)
+    const capacityPressure = policy === undefined
+      ? false
+      : this.capacityPressureActive(session, view, policy)
+    const gate = (draft: SegmentCardDraft): { readonly allowed: boolean, readonly reason: string } => {
+      const saving = draft.sourceTokens - draft.retainedTokens
+      const inputs = this.adaptiveCostInputs(session, view, saving, draft.startSeq)
+      if (inputs.kind === 'unavailable') return { allowed: false, reason: inputs.reason }
+      return segmentPreStepAllowed({
+        saving,
+        bounds: inputs.bounds,
+        capacityPressure,
+        inputCacheHitRate: inputs.hit,
+        inputCacheMissRate: inputs.miss,
+        observedCacheReadTokens: inputs.observedCacheReadTokens,
+      })
+    }
+    this.applySegmentDrafts(session, settings, events, 'pre-step', gate)
+  }
+
+  /**
    * b (spec §B2, D1=b): fold superseded reads at the NEXT turn's open
    * pre-step with a `land()`-shaped `tool/result` content replacement.
    *
@@ -1393,6 +1797,10 @@ export class ToolResultPruner extends Service {
     const foldView = resolveFoldChannel(settings.sediment, settings.presetOptions)
     const config = digestConfigFromSettings(foldView)
     noteSessionDigestConfig(sessionId, config)
+    // The takeover policy is frozen at the same instant as the digest knobs:
+    // a `turn/end` that changes `compactTakeover` must not half-apply, and the
+    // engine (which runs outside this instance) reads it from the registry.
+    noteSessionTakeoverConfig(sessionId, takeoverConfigFromSettings(foldView))
     noteSessionSediment(sessionId, foldView)
     if (!config.enabled || isDigestPaused(sessionId)) return
     let messages: ReturnType<typeof collectTurnMessages>
@@ -1491,24 +1899,12 @@ export class ToolResultPruner extends Service {
     events: readonly LooseEvent[],
     callInfo: (callId: string | undefined) => { name: string; argsJson: string } | undefined,
   ): NoiseScan {
-    const scanEvents: NoiseEvent[] = []
-    for (const event of events) {
-      const seq = event.seq
-      if (typeof seq !== 'number') continue
-      const type = event.type as string
-      if (type !== 'user/message' && type !== 'tool/result' && type !== 'assistant/message') continue
-      const data = looseData(event)
-      const source = data?.source as NoiseEvent['source']
-      const callId = (data?.message as LooseRecord | undefined)?.toolCallId
-      const info = callInfo(typeof callId === 'string' ? callId : undefined)
-      scanEvents.push({
-        seq,
-        type,
-        text: sedimentEventText(event),
-        ...(source === undefined ? {} : { source }),
-        ...(info === undefined ? {} : { toolName: info.name, argsJson: info.argsJson }),
-      })
-    }
+    // Projection lives in the noise module so the `source` triple it must
+    // carry is assertable without mounting the pruner (spec §三.5).
+    const scanEvents = projectNoiseEvents(events as readonly NoiseProjectionEvent[], {
+      textOf: event => sedimentEventText(event as LooseEvent),
+      callInfo,
+    })
     return { events: scanEvents, surfaceSeqs: [...session.surface.nodes].map(Number) }
   }
 
@@ -2342,23 +2738,79 @@ export class ToolResultPruner extends Service {
     if (plans.length === 0) return false
     if (capacityPressure) return log(true, 'capacity-override')
 
+    const exactReclaimedTokens = plans.reduce(
+      (sum, plan) => sum + plan.tokensBefore - plan.tokensAfter,
+      0,
+    )
+    const earliestChangedSeq = Math.min(...plans.map(plan => plan.candidate.seq))
+    const inputs = this.adaptiveCostInputs(session, view, exactReclaimedTokens, earliestChangedSeq)
+    if (inputs.kind === 'unavailable') return log(false, inputs.reason)
+    const decision = decideConservativeAdaptive({
+      capacityPressure: false,
+      bounds: inputs.bounds,
+      inputCacheHitRate: inputs.hit,
+      inputCacheMissRate: inputs.miss,
+      observedCacheReadTokens: inputs.observedCacheReadTokens,
+    })
+    return log(decision.allowHistory, decision.reason, {
+      priceBand: inputs.priceBand,
+      observedPromptTokens: inputs.observedPromptTokens,
+      observedCacheReadTokens: inputs.observedCacheReadTokens,
+      bounds: inputs.bounds,
+      ...'minimumRemovalValue' in decision
+        ? { minimumRemovalValue: decision.minimumRemovalValue }
+        : {},
+      ...'maximumCacheLossPenalty' in decision
+        ? { maximumCacheLossPenalty: decision.maximumCacheLossPenalty }
+        : {},
+    })
+  }
+
+  /**
+   * The adjacent-request facts behind one planned cut's cost interval, shared
+   * by the Adaptive History band and the `pre-step` segment band (plan
+   * cci-breakpoint-hot-compression, task_17). Both ask the same question — "is
+   * this removal clearly worth the cache-miss re-prefill" — so the arithmetic
+   * must not exist twice; each caller then applies its own band's decision.
+   *
+   * `unavailable` means the conservative bound cannot be derived from the last
+   * completed request; every caller treats that as a refusal, never an
+   * optimistic allowance.
+   */
+  private adaptiveCostInputs(
+    session: Session,
+    view: CompactionTokenView,
+    exactReclaimedTokens: number,
+    earliestChangedSeq: number,
+  ):
+    | {
+      readonly kind: 'available'
+      readonly bounds: ReturnType<typeof deriveAdaptiveTokenBounds>
+      readonly hit: string
+      readonly miss: string
+      readonly observedCacheReadTokens: number
+      readonly priceBand: string
+      readonly observedPromptTokens: number
+    }
+    | { readonly kind: 'unavailable', readonly reason: string } {
+    void session
+    const usage = view.lastCompletedUsage
+    if (usage === undefined) return { kind: 'unavailable', reason: 'usage-unavailable' }
     const currentKey = view.latestEnvelopeKey
-    if (usage === undefined) return log(false, 'usage-unavailable')
     if (usage.key === undefined || currentKey === undefined) {
-      return log(false, 'measurement-key-unavailable')
+      return { kind: 'unavailable', reason: 'measurement-key-unavailable' }
     }
     if (!sameProviderMeasurementKey(usage.key, currentKey)) {
-      return log(false, 'measurement-key-mismatch')
+      return { kind: 'unavailable', reason: 'measurement-key-mismatch' }
     }
     if (usage.responseModelId !== usage.key.modelId) {
-      return log(false, 'response-model-mismatch-or-unavailable')
+      return { kind: 'unavailable', reason: 'response-model-mismatch-or-unavailable' }
     }
     if (usage.cacheStatus !== 'complete'
       || usage.cacheReadTokens === undefined
       || usage.cacheMissTokens === undefined) {
-      return log(false, 'cache-split-incomplete')
+      return { kind: 'unavailable', reason: 'cache-split-incomplete' }
     }
-
     const price = resolveOfficialDeepSeekPrice({
       provider: usage.key.provider,
       baseUrlClass: usage.key.baseUrlClass,
@@ -2367,13 +2819,9 @@ export class ToolResultPruner extends Service {
       currency: 'USD',
       at: new Date(),
     })
-    if (price.kind === 'unpriced') return log(false, `adaptive-unknown-price:${price.reason}`)
-
-    const exactReclaimedTokens = plans.reduce(
-      (sum, plan) => sum + plan.tokensBefore - plan.tokensAfter,
-      0,
-    )
-    const earliestChangedSeq = Math.min(...plans.map(plan => plan.candidate.seq))
+    if (price.kind === 'unpriced') {
+      return { kind: 'unavailable', reason: `adaptive-unknown-price:${price.reason}` }
+    }
     const bounds = deriveAdaptiveTokenBounds({
       exactReclaimedTokens,
       earliestChangedSeq,
@@ -2382,25 +2830,15 @@ export class ToolResultPruner extends Service {
       previousRequestMeasurement: usage.measurement,
       measuredNodes: view.measuredNodes,
     })
-    const decision = decideConservativeAdaptive({
-      capacityPressure: false,
+    return {
+      kind: 'available',
       bounds,
-      inputCacheHitRate: price.record.inputCacheHit,
-      inputCacheMissRate: price.record.inputCacheMiss,
+      hit: price.record.inputCacheHit,
+      miss: price.record.inputCacheMiss,
       observedCacheReadTokens: usage.cacheReadTokens,
-    })
-    return log(decision.allowHistory, decision.reason, {
       priceBand: price.record.band,
       observedPromptTokens: usage.observedPromptTokens,
-      observedCacheReadTokens: usage.cacheReadTokens,
-      bounds,
-      ...'minimumRemovalValue' in decision
-        ? { minimumRemovalValue: decision.minimumRemovalValue }
-        : {},
-      ...'maximumCacheLossPenalty' in decision
-        ? { maximumCacheLossPenalty: decision.maximumCacheLossPenalty }
-        : {},
-    })
+    }
   }
 
   private decisions(session: Session): Set<number> {

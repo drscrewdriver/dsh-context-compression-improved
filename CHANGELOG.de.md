@@ -1,8 +1,14 @@
 # Änderungsprotokoll
 
+## [Unveröffentlicht]
+
 > [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
 
 Alle nennenswerten Änderungen werden in dieser Datei festgehalten. Das Projekt folgt nach `0.1.0` der semantischen Versionierung.
+## 0.27.1 — 2026-12-20
+
+- Neue „vollständige Kompaktierungsübernahme" und „lean-Stufe": Übernahme des globalen Kompaktierungsauslösers (Standardbänder 350000 / 400000 / Rückhalt 20000, `compactTakeover=false` standardmäßig aus); die lean-Stufe kompaktiert früher bei Verhältnis 0.25, kürzt die Werkzeugfläche und nullt die Prompts (`leanSurface='auto'` nur im Sparprofil). Alle neuen Konfigurationen sind standardmäßig aus bzw. ändern das Verhalten nicht — **kein Breaking**.
+
 
 ## 0.21.0-rc.2 - 2026-12-04（Vorabversion）
 

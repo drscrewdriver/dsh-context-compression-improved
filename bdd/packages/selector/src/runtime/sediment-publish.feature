@@ -5,7 +5,7 @@
 # @bdd-anchor: SpanShape
 # @bdd-anchor: openTurnOf
 # @bdd-anchor: classifySpan
-# @bdd-hash: f1604b9389e7
+# @bdd-hash: fc27dd9aea58
 
 Feature: runtime/sediment-publish
   作为本仓维护者

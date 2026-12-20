@@ -5,7 +5,7 @@
 # @bdd-anchor: RichBlockFact
 # @bdd-anchor: RichBlockInfo
 # @bdd-anchor: TurnDelta
-# @bdd-hash: eac1a216b321
+# @bdd-hash: 6f08c704f70f
 
 Feature: runtime/turn-tail/delta
   作为本仓维护者

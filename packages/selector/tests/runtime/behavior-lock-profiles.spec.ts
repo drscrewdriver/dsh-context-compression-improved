@@ -86,6 +86,12 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       floorCapTokens: 0,
       noiseProgressNotice: true,
       noiseKeepRecentNotices: 1,
+      // plan cci-breakpoint-hot-compression §三: the runtime snapshot folds by
+      // default (older copies only); the board injection stays raw until the
+      // card's own board anchor ships.
+      noiseRuntimeContext: true,
+      noiseKeepRecentRuntimeContext: 1,
+      noiseProgressBoard: false,
       // plan cci-forward-task-reference: the board's forward view is read by
       // default (an absent board already yields nothing, so ON is the no-op).
       // plan turntail-compaction-takeover: per-turn digest, every knob neutral.
@@ -104,6 +110,41 @@ describe('behavior-lock: sediment default (v0.12.1 baseline)', () => {
       denoiseChunkTokens: 8_000,
       denoiseMaxChunks: 4,
       denoiseReasoningTokens: 2_000,
+      // plan cci-breakpoint-hot-compression: precompute is ON (zero-append by
+      // construction), the apply band defaults to `turn-end` (no in-turn prefix
+      // rewrite), and the disk mirror stays off (a restart rarely reuses it).
+      segmentPrecompute: true,
+      segmentApplyAt: 'turn-end',
+      segmentTtlMs: 1_800_000,
+      segmentCacheMax: 8,
+      segmentDiskCache: false,
+      segmentMinTokens: 8_000,
+      segmentCacheGate: 'strict',
+      segmentMaxPerTurn: 2,
+      segmentAnchorKinds: ['failure', 'user', 'write', 'stub'],
+      // plan cci-breakpoint-hot-compression phase 4: the global-compaction
+      // takeover is OFF and every band neutral, so the default document keeps
+      // delegating to the Host engine (zero-drift baseline).
+      compactTakeover: false,
+      compactTriggerTokens: 350_000,
+      compactUrgentTokens: 400_000,
+      compactUpgradeConfirmed: false,
+      compactRetainTokens: 20_000,
+      compactHeadroomTokens: 20_000,
+      compactThresholdPercent: null,
+      compactBoundarySnap: 'natural',
+      compactEarlyRequiresCoverage: true,
+      takeoverThrottleMs: 15_000,
+      takeoverMaxPerTurn: 2,
+      // plan cci-breakpoint-hot-compression phase 6: the lean tier follows the
+      // `savings` profile (`auto`), so the default document stays dormant, and
+      // its deny list is exactly this plugin's three convenience tools.
+      leanSurface: 'auto',
+      leanPromptFree: true,
+      leanToolDeny: ['context_compression_probe', 'context_compression_shallow', 'context_compression_discard'],
+      leanCompactRatio: 0.25,
+      leanCompactImmediate: false,
+      leanNoPtc: true,
       forwardEnabled: true,
     })
   })

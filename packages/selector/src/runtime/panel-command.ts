@@ -33,6 +33,7 @@ import { statsPersistenceState } from './stats-db.ts'
 import { flushPendingUsageNow } from './stats-sync.ts'
 import { verifySessionSavingsLines } from './savings-verify.ts'
 import { getStatsStore } from './stats-db.ts'
+import { formatSegmentCounters } from './breakpoint/stats.ts'
 
 export const PANEL_COMMAND_NAME = 'ccip'
 
@@ -44,6 +45,7 @@ const USAGE = [
   '  session <id|latest|off>',
   '  flush',
   '  backfill pause|resume|status',
+  '  segment [latest|<sessionId>]',
 ].join('\n')
 
 /** 一条已解析的 /ccip 子命令（纯数据，测试直接断言）。 */
@@ -55,6 +57,7 @@ export type PanelCommandArgs =
   | { op: 'flush' }
   | { op: 'backfill'; action: 'pause' | 'resume' | 'status' }
   | { op: 'verify'; sessionId?: string }
+  | { op: 'segment'; sessionId?: string }
 
 /** 解析原始参数串；undefined = 无法识别（回 usage）。 */
 export function parsePanelCommandArgs(rawInput: string): PanelCommandArgs | undefined {
@@ -84,6 +87,13 @@ export function parsePanelCommandArgs(rawInput: string): PanelCommandArgs | unde
   }
   if (head === 'backfill' && rest.length === 1 && (rest[0] === 'pause' || rest[0] === 'resume' || rest[0] === 'status')) {
     return { op: 'backfill', action: rest[0] }
+  }
+  // segment [latest|<sessionId>]:断点段卡四计数(precomputed/hit/applied/expired)
+  if (head === 'segment' && rest.length <= 1) {
+    const target = rest[0]
+    if (target === undefined || target === 'latest') return { op: 'segment' }
+    if (target.length <= 512) return { op: 'segment', sessionId: target }
+    return undefined
   }
   // verify [latest|<sessionId>]:无参 = 当前活跃会话;'latest' 视同无参
   if (head === 'verify' && rest.length <= 1) {
@@ -117,6 +127,7 @@ function formatStatus(): string {
     `  focus session: ${prefs.focusSessionId ?? 'off'}`,
     `  ${persistedLine()}`,
     `  ${backfillLine()}`,
+    ...prefs.focusSessionId === null ? [] : [`  ${formatSegmentCounters(prefs.focusSessionId)}`],
   ].join('\n')
 }
 
@@ -155,6 +166,13 @@ export function executePanelCommand(args: PanelCommandArgs): { kind: 'success' |
       if (args.action === 'pause') { pauseStatsBackfill(); return { kind: 'success', text: 'ccip: backfill paused' } }
       if (args.action === 'resume') { resumeStatsBackfill(); return { kind: 'success', text: 'ccip: backfill resumed' } }
       return { kind: 'success', text: `ccip: ${backfillLine()}` }
+    }
+    case 'segment': {
+      // 目标解析顺序:显式 id → 面板聚焦会话 → stats 最新会话。
+      const target = args.sessionId ?? getDisplayPrefs().focusSessionId
+        ?? getStatsStore()?.recentSessionIds(1)[0]?.sessionId
+      if (target === undefined) return { kind: 'error', text: 'ccip: no known session yet (stats store empty)' }
+      return { kind: 'success', text: formatSegmentCounters(target) }
     }
     case 'verify': {
       // 验算:jsonl 原文 × DS token 口径独立重算六值,与持久 claims 对账;

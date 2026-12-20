@@ -145,3 +145,81 @@ Les contributions suivent la discipline de l'amont : ajouter d'abord la régress
 - Projet amont et travaux antérieurs : [WilliamShi666/dsh-context-compression-selector](https://github.com/WilliamShi666/dsh-context-compression-selector) par WilliamShi666 (MIT).
 - Ajouts du fork (porte squelette de code, outillage, documentation localisée) : drscrewdriver.
 - MIT — voir [LICENSE](LICENSE) (mention de droits d'auteur amont conservée) et [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour la provenance des tokenizers fournis.
+
+## Reprise de la compaction globale : entrée / bande / frontière de rétention / retour arrière
+
+> En une phrase : avec `compactTakeover` activé, CCI reprend le déclencheur de compaction **global** de l'hôte. Ce n'est **pas** un sidecar — aucun second canal de compaction, aucun appel de modèle supplémentaire, aucun contournement du chemin durable de l'hôte ; seul le « quand compacter / où couper » du même `compactIfNeeded` passe à une bande absolue pilotée par la configuration.
+
+### Trois entrées
+
+| Entrée | Décide | Prise d'effet |
+|---|---|---|
+| `digestEnabled` | remplacer la config de ligne par notre moteur (interrupteur principal) | redémarrage |
+| `compactTakeover` | quand compacter (bande absolue / limiteur / plafond par turn) | immédiat |
+| `/ctx-compact takeover on\|off` | écrit le même document `sediment` que la page de réglages | immédiat (la config de ligne demande un redémarrage) |
+
+### Bande de déclenchement
+
+`pressure = W − sortie réservée − headroom(20000)` ; la bande absolue n'existe que si `W ≥ 400000` et `pressure ≥ trigger + 20000`. Exemple (sortie réservée 8192) :
+
+| W | pressure | mode | trigger | urgent |
+|---|---|---|---|---|
+| 1,000,000 | 971,808 | absolute | 350,000 | 400,000 |
+| 512,000 | 483,808 | absolute | 350,000 | 400,000 |
+| 400,000 | 371,808 | absolute | 350,000 | 371,808 |
+| 200,000 | 171,808 | ratio (Host 0.8 × W) | — | — |
+
+- `< trigger` → renvoie `null` et n'appelle **pas** l'hôte (sinon il compacterait de nouveau à 0,8 × W).
+- `[trigger, urgent)` → bande de pression : la couverture digest de l'intervalle doit atteindre `digestCoverageMin`, sinon elle attend (`takeover-deferred`).
+- `≥ urgent` → forcé, couverture ignorée ; borné par `takeoverThrottleMs`(15000) et `takeoverMaxPerTurn`(2).
+
+### Frontière de rétention
+
+La queue conserve `compactRetainTokens`(20000) et s'aligne sur une frontière naturelle dans une bande de `±25 %` (au moins 15000, au plus 25000) ; toute coupe doit passer le contrôle d'appairage tool call/result. La config de ligne n'écrit **délibérément ni** `retainRatio` **ni** `retainTokens` : sur une petite fenêtre, `retainTokens` fait échouer la résolution de la spec de l'hôte.
+
+### Retour arrière
+
+- Couper `compactTakeover` → retour immédiat au déclencheur de l'hôte ; le moteur est identique à aujourd'hui, mot pour mot.
+- Couper `digestEnabled` → la config de ligne revient à l'identique (redémarrage requis).
+- Toute erreur interne est fail-open : audit puis délégation à l'implémentation de l'hôte.
+
+La ligne `band:` de `/ctx-compact status` affiche le mode courant et ses trois seuils, et `last route=takeover-*` indique qui a compacté en dernier.
+
+## Niveau lean : pourquoi aucun prompt, pourquoi aucun PTC forcé
+
+> En une ligne : le profil économie obtient la même réduction de coût fixe que lean-v3, **sans ajouter un seul prompt** et **sans forcer PTC**. Il n'utilise que des mécanismes déjà exposés par l'hôte.
+
+**Clés** : `leanSurface` (`auto`|`on`|`off`) / `leanPromptFree` / `leanToolDeny` (0..16 noms) / `leanCompactRatio` (0.15..0.40) / `leanCompactImmediate` / `leanNoPtc`.
+
+### Mécanisme par mécanisme (adopté / rejeté)
+
+| Mécanisme lean-v3 | Ce plugin | Décision |
+|---|---|---|
+| 13 règles de comportement (prompt ajouté) | deux sections de guidage propres | **inversé** : mettre les deux à zéro, n'en ajouter aucune |
+| compactage précoce `thresholdRatio 0.25` / `retainTokens 20000` | hérité de l'hôte `0.8` / `65536` | **adopté** comme seuil économie |
+| rognage des sorties d'outils 8192 / 4096+1024 | reducers + TailTrim (plus fort) | réutilisé, inchangé |
+| arrêt de 6 plugins peu fréquents (coût de schéma fixe) | aucun | **cœur de ce niveau** : `tools.restrict({deny})` |
+| retrait de `time-context` / `tool-schedule` | déjà couvert côté historique | réutilisé |
+| troncature de description du catalogue de skills | aucune | le README indique la clé hôte, sans la réimplémenter |
+| repli des outils PTC (`run_code` seul) | aucun | **rejeté** (pas de PTC forcé), avec une assertion inverse |
+| stabilisateur de cache de préfixe | `prefixPolicy` / `cache-strict` | réutilisé |
+
+### Table des seuils (même forme que lean-v3)
+
+`trigger = floor(W × leanCompactRatio(0.25))` ; `retain = min(20000, max(trigger − 8192, floor(W × 0.08)))` ; délégation si `W` inconnu, `trigger ≥ pressure` ou `trigger ≤ retain + 8192`.
+
+| W (sortie 8192, marge 20000) | trigger | retain |
+|---|---|---|
+| 1,000,000 | 250,000 | 20,000 |
+| 512,000 | 128,000 | 20,000 |
+| 200,000 | 50,000 | 20,000 |
+| 128,000 | 32,000 | 20,000 |
+| 64,000 | 16,000 | 8,192 |
+
+### Coût des prompts et retour arrière
+
+- `leanPromptFree` : ni `tool:context-compression-retrieve` ni `tool:context-compression-shallow` ne sont enregistrés, et la note PTC de 262 caractères quitte toutes les descriptions. Les outils restent appelables.
+- `leanNoPtc` : `presentAs` n'est jamais appelé — un déploiement PTC garde sa présentation.
+- **Promesse restreinte** : la config de ligne est identique à l'octet près uniquement quand `digestEnabled=false` **et lean n'est pas actif**. Actif, elle porte `thresholdRatio` + `headroomTokens` + `retainRatio: 0.2` (jamais `retainTokens` : la sonde a prouvé qu'une queue fixe de 20k fait échouer la résolution du host sur les petites fenêtres).
+- Retour arrière : `leanSurface='off'` restaure prompts/surface d'outils à l'assemblage suivant ; la config de ligne demande un redémarrage.
+- `/ctx-lean status` affiche `profile=… lean=… ratio=… retain=… denied=retirés/demandés promptfree=… ptc=untouched`.

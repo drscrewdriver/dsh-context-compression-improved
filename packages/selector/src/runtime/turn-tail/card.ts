@@ -195,6 +195,53 @@ function cardSpan(delta: TurnDelta): { start: number; end: number } {
 }
 
 /**
+ * Options that let a caller relabel a card without re-implementing it
+ * (plan cci-breakpoint-hot-compression, task_12).
+ */
+export interface TurnCardOptions {
+  /**
+   * Replaces the WHOLE first line. Segment cards label themselves; they build
+   * it with {@link turnCardHead} so turn / span / pointer stay identical.
+   * Undefined = byte-identical to the turn card.
+   */
+  readonly headOverride?: string
+}
+
+/**
+ * The card's first line: label, turn, span, and the recall pointer.
+ *
+ * A RECALL POINTER, not decoration: the card's whole promise is "the原文 is
+ * still in the log", and a bare seq range cannot be opened by a reader or an
+ * agent. The `session://` form is the host's retrievable reference.
+ *
+ * Two defects shaped this choice, both from real corpus:
+ *  1. `cardSpan().start` is min(omittedSeqs) — usually the turn's
+ *     `turn/start`, which retrieve cannot serve, so every recall threw
+ *     "event N is not a tool/result".
+ *  2. Pointing at the newest TOOL result (the old fix) is servable but answers
+ *     the wrong question: the reader of a turn card usually wants the turn's
+ *     closing answer.
+ * So the pointer is the LAST recoverable seq the card stands for: the closing
+ * assistant message when the turn has one, else the newest tool result.
+ * `retrieve` serves assistant/user text too, so this handle opens.
+ * @param delta - this turn's mechanical delta.
+ * @param sessionId - owning session id; undefined drops the pointer.
+ * @param label - first-line label, e.g. `CCI turn 尾卡` or `CCI 分段卡`.
+ * @returns the rendered first line.
+ */
+export function turnCardHead(delta: TurnDelta, sessionId: string | undefined, label: string): string {
+  const span = cardSpan(delta)
+  const recoverableSeqs = delta.segments
+    .flatMap(segment => segment.seqs)
+    .sort((a, b) => b - a)
+  const pointerSeq = recoverableSeqs[0] ?? span.start
+  const pointer = sessionId === undefined || span.start <= 0
+    ? ''
+    : ` 需要逐字细节时：${RUNTIME_TOOL_NAMES.RETRIEVE}(ref="session://${sessionId}/event/${String(pointerSeq)}", query="…")`
+  return `${label}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文已完整留存（本 turn）。${pointer}`
+}
+
+/**
  * Assemble the card. `null` = nothing worth (or nothing safe) to publish.
  *
  * Section order is fixed (errors first so they survive any skim), and the
@@ -208,6 +255,7 @@ function cardSpan(delta: TurnDelta): { start: number; end: number } {
  *   the card byte-identical to the mechanical one.
  * @param protectedUserEntries - shadowed human user messages (spec R2). Absent
  *   or empty keeps the card byte-identical to the mechanical one.
+ * @param options - first-line override for segment cards; absent = turn card.
  * @returns the card, or null when the turn must not be carded.
  */
 export function buildTurnTailCard(
@@ -217,6 +265,7 @@ export function buildTurnTailCard(
   sessionId?: string,
   forward?: ForwardPlan | null,
   protectedUserEntries?: readonly ProtectedUserEntry[],
+  options?: TurnCardOptions,
 ): TurnTailCard | null {
   const segments: SegmentOut[] = compressSegments(delta)
   const semanticLines = semantics === undefined ? [] : semanticBullets(semantics)
@@ -226,30 +275,7 @@ export function buildTurnTailCard(
   const compactable = delta.segments.length > 0 || delta.errorLines.length > 0 || semanticLines.length > 0
   if (!compactable) return null
   const span = cardSpan(delta)
-  // A RECALL POINTER, not decoration: the card's whole promise is "the原文 is
-  // still in the log", and a bare seq range cannot be opened by a reader or an
-  // agent. The session:// form is the host's retrievable reference.
-  //
-  // Two defects shaped this choice, both from real corpus:
-  //  1. `cardSpan().start` is min(omittedSeqs) — usually the turn's
-  //     `turn/start`, which retrieve cannot serve, so every recall threw
-  //     "event N is not a tool/result".
-  //  2. Pointing at the newest TOOL result (the old fix) is servable but
-  //     answers the wrong question: the reader of a turn card usually wants
-  //     the turn's closing answer. One corpus run read `event/922` (a tool
-  //     result), then guessed `event/923` hoping for the answer — a
-  //     `step/end` — and failed again.
-  // So the pointer is the LAST recoverable seq the card stands for: the
-  // closing assistant message when the turn has one, else the newest tool
-  // result. `retrieve` serves assistant/user text too, so this handle opens.
-  const recoverableSeqs = delta.segments
-    .flatMap(segment => segment.seqs)
-    .sort((a, b) => b - a)
-  const pointerSeq = recoverableSeqs[0] ?? span.start
-  const pointer = sessionId === undefined || span.start <= 0
-    ? ''
-    : ` 需要逐字细节时：${RUNTIME_TOOL_NAMES.RETRIEVE}(ref="session://${sessionId}/event/${String(pointerSeq)}", query="…")`
-  const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文已完整留存（本 turn）。${pointer}`
+  const head = options?.headOverride ?? turnCardHead(delta, sessionId, HEAD)
   const errorLines = delta.errorLines.map(entry => `- ${entry.line}`)
   const forwardLines = (forward?.cardLines ?? []).map(line => `- ${line}`)
   const segmentLines = segments.map(segment => segment.line)

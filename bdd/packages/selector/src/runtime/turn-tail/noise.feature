@@ -5,7 +5,7 @@
 # @bdd-anchor: NoiseRule
 # @bdd-anchor: NoiseHit
 # @bdd-anchor: NoisePlan
-# @bdd-hash: 77c8c6e337f9
+# @bdd-hash: 6008f0a0e524
 
 Feature: runtime/turn-tail/noise
   作为本仓维护者

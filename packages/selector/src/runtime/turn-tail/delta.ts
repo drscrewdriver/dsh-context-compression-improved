@@ -273,7 +273,7 @@ export function readRangeFromArgs(argsJson: string | undefined): ReadRange | und
 }
 
 /** Verbatim failure lines for one event: rule families plus non-zero exit codes. */
-function verbatimFailureLines(
+export function verbatimFailureLines(
   text: string,
   seq: number,
   role: 'tool' | 'assistant',

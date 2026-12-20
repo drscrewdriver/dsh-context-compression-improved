@@ -181,6 +181,12 @@ export interface SedimentSettings {
   noiseProgressNotice?: boolean
   /** How many newest protocol reminders stay verbatim. */
   noiseKeepRecentNotices?: number
+  /** Fold historical `runtime-context` snapshots (plan cci-breakpoint-hot-compression §三). */
+  noiseRuntimeContext?: boolean
+  /** How many newest runtime-context snapshots stay verbatim (0..3). */
+  noiseKeepRecentRuntimeContext?: number
+  /** Fold historical progress-board injections (default false). */
+  noiseProgressBoard?: boolean
   /** Fold narrative channel (Phase 4); '' keeps narrative tier 2 inert. */
   foldMode?: '' | 'host' | 'direct'
   foldBaseUrl?: string
@@ -205,6 +211,35 @@ export interface SedimentSettings {
   denoiseChunkTokens?: number
   denoiseMaxChunks?: number
   denoiseReasoningTokens?: number
+  /** Breakpoint segment cards (plan cci-breakpoint-hot-compression, phase 2). */
+  segmentPrecompute?: boolean
+  segmentApplyAt?: 'turn-end' | 'pre-step' | 'off'
+  segmentTtlMs?: number
+  segmentCacheMax?: number
+  segmentDiskCache?: boolean
+  segmentMinTokens?: number
+  segmentCacheGate?: 'strict' | 'off'
+  segmentMaxPerTurn?: number
+  segmentAnchorKinds?: readonly ('failure' | 'user' | 'write' | 'stub')[]
+  // Global-compaction takeover (plan cci-breakpoint-hot-compression Phase 4).
+  compactTakeover?: boolean
+  compactTriggerTokens?: number
+  compactUrgentTokens?: number
+  compactUpgradeConfirmed?: boolean
+  compactRetainTokens?: number
+  compactHeadroomTokens?: number
+  compactThresholdPercent?: number | null
+  compactBoundarySnap?: 'natural' | 'round' | 'off'
+  compactEarlyRequiresCoverage?: boolean
+  takeoverThrottleMs?: number
+  takeoverMaxPerTurn?: number
+  // Lean equivalent tier (plan cci-breakpoint-hot-compression Phase 6).
+  leanSurface?: 'auto' | 'on' | 'off'
+  leanPromptFree?: boolean
+  leanToolDeny?: readonly string[]
+  leanCompactRatio?: number
+  leanCompactImmediate?: boolean
+  leanNoPtc?: boolean
 }
 
 /** Concrete (non-optional) digest defaults for the browser mirror. */
@@ -215,6 +250,52 @@ const DIGEST_FALLBACKS = Object.freeze({
   digestConcurrency: 2,
   digestCoverageMin: 0.6,
   digestBudgetMs: 20_000,
+})
+
+/** Concrete (non-optional) segment-card defaults for the browser mirror. */
+export const SEGMENT_FALLBACKS = Object.freeze({
+  segmentPrecompute: true,
+  segmentApplyAt: 'turn-end' as const,
+  segmentTtlMs: 1_800_000,
+  segmentCacheMax: 8,
+  segmentDiskCache: false,
+  segmentMinTokens: 8_000,
+  segmentCacheGate: 'strict' as const,
+  segmentMaxPerTurn: 2,
+  segmentAnchorKinds: Object.freeze(['failure', 'user', 'write', 'stub'] as const),
+})
+
+/** Concrete (non-optional) takeover defaults for the browser mirror. */
+export const TAKEOVER_FALLBACKS = Object.freeze({
+  compactTakeover: false,
+  compactTriggerTokens: 350_000,
+  compactUrgentTokens: 400_000,
+  compactUpgradeConfirmed: false,
+  compactRetainTokens: 20_000,
+  compactHeadroomTokens: 20_000,
+  compactThresholdPercent: null as number | null,
+  compactBoundarySnap: 'natural' as const,
+  compactEarlyRequiresCoverage: true,
+  takeoverThrottleMs: 15_000,
+  takeoverMaxPerTurn: 2,
+})
+
+/**
+ * Concrete (non-optional) lean defaults for the browser mirror. `auto` means the
+ * tier follows the `savings` profile, so mirroring the shipped defaults cannot
+ * light it up for anyone else.
+ */
+export const LEAN_FALLBACKS = Object.freeze({
+  leanSurface: 'auto' as const,
+  leanPromptFree: true,
+  leanToolDeny: Object.freeze([
+    'context_compression_probe',
+    'context_compression_shallow',
+    'context_compression_discard',
+  ] as const),
+  leanCompactRatio: 0.25,
+  leanCompactImmediate: false,
+  leanNoPtc: true,
 })
 
 /** Concrete (non-optional) denoise defaults for the browser mirror. */
@@ -242,6 +323,9 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   floorCapTokens: 0,
   noiseProgressNotice: true,
   noiseKeepRecentNotices: 1,
+  noiseRuntimeContext: true,
+  noiseKeepRecentRuntimeContext: 1,
+  noiseProgressBoard: false,
   forwardEnabled: true,
   digestEnabled: false,
   digestProviderKind: 'aux',
@@ -257,6 +341,35 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   denoiseChunkTokens: 8_000,
   denoiseMaxChunks: 4,
   denoiseReasoningTokens: 2_000,
+  segmentPrecompute: true,
+  segmentApplyAt: 'turn-end',
+  segmentTtlMs: 1_800_000,
+  segmentCacheMax: 8,
+  segmentDiskCache: false,
+  segmentMinTokens: 8_000,
+  segmentCacheGate: 'strict',
+  segmentMaxPerTurn: 2,
+  segmentAnchorKinds: ['failure', 'user', 'write', 'stub'],
+  // Global-compaction takeover mirror: OFF and every band neutral, matching
+  // the Host's DEFAULT_SEDIMENT_SETTINGS field for field.
+  compactTakeover: false,
+  compactTriggerTokens: 350_000,
+  compactUrgentTokens: 400_000,
+  compactUpgradeConfirmed: false,
+  compactRetainTokens: 20_000,
+  compactHeadroomTokens: 20_000,
+  compactThresholdPercent: null,
+  compactBoundarySnap: 'natural',
+  compactEarlyRequiresCoverage: true,
+  takeoverThrottleMs: 15_000,
+  takeoverMaxPerTurn: 2,
+  // Lean mirror: `auto` keeps the tier dormant outside the savings profile.
+  leanSurface: 'auto',
+  leanPromptFree: true,
+  leanToolDeny: ['context_compression_probe', 'context_compression_shallow', 'context_compression_discard'],
+  leanCompactRatio: 0.25,
+  leanCompactImmediate: false,
+  leanNoPtc: true,
 }
 
 /**
@@ -267,7 +380,7 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
 export function decodeSedimentSettings(value: unknown): SedimentSettings | undefined {
   if (value === undefined) return { ...DEFAULT_SEDIMENT_SETTINGS }
   if (!isPlainRecord(value)) return undefined
-  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'forwardEnabled', 'mode', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens'])
+  const allowed = new Set(['enabled', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns', 'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices', 'noiseRuntimeContext', 'noiseKeepRecentRuntimeContext', 'noiseProgressBoard', 'forwardEnabled', 'mode', 'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model', 'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs', 'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind', 'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens', 'segmentPrecompute', 'segmentApplyAt', 'segmentTtlMs', 'segmentCacheMax', 'segmentDiskCache', 'segmentMinTokens', 'segmentCacheGate', 'segmentMaxPerTurn', 'segmentAnchorKinds', 'compactTakeover', 'compactTriggerTokens', 'compactUrgentTokens', 'compactUpgradeConfirmed', 'compactRetainTokens', 'compactHeadroomTokens', 'compactThresholdPercent', 'compactBoundarySnap', 'compactEarlyRequiresCoverage', 'takeoverThrottleMs', 'takeoverMaxPerTurn', 'leanSurface', 'leanPromptFree', 'leanToolDeny', 'leanCompactRatio', 'leanCompactImmediate', 'leanNoPtc'])
   if (Object.keys(value).some(key => !allowed.has(key))) return undefined
   if (value.enabled !== undefined && typeof value.enabled !== 'boolean') return undefined
   if (value.granularity !== undefined && value.granularity !== 'turn' && value.granularity !== 'span') return undefined
@@ -289,7 +402,7 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     if (!Array.isArray(value.extraSignalPatterns)
       || value.extraSignalPatterns.some(entry => typeof entry !== 'string' || !isSafeSignalPattern(entry))) return undefined
   }
-  for (const key of ['tailRoundsKept', 'noiseKeepRecentNotices'] as const) {
+  for (const key of ['tailRoundsKept', 'noiseKeepRecentNotices', 'noiseKeepRecentRuntimeContext'] as const) {
     const entry = value[key]
     if (entry !== undefined
       && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < 0 || entry > 3)) return undefined
@@ -301,6 +414,8 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     && (typeof value.floorCapTokens !== 'number' || !Number.isSafeInteger(value.floorCapTokens)
       || value.floorCapTokens < 0)) return undefined
   if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') return undefined
+  if (value.noiseRuntimeContext !== undefined && typeof value.noiseRuntimeContext !== 'boolean') return undefined
+  if (value.noiseProgressBoard !== undefined && typeof value.noiseProgressBoard !== 'boolean') return undefined
   if (value.forwardEnabled !== undefined && typeof value.forwardEnabled !== 'boolean') return undefined
   if (value.digestEnabled !== undefined && typeof value.digestEnabled !== 'boolean') return undefined
   if (value.digestProviderKind !== undefined
@@ -330,6 +445,81 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     if (entry !== undefined
       && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) return undefined
   }
+  // Breakpoint segment keys mirror the runtime validation exactly: a value the
+  // Host would reject must not survive the browser decode as a usable setting.
+  if (value.segmentPrecompute !== undefined && typeof value.segmentPrecompute !== 'boolean') return undefined
+  if (value.segmentDiskCache !== undefined && typeof value.segmentDiskCache !== 'boolean') return undefined
+  if (value.segmentApplyAt !== undefined
+    && value.segmentApplyAt !== 'turn-end' && value.segmentApplyAt !== 'pre-step' && value.segmentApplyAt !== 'off') {
+    return undefined
+  }
+  if (value.segmentCacheGate !== undefined
+    && value.segmentCacheGate !== 'strict' && value.segmentCacheGate !== 'off') return undefined
+  for (const [entry, min, max] of [
+    [value.segmentTtlMs, 60_000, 21_600_000],
+    [value.segmentCacheMax, 1, 64],
+    [value.segmentMinTokens, 1_000, 100_000],
+    [value.segmentMaxPerTurn, 0, 8],
+  ] as Array<[unknown, number, number]>) {
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) return undefined
+  }
+  if (value.segmentAnchorKinds !== undefined) {
+    const kinds = value.segmentAnchorKinds
+    if (!Array.isArray(kinds)
+      || kinds.some(entry => entry !== 'failure' && entry !== 'user' && entry !== 'write' && entry !== 'stub')
+      || new Set(kinds).size !== kinds.length) return undefined
+  }
+  // Takeover keys mirror the runtime validation exactly (Phase 4): `null` is a
+  // legal value for the ratio percent, `0` is a legal lower bound for the
+  // headroom, and the two cross-field rejections match the Host's wording.
+  if (value.compactTakeover !== undefined && typeof value.compactTakeover !== 'boolean') return undefined
+  if (value.compactUpgradeConfirmed !== undefined && typeof value.compactUpgradeConfirmed !== 'boolean') return undefined
+  if (value.compactEarlyRequiresCoverage !== undefined && typeof value.compactEarlyRequiresCoverage !== 'boolean') {
+    return undefined
+  }
+  if (value.compactBoundarySnap !== undefined
+    && value.compactBoundarySnap !== 'natural' && value.compactBoundarySnap !== 'round'
+    && value.compactBoundarySnap !== 'off') return undefined
+  if (value.compactThresholdPercent !== undefined && value.compactThresholdPercent !== null
+    && (typeof value.compactThresholdPercent !== 'number'
+      || !Number.isSafeInteger(value.compactThresholdPercent)
+      || value.compactThresholdPercent < 20 || value.compactThresholdPercent > 90)) return undefined
+  for (const [entry, min, max] of [
+    [value.compactTriggerTokens, 300_000, 400_000],
+    [value.compactUrgentTokens, 400_000, 500_000],
+    [value.compactRetainTokens, 2_000, 200_000],
+    [value.compactHeadroomTokens, 0, 200_000],
+    [value.takeoverThrottleMs, 5_000, 120_000],
+    [value.takeoverMaxPerTurn, 1, 4],
+  ] as Array<[unknown, number, number]>) {
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) return undefined
+  }
+  {
+    const trigger = (value.compactTriggerTokens as number | undefined) ?? TAKEOVER_FALLBACKS.compactTriggerTokens
+    const urgent = (value.compactUrgentTokens as number | undefined) ?? TAKEOVER_FALLBACKS.compactUrgentTokens
+    const confirmed = (value.compactUpgradeConfirmed as boolean | undefined)
+      ?? TAKEOVER_FALLBACKS.compactUpgradeConfirmed
+    if (urgent <= trigger) return undefined
+    if (urgent > 400_000 && !confirmed) return undefined
+  }
+  // Lean keys mirror the runtime validation exactly (Phase 6, spec F7): a bad
+  // value invalidates the whole section rather than being coerced, so the GUI
+  // never shows a tier the runtime would have refused.
+  if (value.leanSurface !== undefined
+    && value.leanSurface !== 'auto' && value.leanSurface !== 'on' && value.leanSurface !== 'off') return undefined
+  for (const key of ['leanPromptFree', 'leanCompactImmediate', 'leanNoPtc'] as const) {
+    if (value[key] !== undefined && typeof value[key] !== 'boolean') return undefined
+  }
+  if (value.leanCompactRatio !== undefined
+    && (typeof value.leanCompactRatio !== 'number' || !Number.isFinite(value.leanCompactRatio)
+      || value.leanCompactRatio < 0.15 || value.leanCompactRatio > 0.40)) return undefined
+  if (value.leanToolDeny !== undefined) {
+    const deny = value.leanToolDeny
+    if (!Array.isArray(deny) || deny.length > 16) return undefined
+    if (deny.some(entry => typeof entry !== 'string' || entry.trim() === '')) return undefined
+  }
   return {
     enabled: (value.enabled as boolean | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
     granularity: (value.granularity as 'turn' | 'span' | undefined) ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -341,6 +531,9 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     floorCapTokens: (value.floorCapTokens as number | undefined) ?? 0,
     noiseProgressNotice: (value.noiseProgressNotice as boolean | undefined) ?? true,
     noiseKeepRecentNotices: (value.noiseKeepRecentNotices as number | undefined) ?? 1,
+    noiseRuntimeContext: (value.noiseRuntimeContext as boolean | undefined) ?? true,
+    noiseKeepRecentRuntimeContext: (value.noiseKeepRecentRuntimeContext as number | undefined) ?? 1,
+    noiseProgressBoard: (value.noiseProgressBoard as boolean | undefined) ?? false,
     forwardEnabled: (value.forwardEnabled as boolean | undefined) ?? true,
     ...value.extraSignalPatterns === undefined
       ? {}
@@ -376,6 +569,49 @@ export function decodeSedimentSettings(value: unknown): SedimentSettings | undef
     denoiseMaxChunks: (value.denoiseMaxChunks as number | undefined) ?? DENOISE_FALLBACKS.denoiseMaxChunks,
     denoiseReasoningTokens: (value.denoiseReasoningTokens as number | undefined)
       ?? DENOISE_FALLBACKS.denoiseReasoningTokens,
+    // Segment knobs mirror the runtime section exactly.
+    segmentPrecompute: (value.segmentPrecompute as boolean | undefined) ?? SEGMENT_FALLBACKS.segmentPrecompute,
+    segmentApplyAt: (value.segmentApplyAt as 'turn-end' | 'pre-step' | 'off' | undefined)
+      ?? SEGMENT_FALLBACKS.segmentApplyAt,
+    segmentTtlMs: (value.segmentTtlMs as number | undefined) ?? SEGMENT_FALLBACKS.segmentTtlMs,
+    segmentCacheMax: (value.segmentCacheMax as number | undefined) ?? SEGMENT_FALLBACKS.segmentCacheMax,
+    segmentDiskCache: (value.segmentDiskCache as boolean | undefined) ?? SEGMENT_FALLBACKS.segmentDiskCache,
+    segmentMinTokens: (value.segmentMinTokens as number | undefined) ?? SEGMENT_FALLBACKS.segmentMinTokens,
+    segmentCacheGate: (value.segmentCacheGate as 'strict' | 'off' | undefined) ?? SEGMENT_FALLBACKS.segmentCacheGate,
+    segmentMaxPerTurn: (value.segmentMaxPerTurn as number | undefined) ?? SEGMENT_FALLBACKS.segmentMaxPerTurn,
+    segmentAnchorKinds: value.segmentAnchorKinds === undefined
+      ? [...SEGMENT_FALLBACKS.segmentAnchorKinds]
+      : [...value.segmentAnchorKinds as Array<'failure' | 'user' | 'write' | 'stub'>],
+    compactTakeover: (value.compactTakeover as boolean | undefined) ?? TAKEOVER_FALLBACKS.compactTakeover,
+    compactTriggerTokens: (value.compactTriggerTokens as number | undefined)
+      ?? TAKEOVER_FALLBACKS.compactTriggerTokens,
+    compactUrgentTokens: (value.compactUrgentTokens as number | undefined)
+      ?? TAKEOVER_FALLBACKS.compactUrgentTokens,
+    compactUpgradeConfirmed: (value.compactUpgradeConfirmed as boolean | undefined)
+      ?? TAKEOVER_FALLBACKS.compactUpgradeConfirmed,
+    compactRetainTokens: (value.compactRetainTokens as number | undefined)
+      ?? TAKEOVER_FALLBACKS.compactRetainTokens,
+    compactHeadroomTokens: (value.compactHeadroomTokens as number | undefined)
+      ?? TAKEOVER_FALLBACKS.compactHeadroomTokens,
+    compactThresholdPercent: value.compactThresholdPercent === undefined
+      ? TAKEOVER_FALLBACKS.compactThresholdPercent
+      : value.compactThresholdPercent as number | null,
+    compactBoundarySnap: (value.compactBoundarySnap as 'natural' | 'round' | 'off' | undefined)
+      ?? TAKEOVER_FALLBACKS.compactBoundarySnap,
+    compactEarlyRequiresCoverage: (value.compactEarlyRequiresCoverage as boolean | undefined)
+      ?? TAKEOVER_FALLBACKS.compactEarlyRequiresCoverage,
+    takeoverThrottleMs: (value.takeoverThrottleMs as number | undefined)
+      ?? TAKEOVER_FALLBACKS.takeoverThrottleMs,
+    takeoverMaxPerTurn: (value.takeoverMaxPerTurn as number | undefined)
+      ?? TAKEOVER_FALLBACKS.takeoverMaxPerTurn,
+    leanSurface: (value.leanSurface as 'auto' | 'on' | 'off' | undefined) ?? LEAN_FALLBACKS.leanSurface,
+    leanPromptFree: (value.leanPromptFree as boolean | undefined) ?? LEAN_FALLBACKS.leanPromptFree,
+    leanToolDeny: value.leanToolDeny === undefined
+      ? [...LEAN_FALLBACKS.leanToolDeny]
+      : [...value.leanToolDeny as string[]],
+    leanCompactRatio: (value.leanCompactRatio as number | undefined) ?? LEAN_FALLBACKS.leanCompactRatio,
+    leanCompactImmediate: (value.leanCompactImmediate as boolean | undefined) ?? LEAN_FALLBACKS.leanCompactImmediate,
+    leanNoPtc: (value.leanNoPtc as boolean | undefined) ?? LEAN_FALLBACKS.leanNoPtc,
   }
 }
 

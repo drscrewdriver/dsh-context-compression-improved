@@ -31,6 +31,10 @@ describe('decodeSedimentSettings (plan cci-sedimentation-triage T0.2/T0.3)', () 
       floorCapTokens: 500_000,
       noiseProgressNotice: false,
       noiseKeepRecentNotices: 2,
+      // plan cci-breakpoint-hot-compression §三: history-injection cleanup keys.
+      noiseRuntimeContext: false,
+      noiseKeepRecentRuntimeContext: 2,
+      noiseProgressBoard: true,
       forwardEnabled: false,
       digestEnabled: true,
       digestProviderKind: 'main',
@@ -47,6 +51,38 @@ describe('decodeSedimentSettings (plan cci-sedimentation-triage T0.2/T0.3)', () 
       denoiseChunkTokens: 12_000,
       denoiseMaxChunks: 8,
       denoiseReasoningTokens: 0,
+      // plan cci-breakpoint-hot-compression knobs round-trip like every other
+      // field, and the decode keeps the anchor array in the same order.
+      segmentPrecompute: false,
+      segmentApplyAt: 'pre-step',
+      segmentTtlMs: 900_000,
+      segmentCacheMax: 4,
+      segmentDiskCache: true,
+      segmentMinTokens: 4_000,
+      segmentCacheGate: 'off',
+      segmentMaxPerTurn: 1,
+      segmentAnchorKinds: ['failure', 'stub'],
+      // plan cci-breakpoint-hot-compression phase 4: the takeover keys
+      // round-trip exactly like every other field (11 keys, `null` included).
+      compactTakeover: true,
+      compactTriggerTokens: 320_000,
+      compactUrgentTokens: 450_000,
+      compactUpgradeConfirmed: true,
+      compactRetainTokens: 24_000,
+      compactHeadroomTokens: 0,
+      compactThresholdPercent: null,
+      compactBoundarySnap: 'natural',
+      compactEarlyRequiresCoverage: false,
+      takeoverThrottleMs: 30_000,
+      takeoverMaxPerTurn: 3,
+      // plan cci-breakpoint-hot-compression phase 6: the six lean keys
+      // round-trip like every other field, deny list order preserved.
+      leanSurface: 'on',
+      leanPromptFree: false,
+      leanToolDeny: ['context_compression_probe', 'my-tool'],
+      leanCompactRatio: 0.35,
+      leanCompactImmediate: true,
+      leanNoPtc: false,
     }
     expect(decodeSedimentSettings(input)).toEqual(input)
   })

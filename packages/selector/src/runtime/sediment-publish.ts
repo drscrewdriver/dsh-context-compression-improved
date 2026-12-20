@@ -227,6 +227,8 @@ export function projectSurfaceEvent(
       message?: { content?: unknown; toolCallId?: string; isError?: boolean }
       content?: unknown
       reason?: { kind?: string }
+      /** user/message provenance (`kind` decides real-user vs host injection). */
+      source?: { kind?: string }
     }
   },
   callInfo: { name: string; argsJson: string } | undefined,
@@ -234,7 +236,12 @@ export function projectSurfaceEvent(
   const text = flattenText(event.data?.message?.content ?? event.data?.content)
   switch (event.type) {
     case 'user/message':
-      return { seq, type: 'user/message', text }
+      return {
+        seq,
+        type: 'user/message',
+        text,
+        ...(event.data?.source === undefined ? {} : { source: event.data.source }),
+      }
     case 'assistant/message': {
       const toolCalls = countToolCallBlocks(event.data?.message?.content)
       return { seq, type: 'assistant/message', text: stripToolCallBlocks(text), toolCalls }

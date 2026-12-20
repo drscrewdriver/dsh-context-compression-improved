@@ -1,4 +1,4 @@
-import { C as ToolResultPruneConfig, S as ResolvedConfig, _ as PresetOptionsSettings, a as CompressionProfile, b as PruneStage, c as CustomCompressionPolicy, d as CustomCompressionPolicyV3, f as CustomCompressionUnit, g as HistoryMode, h as CustomTailTrimPolicy, i as CompressionPolicy, l as CustomCompressionPolicyV1, m as CustomPrefixPolicy, n as COMPRESSION_PROFILES, o as ContextCompressionSettings, p as CustomHistoryPolicy, r as CodeSkeletonSettings, s as CustomCompressionBudget, t as AutoCompactSettings, u as CustomCompressionPolicyV2, v as PruneResult, x as PrunedEntry, y as PruneSessionOptions } from "./types.js";
+import { S as ResolvedConfig, _ as PresetOptionsSettings, a as CompressionProfile, b as PruneStage, c as CustomCompressionPolicy, d as CustomCompressionPolicyV3, f as CustomCompressionUnit, g as HistoryMode, h as CustomTailTrimPolicy, i as CompressionPolicy, l as CustomCompressionPolicyV1, m as CustomPrefixPolicy, n as COMPRESSION_PROFILES, o as ContextCompressionSettings, p as CustomHistoryPolicy, r as CodeSkeletonSettings, s as CustomCompressionBudget, t as AutoCompactSettings, u as CustomCompressionPolicyV2, v as PruneResult, w as ToolResultPruneConfig, x as PrunedEntry, y as PruneSessionOptions } from "./types.js";
 import z from "@deepseek-ai/schemastery";
 import { Session, SessionEvent } from "@deepseek-ai/dsh-session";
 import { Context, Service } from "@deepseek-ai/cordis";
@@ -506,6 +506,16 @@ declare class ToolResultPruner extends Service {
    */
   pruneSession(session: Session, options?: PruneSessionOptions): PruneResult;
   private activeSettings;
+  /**
+   * Apply the lean tier's tool masking to one session's agent scope (plan F4).
+   *
+   * Idempotent by construction (`installLeanSurface` keys on session + list), so
+   * calling it every step costs one settings read and no Host work. Failures are
+   * audited, never thrown: a tool-mask failure must not stop a step.
+   * @param session - the session whose agent is running.
+   * @param agentCtx - the agent's scoped context (`agent.ctx`).
+   */
+  private applyLeanSurface;
   private readonly denoisers;
   private readonly denoiseSegments;
   /** Single-slot memo for the forward prompt block, keyed `sessionId:turn`. */
@@ -542,6 +552,20 @@ declare class ToolResultPruner extends Service {
   private readonly sedimentOrchestrators;
   private readonly sedimentWatchers;
   private readonly sedimentCuts;
+  /**
+   * Breakpoint segment cards (plan cci-breakpoint-hot-compression, Phase 2).
+   * Three per-session facts, all memory-only:
+   *  - `segmentRegistry`: seqs a landed segment card already shadows (task_9);
+   *  - `segmentCaches`: rendered-but-unapplied drafts, TTL + LRU (task_13);
+   *  - `segmentPrecomputeAt`: last precompute clock, the 200ms throttle (B1).
+   */
+  private readonly segmentRegistry;
+  private readonly segmentCaches;
+  /** Knob signature each cache was built with (a settings change rebuilds it). */
+  private readonly segmentCacheKeys;
+  /** Sessions whose opt-in disk mirror was already merged into the cache. */
+  private readonly segmentDiskHydrated;
+  private readonly segmentPrecomputeAt;
   private readonly ptcAgingMemo;
   /**
    * Whether a turn-tail executor is actually running for this session.
@@ -592,7 +616,47 @@ declare class ToolResultPruner extends Service {
    * switch is not consulted); the skip reason is what matters for diagnosis.
    */
   private recordNonCompletedTurnSkip;
+  /** Throttle for the precompute half: at most one pass per session per tick. */
+  private static readonly SEGMENT_PRECOMPUTE_THROTTLE_MS;
+  /**
+   * Precompute segment-card drafts for the open turn (plan
+   * cci-breakpoint-hot-compression, task_14).
+   *
+   * Writes NOTHING to the session: the only side effect is the draft cache, and
+   * an expired / lost draft costs a recompute. Configuration is read first, so
+   * `segmentPrecompute=false` costs one settings read per event and nothing
+   * else — that is the zero-drift switch asserted by task_10.
+   */
+  private precomputeSegmentDraftsFor;
+  /**
+   * Apply cached segment drafts at a seam (plan cci-breakpoint-hot-compression,
+   * task_16 `turn-end` / task_18 publication / task_19 accounting).
+   *
+   * Precompute rendered the text; THIS is the only place a segment card is
+   * allowed to append. Every failure is fail-open: a refused draft is dropped
+   * (or kept until its TTL) and the seam continues, because the whole-turn card
+   * and the session log are unaffected by a missing segment card.
+   *
+   * @param session - the owning session (the only append door).
+   * @param settings - resolved settings; `segmentApplyAt` decides the band.
+   * @param events - whole session log (tail cost + original text).
+   * @param seam - which band is calling; a mismatched band does nothing.
+   * @returns seqs of the segment cards that landed (their shadowed seqs).
+   */
+  private applySegmentDrafts;
+  /** The session's draft cache, rebuilt when the TTL / LRU knobs change. */
+  private segmentCacheFor;
   private sedimentTurnEnd;
+  /**
+   * `pre-step` band of the segment cards (plan cci-breakpoint-hot-compression,
+   * task_17): land cached drafts inside the exposure window so the current
+   * turn's peak drops, behind the adaptive cost gate.
+   *
+   * The gate needs the last completed request's cache split; when that is not
+   * derivable the answer is "no" — this band is an optimisation, and a wrong
+   * guess is paid per request (spec B4).
+   */
+  private foldBreakpointSegments;
   /**
    * b (spec §B2, D1=b): fold superseded reads at the NEXT turn's open
    * pre-step with a `land()`-shaped `tool/result` content replacement.
@@ -701,6 +765,18 @@ declare class ToolResultPruner extends Service {
   private logAdaptivePostflight;
   /** Decide one already-planned History batch from adjacent request-level facts only. */
   private adaptiveHistoryAllowed;
+  /**
+   * The adjacent-request facts behind one planned cut's cost interval, shared
+   * by the Adaptive History band and the `pre-step` segment band (plan
+   * cci-breakpoint-hot-compression, task_17). Both ask the same question — "is
+   * this removal clearly worth the cache-miss re-prefill" — so the arithmetic
+   * must not exist twice; each caller then applies its own band's decision.
+   *
+   * `unavailable` means the conservative bound cannot be derived from the last
+   * completed request; every caller treats that as a refusal, never an
+   * optimistic allowance.
+   */
+  private adaptiveCostInputs;
   private decisions;
   /**
    * TokenPilot-style skipReduction: recovery tool output is permanently exempt

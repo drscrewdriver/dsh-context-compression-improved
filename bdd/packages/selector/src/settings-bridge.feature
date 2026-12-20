@@ -1,6 +1,6 @@
 # @bdd-source: packages/selector/src/settings-bridge.ts
 # @bdd-anchor: wireSettingsBridge
-# @bdd-hash: 3fdd5db3cee4
+# @bdd-hash: 006babd8465d
 
 Feature: settings-bridge
   作为本仓维护者

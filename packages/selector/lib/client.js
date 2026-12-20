@@ -84,6 +84,54 @@ window.__ModuleLoader__.load({
 			digestCoverageMin: .6,
 			digestBudgetMs: 2e4
 		});
+		/** Concrete (non-optional) segment-card defaults for the browser mirror. */
+		const SEGMENT_FALLBACKS = Object.freeze({
+			segmentPrecompute: true,
+			segmentApplyAt: "turn-end",
+			segmentTtlMs: 18e5,
+			segmentCacheMax: 8,
+			segmentDiskCache: false,
+			segmentMinTokens: 8e3,
+			segmentCacheGate: "strict",
+			segmentMaxPerTurn: 2,
+			segmentAnchorKinds: Object.freeze([
+				"failure",
+				"user",
+				"write",
+				"stub"
+			])
+		});
+		/** Concrete (non-optional) takeover defaults for the browser mirror. */
+		const TAKEOVER_FALLBACKS = Object.freeze({
+			compactTakeover: false,
+			compactTriggerTokens: 35e4,
+			compactUrgentTokens: 4e5,
+			compactUpgradeConfirmed: false,
+			compactRetainTokens: 2e4,
+			compactHeadroomTokens: 2e4,
+			compactThresholdPercent: null,
+			compactBoundarySnap: "natural",
+			compactEarlyRequiresCoverage: true,
+			takeoverThrottleMs: 15e3,
+			takeoverMaxPerTurn: 2
+		});
+		/**
+		* Concrete (non-optional) lean defaults for the browser mirror. `auto` means the
+		* tier follows the `savings` profile, so mirroring the shipped defaults cannot
+		* light it up for anyone else.
+		*/
+		const LEAN_FALLBACKS = Object.freeze({
+			leanSurface: "auto",
+			leanPromptFree: true,
+			leanToolDeny: Object.freeze([
+				"context_compression_probe",
+				"context_compression_shallow",
+				"context_compression_discard"
+			]),
+			leanCompactRatio: .25,
+			leanCompactImmediate: false,
+			leanNoPtc: true
+		});
 		/** Concrete (non-optional) denoise defaults for the browser mirror. */
 		const DENOISE_FALLBACKS = Object.freeze({
 			denoiseEnabled: false,
@@ -108,6 +156,9 @@ window.__ModuleLoader__.load({
 			floorCapTokens: 0,
 			noiseProgressNotice: true,
 			noiseKeepRecentNotices: 1,
+			noiseRuntimeContext: true,
+			noiseKeepRecentRuntimeContext: 1,
+			noiseProgressBoard: false,
 			forwardEnabled: true,
 			digestEnabled: false,
 			digestProviderKind: "aux",
@@ -122,7 +173,42 @@ window.__ModuleLoader__.load({
 			denoiseProviderKind: "aux",
 			denoiseChunkTokens: 8e3,
 			denoiseMaxChunks: 4,
-			denoiseReasoningTokens: 2e3
+			denoiseReasoningTokens: 2e3,
+			segmentPrecompute: true,
+			segmentApplyAt: "turn-end",
+			segmentTtlMs: 18e5,
+			segmentCacheMax: 8,
+			segmentDiskCache: false,
+			segmentMinTokens: 8e3,
+			segmentCacheGate: "strict",
+			segmentMaxPerTurn: 2,
+			segmentAnchorKinds: [
+				"failure",
+				"user",
+				"write",
+				"stub"
+			],
+			compactTakeover: false,
+			compactTriggerTokens: 35e4,
+			compactUrgentTokens: 4e5,
+			compactUpgradeConfirmed: false,
+			compactRetainTokens: 2e4,
+			compactHeadroomTokens: 2e4,
+			compactThresholdPercent: null,
+			compactBoundarySnap: "natural",
+			compactEarlyRequiresCoverage: true,
+			takeoverThrottleMs: 15e3,
+			takeoverMaxPerTurn: 2,
+			leanSurface: "auto",
+			leanPromptFree: true,
+			leanToolDeny: [
+				"context_compression_probe",
+				"context_compression_shallow",
+				"context_compression_discard"
+			],
+			leanCompactRatio: .25,
+			leanCompactImmediate: false,
+			leanNoPtc: true
 		};
 		/**
 		* Browser-safe mirror of the runtime sediment section (absent inherits the off
@@ -144,6 +230,9 @@ window.__ModuleLoader__.load({
 				"floorCapTokens",
 				"noiseProgressNotice",
 				"noiseKeepRecentNotices",
+				"noiseRuntimeContext",
+				"noiseKeepRecentRuntimeContext",
+				"noiseProgressBoard",
 				"forwardEnabled",
 				"mode",
 				"foldMode",
@@ -166,7 +255,33 @@ window.__ModuleLoader__.load({
 				"denoiseProviderKind",
 				"denoiseChunkTokens",
 				"denoiseMaxChunks",
-				"denoiseReasoningTokens"
+				"denoiseReasoningTokens",
+				"segmentPrecompute",
+				"segmentApplyAt",
+				"segmentTtlMs",
+				"segmentCacheMax",
+				"segmentDiskCache",
+				"segmentMinTokens",
+				"segmentCacheGate",
+				"segmentMaxPerTurn",
+				"segmentAnchorKinds",
+				"compactTakeover",
+				"compactTriggerTokens",
+				"compactUrgentTokens",
+				"compactUpgradeConfirmed",
+				"compactRetainTokens",
+				"compactHeadroomTokens",
+				"compactThresholdPercent",
+				"compactBoundarySnap",
+				"compactEarlyRequiresCoverage",
+				"takeoverThrottleMs",
+				"takeoverMaxPerTurn",
+				"leanSurface",
+				"leanPromptFree",
+				"leanToolDeny",
+				"leanCompactRatio",
+				"leanCompactImmediate",
+				"leanNoPtc"
 			]);
 			if (Object.keys(value).some((key) => !allowed.has(key))) return void 0;
 			if (value.enabled !== void 0 && typeof value.enabled !== "boolean") return void 0;
@@ -202,13 +317,19 @@ window.__ModuleLoader__.load({
 			if (value.extraSignalPatterns !== void 0) {
 				if (!Array.isArray(value.extraSignalPatterns) || value.extraSignalPatterns.some((entry) => typeof entry !== "string" || !isSafeSignalPattern(entry))) return void 0;
 			}
-			for (const key of ["tailRoundsKept", "noiseKeepRecentNotices"]) {
+			for (const key of [
+				"tailRoundsKept",
+				"noiseKeepRecentNotices",
+				"noiseKeepRecentRuntimeContext"
+			]) {
 				const entry = value[key];
 				if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < 0 || entry > 3)) return void 0;
 			}
 			if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) return void 0;
 			if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) return void 0;
 			if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") return void 0;
+			if (value.noiseRuntimeContext !== void 0 && typeof value.noiseRuntimeContext !== "boolean") return void 0;
+			if (value.noiseProgressBoard !== void 0 && typeof value.noiseProgressBoard !== "boolean") return void 0;
 			if (value.forwardEnabled !== void 0 && typeof value.forwardEnabled !== "boolean") return void 0;
 			if (value.digestEnabled !== void 0 && typeof value.digestEnabled !== "boolean") return void 0;
 			if (value.digestProviderKind !== void 0 && value.digestProviderKind !== "aux" && value.digestProviderKind !== "main") return void 0;
@@ -264,6 +385,92 @@ window.__ModuleLoader__.load({
 					8e3
 				]
 			]) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) return void 0;
+			if (value.segmentPrecompute !== void 0 && typeof value.segmentPrecompute !== "boolean") return void 0;
+			if (value.segmentDiskCache !== void 0 && typeof value.segmentDiskCache !== "boolean") return void 0;
+			if (value.segmentApplyAt !== void 0 && value.segmentApplyAt !== "turn-end" && value.segmentApplyAt !== "pre-step" && value.segmentApplyAt !== "off") return;
+			if (value.segmentCacheGate !== void 0 && value.segmentCacheGate !== "strict" && value.segmentCacheGate !== "off") return void 0;
+			for (const [entry, min, max] of [
+				[
+					value.segmentTtlMs,
+					6e4,
+					216e5
+				],
+				[
+					value.segmentCacheMax,
+					1,
+					64
+				],
+				[
+					value.segmentMinTokens,
+					1e3,
+					1e5
+				],
+				[
+					value.segmentMaxPerTurn,
+					0,
+					8
+				]
+			]) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) return void 0;
+			if (value.segmentAnchorKinds !== void 0) {
+				const kinds = value.segmentAnchorKinds;
+				if (!Array.isArray(kinds) || kinds.some((entry) => entry !== "failure" && entry !== "user" && entry !== "write" && entry !== "stub") || new Set(kinds).size !== kinds.length) return void 0;
+			}
+			if (value.compactTakeover !== void 0 && typeof value.compactTakeover !== "boolean") return void 0;
+			if (value.compactUpgradeConfirmed !== void 0 && typeof value.compactUpgradeConfirmed !== "boolean") return void 0;
+			if (value.compactEarlyRequiresCoverage !== void 0 && typeof value.compactEarlyRequiresCoverage !== "boolean") return;
+			if (value.compactBoundarySnap !== void 0 && value.compactBoundarySnap !== "natural" && value.compactBoundarySnap !== "round" && value.compactBoundarySnap !== "off") return void 0;
+			if (value.compactThresholdPercent !== void 0 && value.compactThresholdPercent !== null && (typeof value.compactThresholdPercent !== "number" || !Number.isSafeInteger(value.compactThresholdPercent) || value.compactThresholdPercent < 20 || value.compactThresholdPercent > 90)) return void 0;
+			for (const [entry, min, max] of [
+				[
+					value.compactTriggerTokens,
+					3e5,
+					4e5
+				],
+				[
+					value.compactUrgentTokens,
+					4e5,
+					5e5
+				],
+				[
+					value.compactRetainTokens,
+					2e3,
+					2e5
+				],
+				[
+					value.compactHeadroomTokens,
+					0,
+					2e5
+				],
+				[
+					value.takeoverThrottleMs,
+					5e3,
+					12e4
+				],
+				[
+					value.takeoverMaxPerTurn,
+					1,
+					4
+				]
+			]) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) return void 0;
+			{
+				const trigger = value.compactTriggerTokens ?? TAKEOVER_FALLBACKS.compactTriggerTokens;
+				const urgent = value.compactUrgentTokens ?? TAKEOVER_FALLBACKS.compactUrgentTokens;
+				const confirmed = value.compactUpgradeConfirmed ?? TAKEOVER_FALLBACKS.compactUpgradeConfirmed;
+				if (urgent <= trigger) return void 0;
+				if (urgent > 4e5 && !confirmed) return void 0;
+			}
+			if (value.leanSurface !== void 0 && value.leanSurface !== "auto" && value.leanSurface !== "on" && value.leanSurface !== "off") return void 0;
+			for (const key of [
+				"leanPromptFree",
+				"leanCompactImmediate",
+				"leanNoPtc"
+			]) if (value[key] !== void 0 && typeof value[key] !== "boolean") return void 0;
+			if (value.leanCompactRatio !== void 0 && (typeof value.leanCompactRatio !== "number" || !Number.isFinite(value.leanCompactRatio) || value.leanCompactRatio < .15 || value.leanCompactRatio > .4)) return void 0;
+			if (value.leanToolDeny !== void 0) {
+				const deny = value.leanToolDeny;
+				if (!Array.isArray(deny) || deny.length > 16) return void 0;
+				if (deny.some((entry) => typeof entry !== "string" || entry.trim() === "")) return void 0;
+			}
 			return {
 				enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
 				granularity: value.granularity ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -275,6 +482,9 @@ window.__ModuleLoader__.load({
 				floorCapTokens: value.floorCapTokens ?? 0,
 				noiseProgressNotice: value.noiseProgressNotice ?? true,
 				noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
+				noiseRuntimeContext: value.noiseRuntimeContext ?? true,
+				noiseKeepRecentRuntimeContext: value.noiseKeepRecentRuntimeContext ?? 1,
+				noiseProgressBoard: value.noiseProgressBoard ?? false,
 				forwardEnabled: value.forwardEnabled ?? true,
 				...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
 				mode: value.mode ?? ((value.foldMode ?? "") === "" ? "mechanical" : "llm-first"),
@@ -298,7 +508,33 @@ window.__ModuleLoader__.load({
 				denoiseProviderKind: value.denoiseProviderKind ?? DENOISE_FALLBACKS.denoiseProviderKind,
 				denoiseChunkTokens: value.denoiseChunkTokens ?? DENOISE_FALLBACKS.denoiseChunkTokens,
 				denoiseMaxChunks: value.denoiseMaxChunks ?? DENOISE_FALLBACKS.denoiseMaxChunks,
-				denoiseReasoningTokens: value.denoiseReasoningTokens ?? DENOISE_FALLBACKS.denoiseReasoningTokens
+				denoiseReasoningTokens: value.denoiseReasoningTokens ?? DENOISE_FALLBACKS.denoiseReasoningTokens,
+				segmentPrecompute: value.segmentPrecompute ?? SEGMENT_FALLBACKS.segmentPrecompute,
+				segmentApplyAt: value.segmentApplyAt ?? SEGMENT_FALLBACKS.segmentApplyAt,
+				segmentTtlMs: value.segmentTtlMs ?? SEGMENT_FALLBACKS.segmentTtlMs,
+				segmentCacheMax: value.segmentCacheMax ?? SEGMENT_FALLBACKS.segmentCacheMax,
+				segmentDiskCache: value.segmentDiskCache ?? SEGMENT_FALLBACKS.segmentDiskCache,
+				segmentMinTokens: value.segmentMinTokens ?? SEGMENT_FALLBACKS.segmentMinTokens,
+				segmentCacheGate: value.segmentCacheGate ?? SEGMENT_FALLBACKS.segmentCacheGate,
+				segmentMaxPerTurn: value.segmentMaxPerTurn ?? SEGMENT_FALLBACKS.segmentMaxPerTurn,
+				segmentAnchorKinds: value.segmentAnchorKinds === void 0 ? [...SEGMENT_FALLBACKS.segmentAnchorKinds] : [...value.segmentAnchorKinds],
+				compactTakeover: value.compactTakeover ?? TAKEOVER_FALLBACKS.compactTakeover,
+				compactTriggerTokens: value.compactTriggerTokens ?? TAKEOVER_FALLBACKS.compactTriggerTokens,
+				compactUrgentTokens: value.compactUrgentTokens ?? TAKEOVER_FALLBACKS.compactUrgentTokens,
+				compactUpgradeConfirmed: value.compactUpgradeConfirmed ?? TAKEOVER_FALLBACKS.compactUpgradeConfirmed,
+				compactRetainTokens: value.compactRetainTokens ?? TAKEOVER_FALLBACKS.compactRetainTokens,
+				compactHeadroomTokens: value.compactHeadroomTokens ?? TAKEOVER_FALLBACKS.compactHeadroomTokens,
+				compactThresholdPercent: value.compactThresholdPercent === void 0 ? TAKEOVER_FALLBACKS.compactThresholdPercent : value.compactThresholdPercent,
+				compactBoundarySnap: value.compactBoundarySnap ?? TAKEOVER_FALLBACKS.compactBoundarySnap,
+				compactEarlyRequiresCoverage: value.compactEarlyRequiresCoverage ?? TAKEOVER_FALLBACKS.compactEarlyRequiresCoverage,
+				takeoverThrottleMs: value.takeoverThrottleMs ?? TAKEOVER_FALLBACKS.takeoverThrottleMs,
+				takeoverMaxPerTurn: value.takeoverMaxPerTurn ?? TAKEOVER_FALLBACKS.takeoverMaxPerTurn,
+				leanSurface: value.leanSurface ?? LEAN_FALLBACKS.leanSurface,
+				leanPromptFree: value.leanPromptFree ?? LEAN_FALLBACKS.leanPromptFree,
+				leanToolDeny: value.leanToolDeny === void 0 ? [...LEAN_FALLBACKS.leanToolDeny] : [...value.leanToolDeny],
+				leanCompactRatio: value.leanCompactRatio ?? LEAN_FALLBACKS.leanCompactRatio,
+				leanCompactImmediate: value.leanCompactImmediate ?? LEAN_FALLBACKS.leanCompactImmediate,
+				leanNoPtc: value.leanNoPtc ?? LEAN_FALLBACKS.leanNoPtc
 			};
 		}
 		/**
@@ -1553,6 +1789,853 @@ window.__ModuleLoader__.load({
 			});
 		}
 		//#endregion
+		//#region src/client/settings-takeover.tsx
+		/**
+		* F 组：全量压缩接管（plan cci-breakpoint-hot-compression Phase 4, task_35）。
+		*
+		* ONE group owns the digest master switch and the eleven takeover keys: the
+		* row that the switch swaps in is the same row the bands configure, so
+		* splitting them across groups would let a user tune a band nobody reads.
+		*
+		* Three rules the widget enforces rather than documents:
+		*   1. Turning the takeover on asks once (`window.confirm`, the danger copy) —
+		*      it changes WHEN the Host compacts, which is not a cosmetic change.
+		*   2. An urgent band above the regular 400k ceiling needs the explicit
+		*      confirmation bit; without it the field refuses the value and says why,
+		*      the same wording the settings boundary throws (D4).
+		*   3. The row config (ratio / headroom) lands at COMPOSITION time, so the hint
+		*      under it says "restart required", while the bands themselves are live.
+		*
+		* @module dsh-context-compression-improved/client/settings-takeover
+		*/
+		/** Bounds mirrored from the settings boundary: the widget refuses what it would. */
+		const TAKEOVER_UI_BOUNDS = {
+			trigger: {
+				min: 3e5,
+				max: 4e5
+			},
+			urgent: {
+				min: 4e5,
+				max: 5e5
+			},
+			retain: {
+				min: 2e3,
+				max: 2e5
+			},
+			headroom: {
+				min: 0,
+				max: 2e5
+			},
+			percent: {
+				min: 20,
+				max: 90
+			},
+			throttle: {
+				min: 5e3,
+				max: 12e4
+			},
+			maxPerTurn: {
+				min: 1,
+				max: 4
+			}
+		};
+		const SNAP_VALUES = [
+			"natural",
+			"round",
+			"off"
+		];
+		function SettingsTakeover({ digestEnabled, values, disabled, save, settle, t }) {
+			const [error, setError] = (0, react.useState)(null);
+			const [draft, setDraft] = (0, react.useState)(values);
+			(0, react.useEffect)(() => {
+				setDraft(values);
+			}, [values]);
+			const commit = (patch) => {
+				setError(null);
+				settle(() => save(patch));
+			};
+			const numeric = (labelKey, key, bounds) => {
+				const raw = draft[key];
+				const value = typeof raw === "number" ? raw : bounds.min;
+				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+					style: {
+						display: "flex",
+						alignItems: "center",
+						gap: 8,
+						marginBottom: 4
+					},
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						style: { minWidth: 220 },
+						children: t(labelKey)
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						type: "number",
+						min: bounds.min,
+						max: bounds.max,
+						step: 1,
+						value,
+						disabled,
+						"aria-label": t(labelKey),
+						onChange: (event) => {
+							const next = Number(event.currentTarget.value);
+							setDraft((current) => ({
+								...current,
+								[key]: next
+							}));
+						},
+						onBlur: () => {
+							const next = Number(draft[key] ?? bounds.min);
+							if (!Number.isSafeInteger(next) || next < bounds.min || next > bounds.max) {
+								setError(`${t(labelKey)}: ${bounds.min}..${bounds.max}`);
+								setDraft((current) => ({
+									...current,
+									[key]: values[key]
+								}));
+								return;
+							}
+							if (key === "compactUrgentTokens" && next > 4e5 && !draft.compactUpgradeConfirmed) {
+								setError(t("takeover.upgradeRequired"));
+								setDraft((current) => ({
+									...current,
+									[key]: values[key]
+								}));
+								return;
+							}
+							if (key === "compactUrgentTokens" && next <= draft.compactTriggerTokens) {
+								setError(t("takeover.urgentAboveTrigger"));
+								setDraft((current) => ({
+									...current,
+									[key]: values[key]
+								}));
+								return;
+							}
+							if (next !== values[key]) commit({ [key]: next });
+						}
+					})]
+				}, key);
+			};
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				"aria-labelledby": "context-compression-takeover-title",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
+						id: "context-compression-takeover-title",
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
+						children: t("takeover.title")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("takeover.description")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: digestEnabled,
+								disabled,
+								"aria-label": t("takeover.digestLabel"),
+								onChange: (event) => {
+									commit({ digestEnabled: event.currentTarget.checked });
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("takeover.digestLabel") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+								children: t("takeover.digestHint")
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: draft.compactTakeover,
+							disabled,
+							"aria-label": t("takeover.switchLabel"),
+							onChange: (event) => {
+								const next = event.currentTarget.checked;
+								if (next) {
+									let confirmed = true;
+									try {
+										confirmed = typeof window === "undefined" ? true : window.confirm(t("takeover.dangerConfirm"));
+									} catch {
+										confirmed = true;
+									}
+									if (!confirmed) return;
+								}
+								commit({ compactTakeover: next });
+							}
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("takeover.switchLabel") })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("takeover.switchHint")
+					}),
+					numeric("takeover.triggerLabel", "compactTriggerTokens", TAKEOVER_UI_BOUNDS.trigger),
+					numeric("takeover.urgentLabel", "compactUrgentTokens", TAKEOVER_UI_BOUNDS.urgent),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: draft.compactUpgradeConfirmed,
+								disabled,
+								"aria-label": t("takeover.upgradeLabel"),
+								onChange: (event) => {
+									commit({ compactUpgradeConfirmed: event.currentTarget.checked });
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("takeover.upgradeLabel") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactRisk,
+								role: "note",
+								children: t("takeover.upgradeDanger")
+							})
+						]
+					}),
+					numeric("takeover.retainLabel", "compactRetainTokens", TAKEOVER_UI_BOUNDS.retain),
+					numeric("takeover.headroomLabel", "compactHeadroomTokens", TAKEOVER_UI_BOUNDS.headroom),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: { minWidth: 220 },
+							children: t("takeover.ratioLabel")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							type: "number",
+							min: TAKEOVER_UI_BOUNDS.percent.min,
+							max: TAKEOVER_UI_BOUNDS.percent.max,
+							step: 1,
+							value: draft.compactThresholdPercent ?? "",
+							placeholder: t("takeover.ratioFollow"),
+							disabled,
+							"aria-label": t("takeover.ratioLabel"),
+							onChange: (event) => {
+								const text = event.currentTarget.value;
+								setDraft((current) => ({
+									...current,
+									compactThresholdPercent: text === "" ? null : Number(text)
+								}));
+							},
+							onBlur: () => {
+								const next = draft.compactThresholdPercent;
+								if (next === null) {
+									commit({ compactThresholdPercent: null });
+									return;
+								}
+								if (!Number.isSafeInteger(next) || next < 20 || next > 90) {
+									setError(`${t("takeover.ratioLabel")}: 20..90`);
+									setDraft((current) => ({
+										...current,
+										compactThresholdPercent: values.compactThresholdPercent
+									}));
+									return;
+								}
+								if (next !== values.compactThresholdPercent) commit({ compactThresholdPercent: next });
+							}
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: { minWidth: 220 },
+							children: t("takeover.snapLabel")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+							value: draft.compactBoundarySnap,
+							disabled,
+							"aria-label": t("takeover.snapLabel"),
+							onChange: (event) => {
+								commit({ compactBoundarySnap: event.currentTarget.value });
+							},
+							children: SNAP_VALUES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value,
+								children: t(`takeover.snap.${value}`)
+							}, value))
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: draft.compactEarlyRequiresCoverage,
+								disabled,
+								"aria-label": t("takeover.coverageLabel"),
+								onChange: (event) => {
+									commit({ compactEarlyRequiresCoverage: event.currentTarget.checked });
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("takeover.coverageLabel") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+								children: t("takeover.coverageHint")
+							})
+						]
+					}),
+					numeric("takeover.throttleLabel", "takeoverThrottleMs", TAKEOVER_UI_BOUNDS.throttle),
+					numeric("takeover.maxPerTurnLabel", "takeoverMaxPerTurn", TAKEOVER_UI_BOUNDS.maxPerTurn),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("takeover.restartHint")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("takeover.notSidecar")
+					}),
+					error === null ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.error,
+						role: "alert",
+						children: error
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/client/settings-lean.tsx
+		/**
+		* G 组：lean 等效层（plan cci-breakpoint-hot-compression Phase 6, task_63；
+		* spec §五 F6）。
+		*
+		* The savings tier is two different costs, and the widget says which is which:
+		*
+		*   - the compact ratio / headroom live in the ROW config → restart required;
+		*   - the tool mask and the two prompt sections take effect on the next
+		*     assembly (immediate).
+		*
+		* The deny list is a free-text list because the runtime drops unknown names
+		* with a warn, and the per-name badges come from the live read-back
+		* (`trimmed` / `blocked`): a name the Host will not mask must never render as
+		* done. When no read-back is available the badges say so instead of guessing.
+		*
+		* @module dsh-context-compression-improved/client/settings-lean
+		*/
+		/** Bounds mirrored from the settings boundary. */
+		const LEAN_UI_BOUNDS = {
+			ratio: {
+				min: .15,
+				max: .4
+			},
+			denyMax: 16
+		};
+		const SURFACE_VALUES = [
+			"auto",
+			"on",
+			"off"
+		];
+		/** Parse a comma/newline separated deny list into a normalized array. */
+		function parseDenyList(input) {
+			const seen = /* @__PURE__ */ new Set();
+			const out = [];
+			for (const raw of input.split(/[\s,，]+/u)) {
+				const name = raw.trim();
+				if (name === "" || seen.has(name)) continue;
+				seen.add(name);
+				out.push(name);
+			}
+			return out;
+		}
+		function SettingsLean({ values, disabled, save, settle, t, mask }) {
+			const [error, setError] = (0, react.useState)(null);
+			const [draft, setDraft] = (0, react.useState)(values);
+			const [denyText, setDenyText] = (0, react.useState)(values.leanToolDeny.join("\n"));
+			(0, react.useEffect)(() => {
+				setDraft(values);
+			}, [values]);
+			(0, react.useEffect)(() => {
+				setDenyText(values.leanToolDeny.join("\n"));
+			}, [values.leanToolDeny]);
+			const commit = (patch) => {
+				setError(null);
+				settle(() => save(patch));
+			};
+			const badge = (name) => {
+				if (mask === void 0) return void 0;
+				if (mask.trimmed.includes(name)) return t("lean.masked");
+				if (mask.blocked.includes(name)) return t("lean.unmaskable");
+				if (mask.skipped.includes(name)) return t("lean.unknown");
+				return t("lean.pending");
+			};
+			const names = parseDenyList(denyText);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				"aria-labelledby": "context-compression-lean-title",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
+						id: "context-compression-lean-title",
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
+						children: t("lean.title")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("lean.description")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: { minWidth: 220 },
+							children: t("lean.surfaceLabel")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+							value: draft.leanSurface,
+							disabled,
+							"aria-label": t("lean.surfaceLabel"),
+							onChange: (event) => {
+								commit({ leanSurface: event.currentTarget.value });
+							},
+							children: SURFACE_VALUES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value,
+								children: t(`lean.surface.${value}`)
+							}, value))
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("lean.surfaceHint")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: { minWidth: 220 },
+							children: t("lean.ratioLabel")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							type: "number",
+							min: LEAN_UI_BOUNDS.ratio.min,
+							max: LEAN_UI_BOUNDS.ratio.max,
+							step: .05,
+							value: draft.leanCompactRatio,
+							disabled,
+							"aria-label": t("lean.ratioLabel"),
+							onChange: (event) => {
+								setDraft((current) => ({
+									...current,
+									leanCompactRatio: Number(event.currentTarget.value)
+								}));
+							},
+							onBlur: () => {
+								const next = Number(draft.leanCompactRatio);
+								if (!Number.isFinite(next) || next < LEAN_UI_BOUNDS.ratio.min || next > LEAN_UI_BOUNDS.ratio.max) {
+									setError(`${t("lean.ratioLabel")}: ${LEAN_UI_BOUNDS.ratio.min}..${LEAN_UI_BOUNDS.ratio.max}`);
+									setDraft((current) => ({
+										...current,
+										leanCompactRatio: values.leanCompactRatio
+									}));
+									return;
+								}
+								if (next !== values.leanCompactRatio) commit({ leanCompactRatio: next });
+							}
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: draft.leanPromptFree,
+								disabled,
+								"aria-label": t("lean.promptFreeLabel"),
+								onChange: (event) => {
+									commit({ leanPromptFree: event.currentTarget.checked });
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("lean.promptFreeLabel") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+								children: t("lean.promptFreeHint")
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: draft.leanCompactImmediate,
+								disabled,
+								"aria-label": t("lean.immediateLabel"),
+								onChange: (event) => {
+									commit({ leanCompactImmediate: event.currentTarget.checked });
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("lean.immediateLabel") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+								children: t("lean.immediateHint")
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: draft.leanNoPtc,
+								disabled,
+								"aria-label": t("lean.noPtcLabel"),
+								onChange: (event) => {
+									commit({ leanNoPtc: event.currentTarget.checked });
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("lean.noPtcLabel") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+								children: t("lean.noPtcHint")
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "block",
+							marginBottom: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: {
+								minWidth: 220,
+								display: "inline-block"
+							},
+							children: t("lean.denyLabel")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+							rows: 4,
+							value: denyText,
+							disabled,
+							"aria-label": t("lean.denyLabel"),
+							style: {
+								width: "100%",
+								fontFamily: "monospace"
+							},
+							onChange: (event) => {
+								setDenyText(event.currentTarget.value);
+							},
+							onBlur: () => {
+								const next = parseDenyList(denyText);
+								if (next.length > LEAN_UI_BOUNDS.denyMax) {
+									setError(`${t("lean.denyLabel")}: ≤${LEAN_UI_BOUNDS.denyMax}`);
+									setDenyText(values.leanToolDeny.join("\n"));
+									return;
+								}
+								setDenyText(next.join("\n"));
+								if (next.join("\n") !== values.leanToolDeny.join("\n")) commit({ leanToolDeny: next });
+							}
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+						style: {
+							margin: "4px 0 8px",
+							paddingLeft: 20
+						},
+						children: names.map((name) => {
+							const label = badge(name);
+							return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("li", {
+								style: {
+									fontFamily: "monospace",
+									fontSize: 12
+								},
+								children: [name, label === void 0 ? ` — ${t("lean.maskUnavailable")}` : ` — ${label}`]
+							}, name);
+						})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("lean.denyHint")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("lean.restartHint")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("lean.notSidecar")
+					}),
+					error === null ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.error,
+						role: "alert",
+						children: error
+					})
+				]
+			});
+		}
+		//#endregion
+		//#region src/client/settings-segment.tsx
+		/**
+		* H 组：断点预压缩的缓存/落卡参数（plan cci-breakpoint-hot-compression
+		* checklist S2；spec B6）。
+		*
+		* These eight keys were runtime-only until S2: the pre-computation pipeline
+		* existed and was tested, but the settings page could not reach it. The widget
+		* keeps the SAME wording order as the spec table, and it says out loud that the
+		* container keys (`segmentPrecompute` / `segmentApplyAt`) decide whether anything
+		* happens at all — every other field is a cost bound on that pipeline.
+		*
+		* Bounds mirror the settings boundary (`config.ts`): an out-of-range value is a
+		* named-field error here instead of a rejected composition bundle later.
+		*
+		* @module dsh-context-compression-improved/client/settings-segment
+		*/
+		/** Bounds mirrored from the settings boundary (`config.ts`). */
+		const SEGMENT_UI_BOUNDS = {
+			segmentTtlMs: {
+				min: 6e4,
+				max: 216e5
+			},
+			segmentCacheMax: {
+				min: 1,
+				max: 64
+			},
+			segmentMinTokens: {
+				min: 1e3,
+				max: 1e5
+			},
+			segmentMaxPerTurn: {
+				min: 0,
+				max: 8
+			}
+		};
+		const APPLY_AT_VALUES = [
+			"turn-end",
+			"pre-step",
+			"off"
+		];
+		const GATE_VALUES = ["strict", "off"];
+		/** Clamp a numeric field into its documented range; `undefined` = out of range. */
+		function clampSegmentNumber(field, raw) {
+			const bounds = SEGMENT_UI_BOUNDS[field];
+			if (!Number.isFinite(raw) || !Number.isInteger(raw)) return void 0;
+			if (raw < bounds.min || raw > bounds.max) return void 0;
+			return raw;
+		}
+		function SettingsSegment({ values, disabled, save, settle, t }) {
+			const [error, setError] = (0, react.useState)(null);
+			const [draft, setDraft] = (0, react.useState)(values);
+			(0, react.useEffect)(() => {
+				setDraft(values);
+			}, [values]);
+			const commit = (patch) => {
+				setError(null);
+				settle(() => save(patch));
+			};
+			const numberField = (key, labelKey) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+				style: {
+					display: "flex",
+					alignItems: "center",
+					gap: 8,
+					marginBottom: 4
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					style: { minWidth: 260 },
+					children: t(labelKey)
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					type: "number",
+					min: SEGMENT_UI_BOUNDS[key].min,
+					max: SEGMENT_UI_BOUNDS[key].max,
+					step: 1,
+					value: draft[key],
+					disabled,
+					"aria-label": t(labelKey),
+					onChange: (event) => {
+						setDraft((current) => ({
+							...current,
+							[key]: Number(event.currentTarget.value)
+						}));
+					},
+					onBlur: () => {
+						const next = clampSegmentNumber(key, Number(draft[key]));
+						if (next === void 0) {
+							setError(`${t(labelKey)}: ${SEGMENT_UI_BOUNDS[key].min}..${SEGMENT_UI_BOUNDS[key].max}`);
+							setDraft((current) => ({
+								...current,
+								[key]: values[key]
+							}));
+							return;
+						}
+						if (next !== values[key]) commit({ [key]: next });
+					}
+				})]
+			});
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+				"aria-labelledby": "context-compression-segment-title",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("h3", {
+						id: "context-compression-segment-title",
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.autoCompactTitle,
+						children: t("segment.title")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.customNote,
+						children: t("segment.description")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: draft.segmentPrecompute,
+								disabled,
+								"aria-label": t("segment.precomputeLabel"),
+								onChange: (event) => {
+									commit({ segmentPrecompute: event.currentTarget.checked });
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("segment.precomputeLabel") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+								children: t("segment.precomputeHint")
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: { minWidth: 260 },
+							children: t("segment.applyAtLabel")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+							value: draft.segmentApplyAt,
+							disabled,
+							"aria-label": t("segment.applyAtLabel"),
+							onChange: (event) => {
+								commit({ segmentApplyAt: event.currentTarget.value });
+							},
+							children: APPLY_AT_VALUES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value,
+								children: t(`segment.applyAt.${value}`)
+							}, value))
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("segment.applyAtHint")
+					}),
+					numberField("segmentMinTokens", "segment.minTokensLabel"),
+					numberField("segmentMaxPerTurn", "segment.maxPerTurnLabel"),
+					numberField("segmentTtlMs", "segment.ttlLabel"),
+					numberField("segmentCacheMax", "segment.cacheMaxLabel"),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								checked: draft.segmentDiskCache,
+								disabled,
+								"aria-label": t("segment.diskCacheLabel"),
+								onChange: (event) => {
+									commit({ segmentDiskCache: event.currentTarget.checked });
+								}
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("segment.diskCacheLabel") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+								children: t("segment.diskCacheHint")
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8,
+							marginBottom: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: { minWidth: 260 },
+							children: t("segment.gateLabel")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+							value: draft.segmentCacheGate,
+							disabled,
+							"aria-label": t("segment.gateLabel"),
+							onChange: (event) => {
+								commit({ segmentCacheGate: event.currentTarget.value });
+							},
+							children: GATE_VALUES.map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value,
+								children: t(`segment.gate.${value}`)
+							}, value))
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("segment.gateHint")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("segment.restartHint")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.savingsMuted,
+						children: t("segment.notSidecar")
+					}),
+					error === null ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.error,
+						role: "alert",
+						children: error
+					})
+				]
+			});
+		}
+		//#endregion
 		//#region src/client/savings-card.tsx
 		/**
 		* 节省统计卡片(设置分节内,只读):存量(本进程口径) + 累计(按 N 次 call) +
@@ -2604,7 +3687,7 @@ window.__ModuleLoader__.load({
 				]
 			});
 		}
-		function SettingsCompressionProfileControls({ useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, saveAutoCompact, saveCodeSkeleton, saveSediment, saveSedimentMode, saveForward, saveMonitorPanel, savePresetOptions, t }) {
+		function SettingsCompressionProfileControls({ useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, saveAutoCompact, saveCodeSkeleton, saveSediment, saveSedimentPatch, saveSedimentMode, saveForward, saveMonitorPanel, savePresetOptions, t }) {
 			const state = useCompression((snapshot) => snapshot);
 			const selectorAvailable = true;
 			const [saving, setSaving] = (0, react.useState)(false);
@@ -2650,6 +3733,37 @@ window.__ModuleLoader__.load({
 			};
 			const threshold = state.value?.autoCompact?.thresholdPercent ?? AUTO_COMPACT_THRESHOLD_LIMITS.default;
 			const cardMerge = state.value?.cardMerge;
+			const lean = {
+				leanSurface: sediment?.leanSurface ?? LEAN_FALLBACKS.leanSurface,
+				leanPromptFree: sediment?.leanPromptFree ?? LEAN_FALLBACKS.leanPromptFree,
+				leanToolDeny: sediment?.leanToolDeny ?? [...LEAN_FALLBACKS.leanToolDeny],
+				leanCompactRatio: sediment?.leanCompactRatio ?? LEAN_FALLBACKS.leanCompactRatio,
+				leanCompactImmediate: sediment?.leanCompactImmediate ?? LEAN_FALLBACKS.leanCompactImmediate,
+				leanNoPtc: sediment?.leanNoPtc ?? LEAN_FALLBACKS.leanNoPtc
+			};
+			const segment = {
+				segmentPrecompute: sediment?.segmentPrecompute ?? SEGMENT_FALLBACKS.segmentPrecompute,
+				segmentApplyAt: sediment?.segmentApplyAt ?? SEGMENT_FALLBACKS.segmentApplyAt,
+				segmentTtlMs: sediment?.segmentTtlMs ?? SEGMENT_FALLBACKS.segmentTtlMs,
+				segmentCacheMax: sediment?.segmentCacheMax ?? SEGMENT_FALLBACKS.segmentCacheMax,
+				segmentDiskCache: sediment?.segmentDiskCache ?? SEGMENT_FALLBACKS.segmentDiskCache,
+				segmentMinTokens: sediment?.segmentMinTokens ?? SEGMENT_FALLBACKS.segmentMinTokens,
+				segmentCacheGate: sediment?.segmentCacheGate ?? SEGMENT_FALLBACKS.segmentCacheGate,
+				segmentMaxPerTurn: sediment?.segmentMaxPerTurn ?? SEGMENT_FALLBACKS.segmentMaxPerTurn
+			};
+			const takeover = {
+				compactTakeover: sediment?.compactTakeover ?? TAKEOVER_FALLBACKS.compactTakeover,
+				compactTriggerTokens: sediment?.compactTriggerTokens ?? TAKEOVER_FALLBACKS.compactTriggerTokens,
+				compactUrgentTokens: sediment?.compactUrgentTokens ?? TAKEOVER_FALLBACKS.compactUrgentTokens,
+				compactUpgradeConfirmed: sediment?.compactUpgradeConfirmed ?? TAKEOVER_FALLBACKS.compactUpgradeConfirmed,
+				compactRetainTokens: sediment?.compactRetainTokens ?? TAKEOVER_FALLBACKS.compactRetainTokens,
+				compactHeadroomTokens: sediment?.compactHeadroomTokens ?? TAKEOVER_FALLBACKS.compactHeadroomTokens,
+				compactThresholdPercent: sediment?.compactThresholdPercent ?? TAKEOVER_FALLBACKS.compactThresholdPercent,
+				compactBoundarySnap: sediment?.compactBoundarySnap ?? TAKEOVER_FALLBACKS.compactBoundarySnap,
+				compactEarlyRequiresCoverage: sediment?.compactEarlyRequiresCoverage ?? TAKEOVER_FALLBACKS.compactEarlyRequiresCoverage,
+				takeoverThrottleMs: sediment?.takeoverThrottleMs ?? TAKEOVER_FALLBACKS.takeoverThrottleMs,
+				takeoverMaxPerTurn: sediment?.takeoverMaxPerTurn ?? TAKEOVER_FALLBACKS.takeoverMaxPerTurn
+			};
 			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
 				className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.settingsSection,
 				children: [
@@ -2777,6 +3891,40 @@ window.__ModuleLoader__.load({
 								t
 							})
 						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsGroup, {
+						title: t("group.takeover"),
+						defaultOpen: false,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsTakeover, {
+							digestEnabled: sediment?.digestEnabled === true,
+							values: takeover,
+							disabled: busy || !writable,
+							save: saveSedimentPatch,
+							settle,
+							t
+						})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsGroup, {
+						title: t("group.lean"),
+						defaultOpen: false,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsLean, {
+							values: lean,
+							disabled: busy || !writable,
+							save: saveSedimentPatch,
+							settle,
+							t
+						})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsGroup, {
+						title: t("group.segment"),
+						defaultOpen: false,
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SettingsSegment, {
+							values: segment,
+							disabled: busy || !writable,
+							save: saveSedimentPatch,
+							settle,
+							t
+						})
 					}),
 					saveError === null ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 						className: _dsh_context_compression_css_466eb745356d_CompressionProfileSelector_module_css_default.error,
@@ -3403,6 +4551,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "高级",
 			"group.collapse": "收起",
 			"group.expand": "展开",
+			"group.takeover": "全量压缩接管",
+			"takeover.title": "全量压缩接管：触发带 / 保留边界",
+			"takeover.description": "接管宿主系统全量压缩：窗口 ≥ 400k 时按绝对带触发（承压带先省、强制带保命），尾部逐字保留到设置的 token 数并吸附到自然断点。关闭时逐字沿用宿主行为。",
+			"takeover.digestLabel": "逐轮 digest（总开关）",
+			"takeover.digestHint": "关闭时压缩行完全等于宿主行；只有打开才把行换成插件引擎（需重启）。",
+			"takeover.switchLabel": "接管全量压缩",
+			"takeover.dangerConfirm": "接管后，压缩的触发点与保留边界都由本插件决定，不再是宿主的 80% 比例。确认开启？",
+			"takeover.switchHint": "关 = 立即回宿主（零成本回滚）；开 = 触发带即时生效，行配置需重启。",
+			"takeover.triggerLabel": "承压带（tokens）",
+			"takeover.urgentLabel": "强制带（tokens）",
+			"takeover.upgradeLabel": "允许抬到 500k",
+			"takeover.upgradeDanger": "非常规：只有确认窗口远大于 400k 才用；未勾选时强制带 > 400000 会被拒。",
+			"takeover.upgradeRequired": "强制带超过 400000 必须先勾选「允许抬到 500k」",
+			"takeover.urgentAboveTrigger": "强制带必须大于承压带",
+			"takeover.retainLabel": "尾部逐字保留（tokens）",
+			"takeover.headroomLabel": "单次输出预留（tokens）",
+			"takeover.ratioLabel": "比例阈值（%）",
+			"takeover.ratioFollow": "留空 = 跟随 Auto Compact 滑块",
+			"takeover.snapLabel": "保留边界吸附",
+			"takeover.snap.natural": "自然断点（推荐）",
+			"takeover.snap.round": "整轮起点",
+			"takeover.snap.off": "不吸附",
+			"takeover.coverageLabel": "承压带要求 digest 覆盖",
+			"takeover.coverageHint": "覆盖不足就等，到强制带才走贵路径（省钱）；强制带不受此限。",
+			"takeover.throttleLabel": "强制压缩最小间隔（ms）",
+			"takeover.maxPerTurnLabel": "每 turn 最多压缩次数",
+			"takeover.restartHint": "比例阈值与单次输出预留写进组合行，改动需重启；触发带与保留边界即时生效。",
+			"takeover.notSidecar": "这不是边车：它替换宿主的压缩引擎入口。想退回宿主，关掉「接管全量压缩」即可。",
 			"profileGroup.main": "主力档位",
 			"profileGroup.advanced": "成本优化",
 			"profileGroup.experimental": "实验与对照",
@@ -3454,7 +4630,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "回合末意图摘要已退役",
 			"intentRetired.description": "该能力已并入轮尾沉降。原先开启的用户已自动迁移到「LLM 优先」；迁移只迁开关、不复制端点（零调用即零成本的安全落点）。",
 			"intentRetired.goRouting": "去「路由与费用」配端点",
-			"intentRetired.dismiss": "知道了"
+			"intentRetired.dismiss": "知道了",
+			"group.lean": "lean 等效层（节省档）",
+			"lean.title": "lean 等效层：阈值 / 工具面 / 提示词",
+			"lean.description": "不加一句提示词、不强制 PTC：本层只用宿主已有的三个机制——更早的比例阈值、工具面裁剪、以及把自己那两段引导归零。",
+			"lean.surfaceLabel": "生效范围",
+			"lean.surface.auto": "auto（节省档）",
+			"lean.surface.on": "强制开",
+			"lean.surface.off": "强制关",
+			"lean.surfaceHint": "auto = 仅在「节省」档生效；on/off 强制。lean 生效时接管块四的 350k/400k 触发带，两者互斥。",
+			"lean.ratioLabel": "压缩阈值比例",
+			"lean.promptFreeLabel": "提示词归零",
+			"lean.promptFreeHint": "不注册本插件的两段常驻引导，工具描述也不再拼接 PTC 说明（工具本身仍可用）。",
+			"lean.immediateLabel": "阈值即时生效",
+			"lean.immediateHint": "关（默认）= 阈值写进行 config，与 lean-v3 同形、需重启；开 = 运行期覆盖，立即生效。",
+			"lean.noPtcLabel": "不强制 PTC",
+			"lean.noPtcHint": "从不调用 presentAs：部署本身是 PTC 时保持宿主选择，不改呈现。",
+			"lean.denyLabel": "工具面裁剪名单",
+			"lean.denyHint": "只裁继承层（全局/祖先层）的工具；agent 自身层注册的名字裁不掉，下面会标「裁不掉」。未知名字跳过并告警。",
+			"lean.restartHint": "生效时机：阈值走行 config，需重启；工具面与提示词在下一次装配即时生效。",
+			"group.segment": "断点预压缩（缓存 / 落卡）",
+			"segment.title": "断点预压缩：预计算 / 落卡时机 / 缓存上界",
+			"segment.description": "断点一出现就在后台把该段压成卡片（只计算、不写入），到落卡时机才替换。三个开销闸都在这里：缓存条数、单段最小体量、每轮最多落几张。",
+			"segment.precomputeLabel": "启用预计算（总开关）",
+			"segment.precomputeHint": "关掉后整条管线不运行，其余字段都不生效。",
+			"segment.applyAtLabel": "落卡时机",
+			"segment.applyAt.turn-end": "轮末（默认，整轮卡）",
+			"segment.applyAt.pre-step": "下一步之前（提前替换）",
+			"segment.applyAt.off": "不落卡（只预计算）",
+			"segment.applyAtHint": "只有 pre-step 档会真正提前替换上下文；turn-end 只在轮末记账。",
+			"segment.minTokensLabel": "可压单元最小体量（token）",
+			"segment.maxPerTurnLabel": "每轮最多落几张",
+			"segment.ttlLabel": "缓存存活期（毫秒）",
+			"segment.cacheMaxLabel": "每会话缓存条数上限",
+			"segment.diskCacheLabel": "把草稿落到磁盘",
+			"segment.diskCacheHint": "重启后可复用；过期或损坏的行按无效处理。",
+			"segment.gateLabel": "缓存代价闸",
+			"segment.gate.strict": "strict（仅 pre-step 档生效）",
+			"segment.gate.off": "off（不设闸）",
+			"segment.gateHint": "strict 只在 pre-step 档生效：命中缓存也必须便宜才替换。",
+			"segment.restartHint": "生效时机：容器开关与阈值下一次装配即时生效；已写入的行 config 需重启。",
+			"segment.notSidecar": "这不是边车：预计算复用宿主的压缩引擎，落卡走同一条事务。",
+			"lean.notSidecar": "这不是边车：它复用宿主的压缩引擎与工具注册，只是在节省档把固定开销归零。",
+			"lean.masked": "已裁",
+			"lean.unmaskable": "裁不掉（agent 层或保留名）",
+			"lean.unknown": "未知（已跳过）",
+			"lean.pending": "未应用",
+			"lean.maskUnavailable": "读回不可用（本会话尚未裁剪）"
 		};
 		/** English copy matching every simplified Chinese selector key. */
 		const en = {
@@ -3634,6 +4856,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "Full-compaction takeover",
+			"takeover.title": "Full-compaction takeover: bands and retain boundary",
+			"takeover.description": "Take over the Host's global compaction: with a window of 400k or more, compaction follows the absolute bands (the pressure band economises first, the forced band keeps the session alive) and the tail is kept verbatim up to the configured token count, snapped to a natural breakpoint. Off means the Host behaviour, verbatim.",
+			"takeover.digestLabel": "Per-turn digest (master switch)",
+			"takeover.digestHint": "Off keeps the row byte-identical to the Host's; only ON swaps the row for this plugin's engine (requires a restart).",
+			"takeover.switchLabel": "Take over full compaction",
+			"takeover.dangerConfirm": "The trigger point and the retain boundary become this plugin's decision instead of the Host's 80% ratio. Turn it on?",
+			"takeover.switchHint": "Off returns to the Host immediately (zero-cost rollback); on applies the bands at once, the row config after a restart.",
+			"takeover.triggerLabel": "Pressure band (tokens)",
+			"takeover.urgentLabel": "Forced band (tokens)",
+			"takeover.upgradeLabel": "Allow raising to 500k",
+			"takeover.upgradeDanger": "Unusual: only for windows confirmed far above 400k; without this bit an urgent band above 400000 is rejected.",
+			"takeover.upgradeRequired": "A forced band above 400000 requires \"Allow raising to 500k\" first",
+			"takeover.urgentAboveTrigger": "The forced band must be greater than the pressure band",
+			"takeover.retainLabel": "Verbatim tail kept (tokens)",
+			"takeover.headroomLabel": "Single-output headroom (tokens)",
+			"takeover.ratioLabel": "Ratio threshold (%)",
+			"takeover.ratioFollow": "Empty = follow the Auto Compact slider",
+			"takeover.snapLabel": "Retain boundary snap",
+			"takeover.snap.natural": "Natural breakpoint (recommended)",
+			"takeover.snap.round": "Whole turn start",
+			"takeover.snap.off": "No snap",
+			"takeover.coverageLabel": "Pressure band requires digest coverage",
+			"takeover.coverageHint": "Below coverage it waits and takes the expensive path only in the forced band (cheaper); the forced band ignores this.",
+			"takeover.throttleLabel": "Minimum gap between forced compactions (ms)",
+			"takeover.maxPerTurnLabel": "Compactions per turn (max)",
+			"takeover.restartHint": "The ratio threshold and the headroom are written into the composition row and need a restart; bands and the retain boundary apply immediately.",
+			"takeover.notSidecar": "This is not a sidecar: it replaces the Host's compaction engine entry. Turn the takeover off to go back.",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -3685,7 +4935,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "lean equivalent tier (savings)",
+			"lean.title": "lean tier: threshold / tool surface / prompts",
+			"lean.description": "No added prompt, no forced PTC: this tier only uses mechanisms the Host already exposes — an earlier ratio threshold, tool-surface trimming, and zeroing this plugin's own two guidance sections.",
+			"lean.surfaceLabel": "Applies to",
+			"lean.surface.auto": "auto (savings profile)",
+			"lean.surface.on": "force on",
+			"lean.surface.off": "force off",
+			"lean.surfaceHint": "auto = only on the Savings profile; on/off force it. While lean is active it replaces the takeover 350k/400k bands — the two are mutually exclusive.",
+			"lean.ratioLabel": "Compact ratio",
+			"lean.promptFreeLabel": "Prompt-free",
+			"lean.promptFreeHint": "Registers neither of this plugin's two standing sections and drops the PTC note from the descriptions (the tools stay callable).",
+			"lean.immediateLabel": "Threshold takes effect immediately",
+			"lean.immediateHint": "Off (default) writes the threshold into the row config, exactly like lean-v3, and needs a restart; on overrides at runtime.",
+			"lean.noPtcLabel": "Never force PTC",
+			"lean.noPtcHint": "Never calls presentAs: a PTC deployment keeps its own presentation.",
+			"lean.denyLabel": "Tool-surface deny list",
+			"lean.denyHint": "Only inherited-layer (global/ancestor) tools can be masked; a name registered in the agent's own scope is reported as unmaskable below. Unknown names are skipped with a warning.",
+			"lean.restartHint": "Timing: the threshold lives in row config (restart); the tool mask and prompts apply on the next assembly.",
+			"group.segment": "Breakpoint pre-condensation (cache / landing)",
+			"segment.title": "Breakpoint pre-condensation: precompute / landing / cache bounds",
+			"segment.description": "As soon as a breakpoint appears, the span is condensed into a card in the background (compute only, no write); the replacement happens only at the landing moment. Every cost bound lives here: cache entries, minimum span size, and cards per turn.",
+			"segment.precomputeLabel": "Enable precompute (master switch)",
+			"segment.precomputeHint": "Off means the whole pipeline does not run and every other field is inert.",
+			"segment.applyAtLabel": "Landing moment",
+			"segment.applyAt.turn-end": "Turn end (default, whole-turn card)",
+			"segment.applyAt.pre-step": "Before the next step (early replacement)",
+			"segment.applyAt.off": "No landing (precompute only)",
+			"segment.applyAtHint": "Only pre-step really replaces the context early; turn-end only books it at turn end.",
+			"segment.minTokensLabel": "Minimum compactable span (tokens)",
+			"segment.maxPerTurnLabel": "Cards per turn (max)",
+			"segment.ttlLabel": "Cache lifetime (ms)",
+			"segment.cacheMaxLabel": "Cached entries per session (max)",
+			"segment.diskCacheLabel": "Mirror drafts to disk",
+			"segment.diskCacheHint": "Reusable after a restart; expired or corrupt rows are ignored.",
+			"segment.gateLabel": "Cache cost gate",
+			"segment.gate.strict": "strict (pre-step only)",
+			"segment.gate.off": "off (no gate)",
+			"segment.gateHint": "strict applies only on the pre-step tier: a cache hit still has to be cheap to replace.",
+			"segment.restartHint": "Timing: the container switch and thresholds apply on the next assembly; a written row config needs a restart.",
+			"segment.notSidecar": "This is not a sidecar: precompute reuses the Host compaction engine and lands through the same transaction.",
+			"lean.notSidecar": "This is not a sidecar: it reuses the Host's compaction engine and tool registry, and only zeroes fixed cost on the savings tier.",
+			"lean.masked": "trimmed",
+			"lean.unmaskable": "cannot be trimmed (agent scope or reserved)",
+			"lean.unknown": "unknown (skipped)",
+			"lean.pending": "not applied",
+			"lean.maskUnavailable": "no read-back yet (nothing masked this session)"
 		};
 		//#endregion
 		//#region src/client/locales/de.ts
@@ -3867,6 +5163,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "Vollkomprimierung übernehmen",
+			"takeover.title": "Vollkomprimierung übernehmen: Bänder und Haltegrenze",
+			"takeover.description": "Übernimmt die globale Komprimierung des Hosts: ab einem Fenster von 400k richten sich die Auslöser nach den absoluten Bändern, und das Ende bleibt bis zur eingestellten Tokenzahl wörtlich erhalten (an einem natürlichen Bruch ausgerichtet). Aus = wörtlich das Host-Verhalten.",
+			"takeover.digestLabel": "Digest pro Turn (Hauptschalter)",
+			"takeover.digestHint": "Aus lässt die Zeile byte-identisch zum Host; nur AN tauscht sie gegen die Engine dieses Plugins (Neustart nötig).",
+			"takeover.switchLabel": "Vollkomprimierung übernehmen",
+			"takeover.dangerConfirm": "Auslösepunkt und Haltegrenze werden dann von diesem Plugin bestimmt, nicht mehr vom 80%-Verhältnis des Hosts. Einschalten?",
+			"takeover.switchHint": "Aus = sofort zurück zum Host (Rücknahme ohne Kosten); an = Bänder sofort, Zeilenkonfiguration nach Neustart.",
+			"takeover.triggerLabel": "Druckband (Tokens)",
+			"takeover.urgentLabel": "Zwangband (Tokens)",
+			"takeover.upgradeLabel": "Anhebung auf 500k erlauben",
+			"takeover.upgradeDanger": "Unüblich: nur für Fenster deutlich über 400k; ohne diesen Haken wird ein Zwangband über 400000 abgelehnt.",
+			"takeover.upgradeRequired": "Ein Zwangband über 400000 erfordert zuerst „Anhebung auf 500k erlauben“",
+			"takeover.urgentAboveTrigger": "Das Zwangband muss größer als das Druckband sein",
+			"takeover.retainLabel": "Wörtlich gehaltenes Ende (Tokens)",
+			"takeover.headroomLabel": "Reserve für eine Ausgabe (Tokens)",
+			"takeover.ratioLabel": "Verhältnis-Schwelle (%)",
+			"takeover.ratioFollow": "Leer = Auto-Compact-Regler folgen",
+			"takeover.snapLabel": "Ausrichtung der Haltegrenze",
+			"takeover.snap.natural": "Natürlicher Bruch (empfohlen)",
+			"takeover.snap.round": "Beginn einer ganzen Runde",
+			"takeover.snap.off": "Keine Ausrichtung",
+			"takeover.coverageLabel": "Druckband verlangt Digest-Abdeckung",
+			"takeover.coverageHint": "Bei zu geringer Abdeckung wird gewartet; erst das Zwangband nimmt den teuren Weg (spart Geld). Das Zwangband ignoriert das.",
+			"takeover.throttleLabel": "Mindestabstand erzwungener Komprimierungen (ms)",
+			"takeover.maxPerTurnLabel": "Komprimierungen pro Turn (max.)",
+			"takeover.restartHint": "Verhältnis-Schwelle und Reserve stehen in der Kompositionszeile und brauchen einen Neustart; Bänder und Haltegrenze gelten sofort.",
+			"takeover.notSidecar": "Das ist kein Sidecar: es ersetzt den Engine-Eintrag des Hosts. Ausschalten bringt den Host zurück.",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -3918,7 +5242,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "lean-Stufe (Sparprofil)",
+			"lean.title": "lean-Stufe: Schwelle / Werkzeugflaeche / Prompts",
+			"lean.description": "Kein zusaetzlicher Prompt, kein erzwungenes PTC: Diese Stufe nutzt nur vorhandene Host-Mechanismen - eine fruehere Verhaeltnisschwelle, das Kuerzen der Werkzeugflaeche und das Nullsetzen der beiden eigenen Hinweistexte.",
+			"lean.surfaceLabel": "Gilt fuer",
+			"lean.surface.auto": "auto (Sparprofil)",
+			"lean.surface.on": "erzwungen an",
+			"lean.surface.off": "erzwungen aus",
+			"lean.surfaceHint": "auto = nur im Sparprofil; on/off erzwingt es. Bei aktivem lean ersetzt es die 350k/400k-Baender der Uebernahme - beide schliessen sich aus.",
+			"lean.ratioLabel": "Verdichtungsverhaeltnis",
+			"lean.promptFreeLabel": "Promptfrei",
+			"lean.promptFreeHint": "Registriert keine der beiden stehenden Abschnitte und entfernt den PTC-Hinweis aus den Beschreibungen (die Werkzeuge bleiben aufrufbar).",
+			"lean.immediateLabel": "Schwelle sofort wirksam",
+			"lean.immediateHint": "Aus (Standard) schreibt die Schwelle in die Zeilenkonfiguration (Neustart noetig); an ueberschreibt zur Laufzeit.",
+			"lean.noPtcLabel": "PTC nie erzwingen",
+			"lean.noPtcHint": "Ruft nie presentAs auf: eine PTC-Bereitstellung behaelt ihre Darstellung.",
+			"lean.denyLabel": "Sperrliste der Werkzeugflaeche",
+			"lean.denyHint": "Nur geerbte Werkzeuge (global/Vorfahren) lassen sich sperren; Namen im eigenen Agent-Bereich gelten unten als nicht sperrbar. Unbekannte Namen werden mit Warnung uebersprungen.",
+			"lean.restartHint": "Zeitpunkt: die Schwelle liegt in der Zeilenkonfiguration (Neustart); Sperrliste und Prompts wirken bei der naechsten Zusammenstellung.",
+			"lean.notSidecar": "Dies ist kein Sidecar: es nutzt die Verdichtungs-Engine und Registry des Hosts wieder und nullt nur die Fixkosten im Sparprofil.",
+			"group.segment": "Vorkompression an Haltepunkten (Cache / Landung)",
+			"segment.title": "Vorkompression: Berechnung / Landung / Cache-Grenzen",
+			"segment.description": "Sobald ein Haltepunkt erscheint, wird der Abschnitt im Hintergrund zu einer Karte verdichtet (nur rechnen, nicht schreiben); ersetzt wird erst zum Landezeitpunkt. Alle Kostengrenzen stehen hier: Cache-Eintraege, minimale Abschnittsgroesse, Karten pro Zug.",
+			"segment.precomputeLabel": "Vorberechnung aktivieren (Hauptschalter)",
+			"segment.precomputeHint": "Aus bedeutet: die Pipeline laeuft nicht und alle anderen Felder wirken nicht.",
+			"segment.applyAtLabel": "Landezeitpunkt",
+			"segment.applyAt.turn-end": "Zugende (Standard, Ganzzug-Karte)",
+			"segment.applyAt.pre-step": "Vor dem naechsten Schritt (frueh ersetzen)",
+			"segment.applyAt.off": "Keine Landung (nur Vorberechnung)",
+			"segment.applyAtHint": "Nur pre-step ersetzt den Kontext wirklich frueh; turn-end bucht nur am Zugende.",
+			"segment.minTokensLabel": "Minimale verdichtbare Groesse (Token)",
+			"segment.maxPerTurnLabel": "Karten pro Zug (max)",
+			"segment.ttlLabel": "Cache-Lebensdauer (ms)",
+			"segment.cacheMaxLabel": "Cache-Eintraege pro Sitzung (max)",
+			"segment.diskCacheLabel": "Entwuerfe auf Platte spiegeln",
+			"segment.diskCacheHint": "Nach einem Neustart wiederverwendbar; abgelaufene oder defekte Zeilen gelten als ungueltig.",
+			"segment.gateLabel": "Cache-Kostenschwelle",
+			"segment.gate.strict": "strict (nur pre-step)",
+			"segment.gate.off": "off (keine Schwelle)",
+			"segment.gateHint": "strict wirkt nur in der pre-step-Stufe: auch ein Cache-Treffer muss billig sein.",
+			"segment.restartHint": "Zeitpunkt: Schalter und Schwellen wirken bei der naechsten Montage; eine geschriebene Zeilenkonfiguration braucht einen Neustart.",
+			"segment.notSidecar": "Das ist kein Sidecar: die Vorberechnung nutzt die Verdichtungs-Engine des Hosts und landet ueber dieselbe Transaktion.",
+			"lean.masked": "gesperrt",
+			"lean.unmaskable": "nicht sperrbar (Agent-Bereich oder reserviert)",
+			"lean.unknown": "unbekannt (uebersprungen)",
+			"lean.pending": "nicht angewendet",
+			"lean.maskUnavailable": "noch kein Ruecklesen (in dieser Sitzung nichts gesperrt)"
 		};
 		//#endregion
 		//#region src/client/locales/es.ts
@@ -4100,6 +5470,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "Toma de la compactación completa",
+			"takeover.title": "Toma de la compactación completa: bandas y límite de retención",
+			"takeover.description": "Toma el control de la compactación global del Host: con una ventana de 400k o más, el disparo sigue las bandas absolutas y la cola se conserva literalmente hasta el número de tokens configurado, ajustada a un punto de corte natural. Apagado = comportamiento del Host, literal.",
+			"takeover.digestLabel": "Digest por turno (interruptor maestro)",
+			"takeover.digestHint": "Apagado deja la fila idéntica al Host; solo ENCENDIDO la cambia por el motor de este plugin (requiere reinicio).",
+			"takeover.switchLabel": "Tomar la compactación completa",
+			"takeover.dangerConfirm": "El punto de disparo y el límite de retención pasan a decidirlos este plugin, no la proporción del 80% del Host. ¿Activarlo?",
+			"takeover.switchHint": "Apagado vuelve al Host al instante (retorno sin coste); encendido aplica las bandas ya, la configuración de la fila tras reiniciar.",
+			"takeover.triggerLabel": "Banda de presión (tokens)",
+			"takeover.urgentLabel": "Banda forzada (tokens)",
+			"takeover.upgradeLabel": "Permitir subir a 500k",
+			"takeover.upgradeDanger": "Poco común: solo para ventanas confirmadas muy por encima de 400k; sin esta marca se rechaza una banda forzada superior a 400000.",
+			"takeover.upgradeRequired": "Una banda forzada superior a 400000 exige antes «Permitir subir a 500k»",
+			"takeover.urgentAboveTrigger": "La banda forzada debe ser mayor que la banda de presión",
+			"takeover.retainLabel": "Cola conservada literalmente (tokens)",
+			"takeover.headroomLabel": "Reserva por salida (tokens)",
+			"takeover.ratioLabel": "Umbral de proporción (%)",
+			"takeover.ratioFollow": "Vacío = seguir el control de Auto Compact",
+			"takeover.snapLabel": "Ajuste del límite de retención",
+			"takeover.snap.natural": "Corte natural (recomendado)",
+			"takeover.snap.round": "Inicio de turno completo",
+			"takeover.snap.off": "Sin ajuste",
+			"takeover.coverageLabel": "La banda de presión exige cobertura del digest",
+			"takeover.coverageHint": "Sin cobertura suficiente espera; solo la banda forzada toma la ruta costosa (ahorra dinero). La banda forzada no lo respeta.",
+			"takeover.throttleLabel": "Intervalo mínimo entre compactaciones forzadas (ms)",
+			"takeover.maxPerTurnLabel": "Compactaciones por turno (máx.)",
+			"takeover.restartHint": "El umbral de proporción y la reserva van en la fila de composición y necesitan reinicio; las bandas y el límite de retención se aplican de inmediato.",
+			"takeover.notSidecar": "No es un sidecar: sustituye la entrada del motor de compactación del Host. Apágalo para volver.",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -4151,7 +5549,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "capa lean (ahorro)",
+			"lean.title": "capa lean: umbral / superficie de herramientas / prompts",
+			"lean.description": "Sin prompts nuevos y sin forzar PTC: esta capa solo usa mecanismos que el Host ya expone: un umbral de proporcion mas temprano, recorte de la superficie de herramientas y poner a cero las dos secciones de guia propias.",
+			"lean.surfaceLabel": "Se aplica a",
+			"lean.surface.auto": "auto (perfil de ahorro)",
+			"lean.surface.on": "forzar activo",
+			"lean.surface.off": "forzar inactivo",
+			"lean.surfaceHint": "auto = solo en el perfil de ahorro; on/off lo fuerza. Con lean activo reemplaza las bandas 350k/400k de la toma de control: son mutuamente excluyentes.",
+			"lean.ratioLabel": "Proporcion de compactado",
+			"lean.promptFreeLabel": "Sin prompts",
+			"lean.promptFreeHint": "No registra ninguna de las dos secciones permanentes y quita la nota PTC de las descripciones (las herramientas siguen disponibles).",
+			"lean.immediateLabel": "Umbral inmediato",
+			"lean.immediateHint": "Apagado (por defecto) escribe el umbral en la config de la fila (requiere reinicio); encendido lo sobrescribe en ejecucion.",
+			"lean.noPtcLabel": "Nunca forzar PTC",
+			"lean.noPtcHint": "Nunca llama a presentAs: un despliegue PTC conserva su presentacion.",
+			"lean.denyLabel": "Lista de bloqueo de herramientas",
+			"lean.denyHint": "Solo se pueden recortar herramientas heredadas (global/ancestro); un nombre registrado en el propio agente se marca abajo como no recortable. Los desconocidos se omiten con aviso.",
+			"lean.restartHint": "Momento: el umbral vive en la config de la fila (reinicio); el recorte y los prompts se aplican en el siguiente ensamblado.",
+			"lean.notSidecar": "No es un sidecar: reutiliza el motor de compactado y el registro del Host, y solo anula el coste fijo en el perfil de ahorro.",
+			"group.segment": "Precondensación por punto de corte (caché / aterrizaje)",
+			"segment.title": "Precondensación: precálculo / aterrizaje / límites de caché",
+			"segment.description": "En cuanto aparece un punto de corte, el tramo se condensa en segundo plano en una tarjeta (solo cálculo, sin escritura); la sustitución ocurre en el momento de aterrizaje. Aquí están todos los límites de coste: entradas de caché, tamaño mínimo y tarjetas por turno.",
+			"segment.precomputeLabel": "Activar el precálculo (interruptor maestro)",
+			"segment.precomputeHint": "Apagado significa que el flujo no se ejecuta y los demás campos no actúan.",
+			"segment.applyAtLabel": "Momento de aterrizaje",
+			"segment.applyAt.turn-end": "Fin de turno (por defecto, tarjeta de turno completo)",
+			"segment.applyAt.pre-step": "Antes del siguiente paso (sustitución anticipada)",
+			"segment.applyAt.off": "Sin aterrizaje (solo precálculo)",
+			"segment.applyAtHint": "Solo pre-step sustituye realmente el contexto antes; turn-end solo lo registra al final.",
+			"segment.minTokensLabel": "Tamaño mínimo compactable (tokens)",
+			"segment.maxPerTurnLabel": "Tarjetas por turno (máx.)",
+			"segment.ttlLabel": "Vida de la caché (ms)",
+			"segment.cacheMaxLabel": "Entradas de caché por sesión (máx.)",
+			"segment.diskCacheLabel": "Copiar borradores a disco",
+			"segment.diskCacheHint": "Reutilizables tras reiniciar; las filas caducadas o corruptas se ignoran.",
+			"segment.gateLabel": "Puerta de coste de la caché",
+			"segment.gate.strict": "strict (solo pre-step)",
+			"segment.gate.off": "off (sin puerta)",
+			"segment.gateHint": "strict solo actúa en el nivel pre-step: incluso un acierto de caché debe ser barato.",
+			"segment.restartHint": "Momento: el interruptor y los umbrales actúan en el próximo ensamblado; la configuración de fila ya escrita requiere reinicio.",
+			"segment.notSidecar": "No es un sidecar: el precálculo reutiliza el motor de compactación del Host y aterriza en la misma transacción.",
+			"lean.masked": "recortado",
+			"lean.unmaskable": "no recortable (ambito del agente o reservado)",
+			"lean.unknown": "desconocido (omitido)",
+			"lean.pending": "no aplicado",
+			"lean.maskUnavailable": "sin lectura aun (nada recortado en esta sesion)"
 		};
 		//#endregion
 		//#region src/client/locales/fr.ts
@@ -4333,6 +5777,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "Reprise de la compaction complète",
+			"takeover.title": "Reprise de la compaction complète : bandes et limite de rétention",
+			"takeover.description": "Prend en charge la compaction globale de l'Hôte : dès une fenêtre de 400k, le déclenchement suit des bandes absolues et la fin est conservée mot pour mot jusqu'au nombre de tokens configuré, alignée sur une coupure naturelle. Désactivé = comportement de l'Hôte, à l'identique.",
+			"takeover.digestLabel": "Digest par tour (interrupteur principal)",
+			"takeover.digestHint": "Désactivé, la ligne reste identique à celle de l'Hôte ; seul ACTIVÉ la remplace par le moteur de ce plugin (redémarrage requis).",
+			"takeover.switchLabel": "Reprendre la compaction complète",
+			"takeover.dangerConfirm": "Le point de déclenchement et la limite de rétention deviennent la décision de ce plugin, plus le ratio de 80 % de l'Hôte. Activer ?",
+			"takeover.switchHint": "Désactivé = retour immédiat à l'Hôte (retour sans coût) ; activé = bandes immédiates, configuration de ligne après redémarrage.",
+			"takeover.triggerLabel": "Bande de pression (tokens)",
+			"takeover.urgentLabel": "Bande forcée (tokens)",
+			"takeover.upgradeLabel": "Autoriser l'élévation à 500k",
+			"takeover.upgradeDanger": "Inhabituel : réservé aux fenêtres confirmées bien au-dessus de 400k ; sans cette case, une bande forcée au-delà de 400000 est refusée.",
+			"takeover.upgradeRequired": "Une bande forcée au-delà de 400000 exige d'abord « Autoriser l'élévation à 500k »",
+			"takeover.urgentAboveTrigger": "La bande forcée doit être supérieure à la bande de pression",
+			"takeover.retainLabel": "Fin conservée mot pour mot (tokens)",
+			"takeover.headroomLabel": "Réserve pour une sortie (tokens)",
+			"takeover.ratioLabel": "Seuil de ratio (%)",
+			"takeover.ratioFollow": "Vide = suivre le curseur Auto Compact",
+			"takeover.snapLabel": "Alignement de la limite de rétention",
+			"takeover.snap.natural": "Coupure naturelle (recommandé)",
+			"takeover.snap.round": "Début d'un tour complet",
+			"takeover.snap.off": "Aucun alignement",
+			"takeover.coverageLabel": "La bande de pression exige la couverture du digest",
+			"takeover.coverageHint": "Sous le seuil de couverture, il attend ; seule la bande forcée prend le chemin coûteux (économie). La bande forcée l'ignore.",
+			"takeover.throttleLabel": "Intervalle minimal entre compactions forcées (ms)",
+			"takeover.maxPerTurnLabel": "Compactions par tour (max)",
+			"takeover.restartHint": "Le seuil de ratio et la réserve sont écrits dans la ligne de composition et nécessitent un redémarrage ; bandes et limite de rétention s'appliquent aussitôt.",
+			"takeover.notSidecar": "Ce n'est pas un sidecar : cela remplace l'entrée du moteur de compaction de l'Hôte. Désactivez pour revenir.",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -4384,7 +5856,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "niveau lean (economie)",
+			"lean.title": "niveau lean : seuil / surface d'outils / prompts",
+			"lean.description": "Aucun prompt ajoute, aucun PTC force : ce niveau n'utilise que des mecanismes deja offerts par l'hote - un seuil de ratio plus tot, le retrait d'outils et la mise a zero des deux sections de guidage propres.",
+			"lean.surfaceLabel": "S'applique a",
+			"lean.surface.auto": "auto (profil economie)",
+			"lean.surface.on": "forcer actif",
+			"lean.surface.off": "forcer inactif",
+			"lean.surfaceHint": "auto = uniquement sur le profil economie ; on/off le force. Actif, lean remplace les bandes 350k/400k de la prise en charge : les deux s'excluent.",
+			"lean.ratioLabel": "Ratio de compactage",
+			"lean.promptFreeLabel": "Sans prompts",
+			"lean.promptFreeHint": "N'enregistre aucune des deux sections permanentes et retire la note PTC des descriptions (les outils restent appelables).",
+			"lean.immediateLabel": "Seuil immediat",
+			"lean.immediateHint": "Desactive (defaut) ecrit le seuil dans la config de ligne (redemarrage) ; active, il le remplace a l'execution.",
+			"lean.noPtcLabel": "Ne jamais forcer PTC",
+			"lean.noPtcHint": "N'appelle jamais presentAs : un deploiement PTC garde sa presentation.",
+			"lean.denyLabel": "Liste d'exclusion des outils",
+			"lean.denyHint": "Seuls les outils herites (global/ancetre) peuvent etre retires ; un nom enregistre dans le scope de l'agent est signale plus bas comme non retirable. Les noms inconnus sont ignores avec un avertissement.",
+			"lean.restartHint": "Moment : le seuil vit dans la config de ligne (redemarrage) ; le retrait et les prompts s'appliquent a l'assemblage suivant.",
+			"lean.notSidecar": "Ce n'est pas un sidecar : il reutilise le moteur de compactage et le registre de l'hote, et ne remet a zero que le cout fixe en profil economie.",
+			"group.segment": "Précondensation par point de rupture (cache / dépôt)",
+			"segment.title": "Précondensation : précalcul / dépôt / bornes de cache",
+			"segment.description": "Dès qu'un point de rupture apparaît, le segment est condensé en arrière-plan en une carte (calcul seulement, aucune écriture) ; le remplacement n'a lieu qu'au moment du dépôt. Toutes les bornes de coût sont ici : entrées de cache, taille minimale et cartes par tour.",
+			"segment.precomputeLabel": "Activer le précalcul (interrupteur principal)",
+			"segment.precomputeHint": "Désactivé : le pipeline ne tourne pas et les autres champs sont sans effet.",
+			"segment.applyAtLabel": "Moment du dépôt",
+			"segment.applyAt.turn-end": "Fin de tour (par défaut, carte de tour entier)",
+			"segment.applyAt.pre-step": "Avant l'étape suivante (remplacement anticipé)",
+			"segment.applyAt.off": "Sans dépôt (précalcul seul)",
+			"segment.applyAtHint": "Seul pre-step remplace réellement le contexte en avance ; turn-end ne fait que comptabiliser en fin de tour.",
+			"segment.minTokensLabel": "Taille minimale compactable (jetons)",
+			"segment.maxPerTurnLabel": "Cartes par tour (max)",
+			"segment.ttlLabel": "Durée de vie du cache (ms)",
+			"segment.cacheMaxLabel": "Entrées en cache par session (max)",
+			"segment.diskCacheLabel": "Copier les brouillons sur disque",
+			"segment.diskCacheHint": "Réutilisables après redémarrage ; les lignes expirées ou corrompues sont ignorées.",
+			"segment.gateLabel": "Seuil de coût du cache",
+			"segment.gate.strict": "strict (pre-step seulement)",
+			"segment.gate.off": "off (sans seuil)",
+			"segment.gateHint": "strict ne s'applique qu'au niveau pre-step : même un succès de cache doit rester bon marché.",
+			"segment.restartHint": "Chronologie : l'interrupteur et les seuils s'appliquent au prochain assemblage ; la configuration de ligne déjà écrite exige un redémarrage.",
+			"segment.notSidecar": "Ce n'est pas un sidecar : le précalcul réutilise le moteur de compactage de l'hôte et dépose via la même transaction.",
+			"lean.masked": "retire",
+			"lean.unmaskable": "non retirable (scope agent ou reserve)",
+			"lean.unknown": "inconnu (ignore)",
+			"lean.pending": "non applique",
+			"lean.maskUnavailable": "pas encore de lecture (rien retire dans cette session)"
 		};
 		//#endregion
 		//#region src/client/locales/it.ts
@@ -4566,6 +6084,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "Presa in carico della compressione completa",
+			"takeover.title": "Presa in carico della compressione completa: bande e limite di conservazione",
+			"takeover.description": "Prende in carico la compressione globale dell'Host: con una finestra di 400k o più l'attivazione segue le bande assolute e la coda resta letterale fino al numero di token configurato, agganciata a un punto di rottura naturale. Spento = comportamento dell'Host, identico.",
+			"takeover.digestLabel": "Digest per turno (interruttore principale)",
+			"takeover.digestHint": "Spento lascia la riga identica a quella dell'Host; solo ACCESO la sostituisce con il motore di questo plugin (richiede riavvio).",
+			"takeover.switchLabel": "Prendi in carico la compressione completa",
+			"takeover.dangerConfirm": "Il punto di attivazione e il limite di conservazione diventano decisioni di questo plugin, non più il rapporto 80% dell'Host. Attivare?",
+			"takeover.switchHint": "Spento torna subito all'Host (rollback senza costi); acceso applica subito le bande, la configurazione di riga dopo il riavvio.",
+			"takeover.triggerLabel": "Banda di pressione (token)",
+			"takeover.urgentLabel": "Banda forzata (token)",
+			"takeover.upgradeLabel": "Consenti l'aumento a 500k",
+			"takeover.upgradeDanger": "Insolito: solo per finestre confermate ben oltre 400k; senza questa spunta una banda forzata oltre 400000 viene rifiutata.",
+			"takeover.upgradeRequired": "Una banda forzata oltre 400000 richiede prima «Consenti l'aumento a 500k»",
+			"takeover.urgentAboveTrigger": "La banda forzata deve essere maggiore della banda di pressione",
+			"takeover.retainLabel": "Coda conservata letteralmente (token)",
+			"takeover.headroomLabel": "Riserva per una singola uscita (token)",
+			"takeover.ratioLabel": "Soglia di rapporto (%)",
+			"takeover.ratioFollow": "Vuoto = segui il cursore Auto Compact",
+			"takeover.snapLabel": "Aggancio del limite di conservazione",
+			"takeover.snap.natural": "Rottura naturale (consigliato)",
+			"takeover.snap.round": "Inizio di un turno intero",
+			"takeover.snap.off": "Nessun aggancio",
+			"takeover.coverageLabel": "La banda di pressione richiede copertura del digest",
+			"takeover.coverageHint": "Sotto la copertura attende; solo la banda forzata prende il percorso costoso (risparmio). La banda forzata lo ignora.",
+			"takeover.throttleLabel": "Intervallo minimo tra compressioni forzate (ms)",
+			"takeover.maxPerTurnLabel": "Compressioni per turno (max)",
+			"takeover.restartHint": "La soglia di rapporto e la riserva finiscono nella riga di composizione e richiedono un riavvio; bande e limite di conservazione valgono subito.",
+			"takeover.notSidecar": "Non è un sidecar: sostituisce la voce del motore di compressione dell'Host. Disattivalo per tornare indietro.",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -4617,7 +6163,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "livello lean (risparmio)",
+			"lean.title": "livello lean: soglia / superficie strumenti / prompt",
+			"lean.description": "Nessun prompt aggiunto, nessun PTC forzato: questo livello usa solo meccanismi gia offerti dall Host - una soglia di rapporto anticipata, il taglio della superficie strumenti e l azzeramento delle due sezioni guida proprie.",
+			"lean.surfaceLabel": "Si applica a",
+			"lean.surface.auto": "auto (profilo risparmio)",
+			"lean.surface.on": "forza attivo",
+			"lean.surface.off": "forza spento",
+			"lean.surfaceHint": "auto = solo sul profilo risparmio; on/off lo forza. Attivo, lean sostituisce le bande 350k/400k della presa in carico: sono mutuamente esclusive.",
+			"lean.ratioLabel": "Rapporto di compattazione",
+			"lean.promptFreeLabel": "Senza prompt",
+			"lean.promptFreeHint": "Non registra nessuna delle due sezioni permanenti e rimuove la nota PTC dalle descrizioni (gli strumenti restano richiamabili).",
+			"lean.immediateLabel": "Soglia immediata",
+			"lean.immediateHint": "Spento (predefinito) scrive la soglia nella config di riga (riavvio); acceso la sostituisce a runtime.",
+			"lean.noPtcLabel": "Non forzare mai PTC",
+			"lean.noPtcHint": "Non chiama mai presentAs: un deployment PTC mantiene la sua presentazione.",
+			"lean.denyLabel": "Lista di esclusione strumenti",
+			"lean.denyHint": "Solo gli strumenti ereditati (globale/antenato) possono essere rimossi; un nome registrato nello scope dell agente viene segnalato sotto come non rimovibile. I nomi sconosciuti sono saltati con un avviso.",
+			"lean.restartHint": "Momento: la soglia vive nella config di riga (riavvio); taglio e prompt valgono al prossimo assemblaggio.",
+			"lean.notSidecar": "Non e un sidecar: riusa il motore di compattazione e il registro dell Host, e azzera solo il costo fisso nel profilo risparmio.",
+			"group.segment": "Precondensazione per punto di rottura (cache / atterraggio)",
+			"segment.title": "Precondensazione: precalcolo / atterraggio / limiti di cache",
+			"segment.description": "Appena compare un punto di rottura, il tratto viene condensato in background in una scheda (solo calcolo, nessuna scrittura); la sostituzione avviene solo al momento dell'atterraggio. Qui stanno tutti i limiti di costo: voci di cache, dimensione minima e schede per turno.",
+			"segment.precomputeLabel": "Abilita il precalcolo (interruttore principale)",
+			"segment.precomputeHint": "Spento significa che la pipeline non gira e gli altri campi non hanno effetto.",
+			"segment.applyAtLabel": "Momento di atterraggio",
+			"segment.applyAt.turn-end": "Fine turno (predefinito, scheda di turno intero)",
+			"segment.applyAt.pre-step": "Prima del passo successivo (sostituzione anticipata)",
+			"segment.applyAt.off": "Nessun atterraggio (solo precalcolo)",
+			"segment.applyAtHint": "Solo pre-step sostituisce davvero il contesto in anticipo; turn-end lo registra solo a fine turno.",
+			"segment.minTokensLabel": "Dimensione minima compattabile (token)",
+			"segment.maxPerTurnLabel": "Schede per turno (max)",
+			"segment.ttlLabel": "Durata della cache (ms)",
+			"segment.cacheMaxLabel": "Voci di cache per sessione (max)",
+			"segment.diskCacheLabel": "Copia le bozze su disco",
+			"segment.diskCacheHint": "Riusabili dopo un riavvio; le righe scadute o corrotte sono ignorate.",
+			"segment.gateLabel": "Soglia di costo della cache",
+			"segment.gate.strict": "strict (solo pre-step)",
+			"segment.gate.off": "off (nessuna soglia)",
+			"segment.gateHint": "strict vale solo nel livello pre-step: anche un successo di cache deve essere conveniente.",
+			"segment.restartHint": "Tempistica: l'interruttore e le soglie valgono al prossimo assemblaggio; la config di riga già scritta richiede riavvio.",
+			"segment.notSidecar": "Non è un sidecar: il precalcolo riusa il motore di compattazione dell'Host e atterra nella stessa transazione.",
+			"lean.masked": "rimosso",
+			"lean.unmaskable": "non rimovibile (scope agente o riservato)",
+			"lean.unknown": "sconosciuto (saltato)",
+			"lean.pending": "non applicato",
+			"lean.maskUnavailable": "lettura non ancora disponibile (nulla rimosso in questa sessione)"
 		};
 		//#endregion
 		//#region src/client/locales/ja.ts
@@ -4799,6 +6391,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "全体圧縮の引き受け",
+			"takeover.title": "全体圧縮の引き受け：閾値帯と保持境界",
+			"takeover.description": "ホストの全体圧縮を引き受けます。ウィンドウが 400k 以上なら絶対的な帯で発動し（まず承圧帯で節約、強制帯で延命）、末尾は設定したトークン数まで逐語で保持し自然な区切りに吸着します。オフならホストの挙動そのままです。",
+			"takeover.digestLabel": "ターン単位 digest（主スイッチ）",
+			"takeover.digestHint": "オフなら行はホストと完全に同一。オンにしたときだけ本プラグインのエンジンに置き換えます（再起動が必要）。",
+			"takeover.switchLabel": "全体圧縮を引き受ける",
+			"takeover.dangerConfirm": "発動点と保持境界がホストの 80% 比率ではなく本プラグインの判断になります。有効化しますか？",
+			"takeover.switchHint": "オフ＝即ホストへ戻る（無コストの切り戻し）。オン＝帯は即時、行の設定は再起動後。",
+			"takeover.triggerLabel": "承圧帯（トークン）",
+			"takeover.urgentLabel": "強制帯（トークン）",
+			"takeover.upgradeLabel": "500k への引き上げを許可",
+			"takeover.upgradeDanger": "非通常：400k を大きく超えると確認できた場合のみ。未チェックでは 400000 超の強制帯は拒否されます。",
+			"takeover.upgradeRequired": "強制帯が 400000 を超えるには先に「500k への引き上げを許可」が必要です",
+			"takeover.urgentAboveTrigger": "強制帯は承圧帯より大きくする必要があります",
+			"takeover.retainLabel": "逐語で保持する末尾（トークン）",
+			"takeover.headroomLabel": "1 回の出力の余裕（トークン）",
+			"takeover.ratioLabel": "比率しきい値（%）",
+			"takeover.ratioFollow": "空欄 = Auto Compact スライダーに従う",
+			"takeover.snapLabel": "保持境界の吸着",
+			"takeover.snap.natural": "自然な区切り（推奨）",
+			"takeover.snap.round": "ターン冒頭",
+			"takeover.snap.off": "吸着しない",
+			"takeover.coverageLabel": "承圧帯に digest カバレッジを要求",
+			"takeover.coverageHint": "カバレッジ不足なら待機し、強制帯でのみ高コスト経路を使います（節約）。強制帯はこの制限を受けません。",
+			"takeover.throttleLabel": "強制圧縮の最小間隔（ms）",
+			"takeover.maxPerTurnLabel": "1 ターンあたりの圧縮回数（最大）",
+			"takeover.restartHint": "比率しきい値と出力の余裕は構成行に書き込まれるため再起動が必要です。帯と保持境界は即時反映されます。",
+			"takeover.notSidecar": "これはサイドカーではありません。ホストの圧縮エンジン入口を置き換えます。オフにすれば戻ります。",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -4850,7 +6470,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "lean 相当層（節約）",
+			"lean.title": "lean 相当層：しきい値／ツール面／プロンプト",
+			"lean.description": "プロンプトを足さず、PTC も強制しない：この層はホストが既に公開している仕組みだけを使います（早めの比率しきい値、ツール面の削減、自前の常駐ガイド2段のゼロ化）。",
+			"lean.surfaceLabel": "適用範囲",
+			"lean.surface.auto": "auto（節約プロファイル）",
+			"lean.surface.on": "強制オン",
+			"lean.surface.off": "強制オフ",
+			"lean.surfaceHint": "auto = 節約プロファイルのみ。on/off は強制。lean 有効時は接管の 350k/400k 帯を置き換えます（両者は排他）。",
+			"lean.ratioLabel": "圧縮しきい値の比率",
+			"lean.promptFreeLabel": "プロンプトゼロ",
+			"lean.promptFreeHint": "常駐ガイド2段を登録せず、説明から PTC 注記も外します（ツール自体は呼べます）。",
+			"lean.immediateLabel": "しきい値を即時反映",
+			"lean.immediateHint": "オフ（既定）は行 config に書き込み、再起動が必要。オンは実行時に上書きします。",
+			"lean.noPtcLabel": "PTC を強制しない",
+			"lean.noPtcHint": "presentAs を呼びません。PTC 配置はホストの提示をそのまま維持します。",
+			"lean.denyLabel": "ツール面の除外リスト",
+			"lean.denyHint": "削減できるのは継承層（グローバル／祖先）のツールだけです。エージェント自身の層にある名前は下で「削れない」と表示します。未知の名前は警告してスキップします。",
+			"lean.restartHint": "反映時期：しきい値は行 config（再起動）。ツール面とプロンプトは次回の組み立てで即時。",
+			"lean.notSidecar": "サイドカーではありません：ホストの圧縮エンジンとツール登録を再利用し、節約プロファイルで固定費だけをゼロにします。",
+			"group.segment": "ブレークポイント事前圧縮（キャッシュ / 反映）",
+			"segment.title": "事前圧縮：予計算 / 反映タイミング / キャッシュ上限",
+			"segment.description": "ブレークポイントが現れると、その区間をバックグラウンドでカードに圧縮します（計算のみ、書き込みなし）。置換は反映タイミングでだけ行います。コスト上限はすべてここにあります：キャッシュ件数、最小区間サイズ、1ターンあたりの枚数。",
+			"segment.precomputeLabel": "予計算を有効化（主スイッチ）",
+			"segment.precomputeHint": "オフにするとパイプラインは動作せず、他の項目も効きません。",
+			"segment.applyAtLabel": "反映タイミング",
+			"segment.applyAt.turn-end": "ターン終了（既定、ターン全体カード）",
+			"segment.applyAt.pre-step": "次のステップの前（先行置換）",
+			"segment.applyAt.off": "反映しない（予計算のみ）",
+			"segment.applyAtHint": "実際にコンテキストを先に置換するのは pre-step のみ。turn-end はターン終了時に記録するだけです。",
+			"segment.minTokensLabel": "圧縮可能な最小サイズ（トークン）",
+			"segment.maxPerTurnLabel": "1ターンあたりの最大枚数",
+			"segment.ttlLabel": "キャッシュ寿命（ミリ秒）",
+			"segment.cacheMaxLabel": "セッションあたりのキャッシュ上限",
+			"segment.diskCacheLabel": "下書きをディスクに保存",
+			"segment.diskCacheHint": "再起動後に再利用できます。期限切れや壊れた行は無効として扱います。",
+			"segment.gateLabel": "キャッシュのコスト判定",
+			"segment.gate.strict": "strict（pre-step のみ）",
+			"segment.gate.off": "off（判定なし）",
+			"segment.gateHint": "strict は pre-step 段だけに効きます。キャッシュ命中でも安くなければ置換しません。",
+			"segment.restartHint": "タイミング：スイッチとしきい値は次回の組み立てで有効。書き込み済みの行設定は再起動が必要です。",
+			"segment.notSidecar": "サイドカーではありません。予計算はホストの圧縮エンジンを再利用し、同じトランザクションで反映します。",
+			"lean.masked": "削減済み",
+			"lean.unmaskable": "削れない（エージェント層または予約名）",
+			"lean.unknown": "不明（スキップ）",
+			"lean.pending": "未適用",
+			"lean.maskUnavailable": "読み戻し未取得（このセッションでは未削減）"
 		};
 		//#endregion
 		//#region src/client/locales/ko.ts
@@ -5032,6 +6698,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "전체 압축 인수",
+			"takeover.title": "전체 압축 인수: 발동 구간과 보존 경계",
+			"takeover.description": "호스트의 전체 압축을 인수합니다. 창이 400k 이상이면 절대 구간으로 발동하고(압박 구간에서 먼저 절약, 강제 구간에서 연명), 꼬리는 설정한 토큰 수까지 그대로 보존하며 자연스러운 경계에 붙입니다. 끄면 호스트 동작 그대로입니다.",
+			"takeover.digestLabel": "턴별 digest(총 스위치)",
+			"takeover.digestHint": "끄면 행이 호스트와 완전히 동일합니다. 켜야만 이 플러그인 엔진으로 바뀝니다(재시작 필요).",
+			"takeover.switchLabel": "전체 압축 인수",
+			"takeover.dangerConfirm": "발동 지점과 보존 경계가 호스트의 80% 비율이 아니라 이 플러그인의 결정이 됩니다. 켤까요?",
+			"takeover.switchHint": "끔 = 즉시 호스트로 복귀(비용 없는 롤백). 켬 = 구간은 즉시, 행 설정은 재시작 후.",
+			"takeover.triggerLabel": "압박 구간(토큰)",
+			"takeover.urgentLabel": "강제 구간(토큰)",
+			"takeover.upgradeLabel": "500k까지 올리는 것 허용",
+			"takeover.upgradeDanger": "비일반적: 창이 400k를 크게 넘는 것이 확인된 경우에만. 체크하지 않으면 400000 초과 강제 구간은 거부됩니다.",
+			"takeover.upgradeRequired": "강제 구간이 400000을 넘으려면 먼저 \"500k까지 올리는 것 허용\"이 필요합니다",
+			"takeover.urgentAboveTrigger": "강제 구간은 압박 구간보다 커야 합니다",
+			"takeover.retainLabel": "그대로 보존하는 꼬리(토큰)",
+			"takeover.headroomLabel": "한 번 출력의 여유(토큰)",
+			"takeover.ratioLabel": "비율 임계값(%)",
+			"takeover.ratioFollow": "비우면 Auto Compact 슬라이더를 따릅니다",
+			"takeover.snapLabel": "보존 경계 붙임",
+			"takeover.snap.natural": "자연 경계(권장)",
+			"takeover.snap.round": "턴 시작점",
+			"takeover.snap.off": "붙이지 않음",
+			"takeover.coverageLabel": "압박 구간은 digest 커버리지 필요",
+			"takeover.coverageHint": "커버리지가 모자라면 기다리고, 강제 구간에서만 비싼 경로를 씁니다(절약). 강제 구간은 이 제한을 받지 않습니다.",
+			"takeover.throttleLabel": "강제 압축 최소 간격(ms)",
+			"takeover.maxPerTurnLabel": "턴당 압축 횟수(최대)",
+			"takeover.restartHint": "비율 임계값과 출력 여유는 구성 행에 기록되므로 재시작이 필요합니다. 구간과 보존 경계는 즉시 적용됩니다.",
+			"takeover.notSidecar": "사이드카가 아닙니다. 호스트의 압축 엔진 진입점을 대체합니다. 끄면 되돌아갑니다.",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -5083,7 +6777,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "lean 등가 계층(절약)",
+			"lean.title": "lean 계층: 임계값 / 도구 표면 / 프롬프트",
+			"lean.description": "프롬프트를 더하지 않고 PTC도 강제하지 않습니다. 이 계층은 호스트가 이미 제공하는 메커니즘만 씁니다: 더 이른 비율 임계값, 도구 표면 축소, 자체 상주 안내 2개 구역의 0화.",
+			"lean.surfaceLabel": "적용 범위",
+			"lean.surface.auto": "auto(절약 프로필)",
+			"lean.surface.on": "강제 켬",
+			"lean.surface.off": "강제 끔",
+			"lean.surfaceHint": "auto = 절약 프로필에서만. on/off는 강제. lean 활성 시 인계의 350k/400k 대역을 대체합니다(상호 배타).",
+			"lean.ratioLabel": "압축 임계 비율",
+			"lean.promptFreeLabel": "프롬프트 제거",
+			"lean.promptFreeHint": "상주 안내 2개 구역을 등록하지 않고 설명에서 PTC 주석도 뺍니다(도구는 계속 호출 가능).",
+			"lean.immediateLabel": "임계값 즉시 적용",
+			"lean.immediateHint": "끔(기본)은 행 config에 기록해 재시작이 필요합니다. 켜면 실행 중에 덮어씁니다.",
+			"lean.noPtcLabel": "PTC 강제 안 함",
+			"lean.noPtcHint": "presentAs를 호출하지 않습니다. PTC 배포는 호스트 표현을 그대로 유지합니다.",
+			"lean.denyLabel": "도구 표면 제외 목록",
+			"lean.denyHint": "상속 계층(전역/조상) 도구만 줄일 수 있습니다. 에이전트 자체 계층에 등록된 이름은 아래에 \"줄일 수 없음\"으로 표시됩니다. 알 수 없는 이름은 경고 후 건너뜁니다.",
+			"lean.restartHint": "적용 시점: 임계값은 행 config(재시작), 도구 표면과 프롬프트는 다음 조립에서 즉시.",
+			"lean.notSidecar": "사이드카가 아닙니다: 호스트의 압축 엔진과 도구 등록을 재사용하며 절약 프로필에서 고정 비용만 0으로 만듭니다.",
+			"group.segment": "분기점 사전 압축 (캐시 / 반영)",
+			"segment.title": "사전 압축: 미리 계산 / 반영 시점 / 캐시 상한",
+			"segment.description": "분기점이 나타나면 해당 구간을 백그라운드에서 카드로 압축합니다(계산만, 쓰기 없음). 교체는 반영 시점에만 일어납니다. 비용 상한은 모두 여기에 있습니다: 캐시 개수, 최소 구간 크기, 턴당 카드 수.",
+			"segment.precomputeLabel": "미리 계산 활성화(마스터 스위치)",
+			"segment.precomputeHint": "끄면 파이프라인이 실행되지 않고 다른 항목도 효력이 없습니다.",
+			"segment.applyAtLabel": "반영 시점",
+			"segment.applyAt.turn-end": "턴 종료(기본, 턴 전체 카드)",
+			"segment.applyAt.pre-step": "다음 단계 전(조기 교체)",
+			"segment.applyAt.off": "반영하지 않음(미리 계산만)",
+			"segment.applyAtHint": "실제로 컨텍스트를 먼저 교체하는 것은 pre-step 뿐입니다. turn-end 는 턴 종료 시 기록만 합니다.",
+			"segment.minTokensLabel": "압축 가능한 최소 크기(토큰)",
+			"segment.maxPerTurnLabel": "턴당 최대 카드 수",
+			"segment.ttlLabel": "캐시 수명(밀리초)",
+			"segment.cacheMaxLabel": "세션당 캐시 상한",
+			"segment.diskCacheLabel": "초안을 디스크에 저장",
+			"segment.diskCacheHint": "재시작 후 재사용할 수 있습니다. 만료되거나 손상된 행은 무효로 처리합니다.",
+			"segment.gateLabel": "캐시 비용 게이트",
+			"segment.gate.strict": "strict(pre-step 전용)",
+			"segment.gate.off": "off(게이트 없음)",
+			"segment.gateHint": "strict 는 pre-step 단계에서만 작동합니다. 캐시 적중이라도 저렴해야 교체합니다.",
+			"segment.restartHint": "타이밍: 스위치와 임계값은 다음 조립에서 적용됩니다. 이미 기록된 행 설정은 재시작이 필요합니다.",
+			"segment.notSidecar": "사이드카가 아닙니다. 사전 계산은 호스트 압축 엔진을 재사용하고 같은 트랜잭션으로 반영합니다.",
+			"lean.masked": "축소됨",
+			"lean.unmaskable": "줄일 수 없음(에이전트 계층 또는 예약 이름)",
+			"lean.unknown": "알 수 없음(건너뜀)",
+			"lean.pending": "미적용",
+			"lean.maskUnavailable": "읽기 미제공(이 세션에서 축소 없음)"
 		};
 		//#endregion
 		//#region src/client/locales/ru.ts
@@ -5265,6 +7005,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "Перехват полного сжатия",
+			"takeover.title": "Перехват полного сжатия: полосы и граница удержания",
+			"takeover.description": "Перехватывает глобальное сжатие Хоста: при окне 400k и больше срабатывание идёт по абсолютным полосам (полоса давления экономит, принудительная полоса спасает сессию), а хвост сохраняется дословно до заданного числа токенов с привязкой к естественному разрыву. Выключено = поведение Хоста, дословно.",
+			"takeover.digestLabel": "Digest на ход (главный переключатель)",
+			"takeover.digestHint": "Выключено — строка байт в байт совпадает со строкой Хоста; только ВКЛЮЧЁННЫЙ заменяет её движком этого плагина (нужен перезапуск).",
+			"takeover.switchLabel": "Перехватить полное сжатие",
+			"takeover.dangerConfirm": "Точку срабатывания и границу удержания теперь определяет плагин, а не соотношение 80% Хоста. Включить?",
+			"takeover.switchHint": "Выкл = мгновенный возврат к Хосту (откат без затрат); вкл = полосы сразу, конфигурация строки после перезапуска.",
+			"takeover.triggerLabel": "Полоса давления (токены)",
+			"takeover.urgentLabel": "Принудительная полоса (токены)",
+			"takeover.upgradeLabel": "Разрешить подъём до 500k",
+			"takeover.upgradeDanger": "Необычно: только для окон, подтверждённо намного превышающих 400k; без этой галочки принудительная полоса выше 400000 отклоняется.",
+			"takeover.upgradeRequired": "Принудительная полоса выше 400000 требует сначала «Разрешить подъём до 500k»",
+			"takeover.urgentAboveTrigger": "Принудительная полоса должна быть больше полосы давления",
+			"takeover.retainLabel": "Дословно сохраняемый хвост (токены)",
+			"takeover.headroomLabel": "Запас на один вывод (токены)",
+			"takeover.ratioLabel": "Порог соотношения (%)",
+			"takeover.ratioFollow": "Пусто = следовать ползунку Auto Compact",
+			"takeover.snapLabel": "Привязка границы удержания",
+			"takeover.snap.natural": "Естественный разрыв (рекомендуется)",
+			"takeover.snap.round": "Начало целого хода",
+			"takeover.snap.off": "Без привязки",
+			"takeover.coverageLabel": "Полоса давления требует покрытия digest",
+			"takeover.coverageHint": "При нехватке покрытия ждёт; дорогой путь берётся только в принудительной полосе (экономия). Принудительная полоса этого не требует.",
+			"takeover.throttleLabel": "Минимальный интервал принудительных сжатий (мс)",
+			"takeover.maxPerTurnLabel": "Сжатий за ход (макс.)",
+			"takeover.restartHint": "Порог соотношения и запас записываются в строку композиции и требуют перезапуска; полосы и граница удержания применяются сразу.",
+			"takeover.notSidecar": "Это не сайдкар: он заменяет точку входа движка сжатия Хоста. Выключите, чтобы вернуться.",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -5316,7 +7084,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "уровень lean (экономия)",
+			"lean.title": "уровень lean: порог / поверхность инструментов / промпты",
+			"lean.description": "Без лишнего промпта и без принудительного PTC: уровень использует только механизмы, которые хост уже даёт - более ранний порог по доле, обрезку поверхности инструментов и обнуление двух собственных постоянных разделов.",
+			"lean.surfaceLabel": "Применяется к",
+			"lean.surface.auto": "auto (профиль экономии)",
+			"lean.surface.on": "принудительно вкл",
+			"lean.surface.off": "принудительно выкл",
+			"lean.surfaceHint": "auto = только в профиле экономии; on/off - принудительно. При активном lean он заменяет диапазоны 350k/400k перехвата; они взаимоисключающие.",
+			"lean.ratioLabel": "Доля сжатия",
+			"lean.promptFreeLabel": "Без промптов",
+			"lean.promptFreeHint": "Не регистрирует оба постоянных раздела и убирает примечание PTC из описаний (инструменты остаются доступны).",
+			"lean.immediateLabel": "Порог сразу",
+			"lean.immediateHint": "Выкл (по умолчанию) пишет порог в конфиг строки (нужен перезапуск); вкл переопределяет на ходу.",
+			"lean.noPtcLabel": "Не навязывать PTC",
+			"lean.noPtcHint": "Никогда не вызывает presentAs: развёртывание PTC сохраняет своё представление.",
+			"lean.denyLabel": "Список исключения инструментов",
+			"lean.denyHint": "Обрезать можно только унаследованные инструменты (глобальные/предковые); имя, зарегистрированное в собственном слое агента, ниже отмечается как необрезаемое. Неизвестные имена пропускаются с предупреждением.",
+			"lean.restartHint": "Когда: порог в конфиге строки (перезапуск); поверхность и промпты - при следующей сборке.",
+			"lean.notSidecar": "Это не sidecar: используются движок сжатия и реестр хоста, а в профиле экономии обнуляется только постоянная стоимость.",
+			"group.segment": "Предварительное сжатие по точкам разрыва (кэш / вставка)",
+			"segment.title": "Предварительное сжатие: расчёт / момент вставки / границы кэша",
+			"segment.description": "Как только появляется точка разрыва, участок в фоне сжимается в карточку (только расчёт, без записи); замена происходит лишь в момент вставки. Все ограничения стоимости здесь: число записей кэша, минимальный размер участка и карточек за ход.",
+			"segment.precomputeLabel": "Включить предрасчёт (главный переключатель)",
+			"segment.precomputeHint": "Выключено — весь конвейер не работает, остальные поля не действуют.",
+			"segment.applyAtLabel": "Момент вставки",
+			"segment.applyAt.turn-end": "Конец хода (по умолчанию, карточка всего хода)",
+			"segment.applyAt.pre-step": "Перед следующим шагом (ранняя замена)",
+			"segment.applyAt.off": "Без вставки (только предрасчёт)",
+			"segment.applyAtHint": "Только pre-step действительно заменяет контекст заранее; turn-end лишь учитывает его в конце хода.",
+			"segment.minTokensLabel": "Минимальный сжимаемый размер (токены)",
+			"segment.maxPerTurnLabel": "Карточек за ход (макс.)",
+			"segment.ttlLabel": "Время жизни кэша (мс)",
+			"segment.cacheMaxLabel": "Записей кэша на сеанс (макс.)",
+			"segment.diskCacheLabel": "Сохранять черновики на диск",
+			"segment.diskCacheHint": "Можно использовать после перезапуска; просроченные или повреждённые строки считаются негодными.",
+			"segment.gateLabel": "Порог стоимости кэша",
+			"segment.gate.strict": "strict (только pre-step)",
+			"segment.gate.off": "off (без порога)",
+			"segment.gateHint": "strict действует только на уровне pre-step: даже попадание в кэш должно быть дешёвым.",
+			"segment.restartHint": "Момент: переключатель и пороги действуют при следующей сборке; уже записанная конфигурация строки требует перезапуска.",
+			"segment.notSidecar": "Это не сайдкар: предрасчёт использует движок сжатия хоста и вставляет через ту же транзакцию.",
+			"lean.masked": "обрезано",
+			"lean.unmaskable": "не обрезается (слой агента или зарезервировано)",
+			"lean.unknown": "неизвестно (пропущено)",
+			"lean.pending": "не применено",
+			"lean.maskUnavailable": "чтение пока недоступно (в этой сессии ничего не обрезано)"
 		};
 		//#endregion
 		//#region src/client/locales/pt.ts
@@ -5498,6 +7312,34 @@ window.__ModuleLoader__.load({
 			"group.advanced": "Advanced",
 			"group.collapse": "Collapse",
 			"group.expand": "Expand",
+			"group.takeover": "Assunção da compactação completa",
+			"takeover.title": "Assunção da compactação completa: faixas e limite de retenção",
+			"takeover.description": "Assume a compactação global do Host: com janela de 400k ou mais, o disparo segue as faixas absolutas (a faixa de pressão economiza primeiro, a forçada mantém a sessão viva) e a cauda é preservada literalmente até o número de tokens configurado, alinhada a uma quebra natural. Desligado = comportamento do Host, literal.",
+			"takeover.digestLabel": "Digest por turno (interruptor mestre)",
+			"takeover.digestHint": "Desligado mantém a linha idêntica à do Host; só LIGADO a troca pelo motor deste plugin (exige reinício).",
+			"takeover.switchLabel": "Assumir a compactação completa",
+			"takeover.dangerConfirm": "O ponto de disparo e o limite de retenção passam a ser decisão deste plugin, não a proporção de 80% do Host. Ativar?",
+			"takeover.switchHint": "Desligado volta ao Host na hora (retorno sem custo); ligado aplica as faixas já, a configuração da linha após reiniciar.",
+			"takeover.triggerLabel": "Faixa de pressão (tokens)",
+			"takeover.urgentLabel": "Faixa forçada (tokens)",
+			"takeover.upgradeLabel": "Permitir elevar para 500k",
+			"takeover.upgradeDanger": "Incomum: só para janelas confirmadas bem acima de 400k; sem esta marca uma faixa forçada acima de 400000 é recusada.",
+			"takeover.upgradeRequired": "Uma faixa forçada acima de 400000 exige antes «Permitir elevar para 500k»",
+			"takeover.urgentAboveTrigger": "A faixa forçada deve ser maior que a faixa de pressão",
+			"takeover.retainLabel": "Cauda preservada literalmente (tokens)",
+			"takeover.headroomLabel": "Reserva por saída (tokens)",
+			"takeover.ratioLabel": "Limiar de proporção (%)",
+			"takeover.ratioFollow": "Vazio = seguir o controle do Auto Compact",
+			"takeover.snapLabel": "Alinhamento do limite de retenção",
+			"takeover.snap.natural": "Quebra natural (recomendado)",
+			"takeover.snap.round": "Início do turno inteiro",
+			"takeover.snap.off": "Sem alinhamento",
+			"takeover.coverageLabel": "A faixa de pressão exige cobertura do digest",
+			"takeover.coverageHint": "Sem cobertura suficiente espera; só a faixa forçada usa o caminho caro (economia). A faixa forçada ignora isto.",
+			"takeover.throttleLabel": "Intervalo mínimo entre compactações forçadas (ms)",
+			"takeover.maxPerTurnLabel": "Compactações por turno (máx.)",
+			"takeover.restartHint": "O limiar de proporção e a reserva vão na linha de composição e exigem reinício; faixas e limite de retenção valem imediatamente.",
+			"takeover.notSidecar": "Não é um sidecar: substitui a entrada do motor de compactação do Host. Desligue para voltar.",
 			"profileGroup.main": "Everyday",
 			"profileGroup.advanced": "Cost-aware",
 			"profileGroup.experimental": "Experimental",
@@ -5549,7 +7391,53 @@ window.__ModuleLoader__.load({
 			"intentRetired.title": "Turn-tail intent summary retired",
 			"intentRetired.description": "It folded into turn-tail sediment. Users who had it on were migrated to \"LLM first\" automatically; the migration moves the switch only, never the endpoints (a zero-cost safe landing).",
 			"intentRetired.goRouting": "Configure the endpoint",
-			"intentRetired.dismiss": "Got it"
+			"intentRetired.dismiss": "Got it",
+			"group.lean": "camada lean (economia)",
+			"lean.title": "camada lean: limite / superficie de ferramentas / prompts",
+			"lean.description": "Sem prompt extra e sem forcar PTC: esta camada usa apenas mecanismos que o Host ja expoe - um limite de razao mais cedo, corte da superficie de ferramentas e zerar as duas secoes de orientacao proprias.",
+			"lean.surfaceLabel": "Aplica-se a",
+			"lean.surface.auto": "auto (perfil economia)",
+			"lean.surface.on": "forcar ligado",
+			"lean.surface.off": "forcar desligado",
+			"lean.surfaceHint": "auto = apenas no perfil economia; on/off forca. Com lean ativo ele substitui as faixas 350k/400k da tomada: sao mutuamente exclusivas.",
+			"lean.ratioLabel": "Razao de compactacao",
+			"lean.promptFreeLabel": "Sem prompts",
+			"lean.promptFreeHint": "Nao registra nenhuma das duas secoes permanentes e remove a nota PTC das descricoes (as ferramentas seguem chamaveis).",
+			"lean.immediateLabel": "Limite imediato",
+			"lean.immediateHint": "Desligado (padrao) grava o limite na config da linha (requer reinicio); ligado sobrescreve em execucao.",
+			"lean.noPtcLabel": "Nunca forcar PTC",
+			"lean.noPtcHint": "Nunca chama presentAs: uma instalacao PTC mantem a apresentacao do Host.",
+			"lean.denyLabel": "Lista de exclusao de ferramentas",
+			"lean.denyHint": "Apenas ferramentas herdadas (global/ancestral) podem ser cortadas; um nome registrado no proprio agente aparece abaixo como nao cortavel. Nomes desconhecidos sao ignorados com aviso.",
+			"lean.restartHint": "Momento: o limite vive na config da linha (reinicio); corte e prompts valem na proxima montagem.",
+			"lean.notSidecar": "Nao e um sidecar: reutiliza o motor de compactacao e o registro do Host, e apenas zera o custo fixo no perfil economia.",
+			"group.segment": "Pré-condensação por ponto de corte (cache / aterrissagem)",
+			"segment.title": "Pré-condensação: pré-cálculo / aterrissagem / limites de cache",
+			"segment.description": "Assim que um ponto de corte aparece, o trecho é condensado em segundo plano numa ficha (só cálculo, sem escrita); a substituição só acontece no momento de aterrissagem. Todos os limites de custo estão aqui: entradas de cache, tamanho mínimo e fichas por turno.",
+			"segment.precomputeLabel": "Ativar o pré-cálculo (interruptor principal)",
+			"segment.precomputeHint": "Desligado significa que o pipeline não corre e os outros campos não têm efeito.",
+			"segment.applyAtLabel": "Momento de aterrissagem",
+			"segment.applyAt.turn-end": "Fim do turno (padrão, ficha de turno inteiro)",
+			"segment.applyAt.pre-step": "Antes do próximo passo (substituição antecipada)",
+			"segment.applyAt.off": "Sem aterrissagem (apenas pré-cálculo)",
+			"segment.applyAtHint": "Só pre-step substitui realmente o contexto antes; turn-end apenas registra no fim do turno.",
+			"segment.minTokensLabel": "Tamanho mínimo compactável (tokens)",
+			"segment.maxPerTurnLabel": "Fichas por turno (máx.)",
+			"segment.ttlLabel": "Vida do cache (ms)",
+			"segment.cacheMaxLabel": "Entradas de cache por sessão (máx.)",
+			"segment.diskCacheLabel": "Espelhar rascunhos em disco",
+			"segment.diskCacheHint": "Reutilizáveis após reiniciar; linhas expiradas ou corrompidas são ignoradas.",
+			"segment.gateLabel": "Portão de custo do cache",
+			"segment.gate.strict": "strict (só pre-step)",
+			"segment.gate.off": "off (sem portão)",
+			"segment.gateHint": "strict só vale no nível pre-step: mesmo um acerto de cache tem de ser barato.",
+			"segment.restartHint": "Momento: o interruptor e os limites valem na próxima montagem; a config de linha já escrita exige reinício.",
+			"segment.notSidecar": "Não é um sidecar: o pré-cálculo reusa o motor de compactação do Host e aterrissa na mesma transação.",
+			"lean.masked": "cortado",
+			"lean.unmaskable": "nao cortavel (escopo do agente ou reservado)",
+			"lean.unknown": "desconhecido (ignorado)",
+			"lean.pending": "nao aplicado",
+			"lean.maskUnavailable": "sem leitura ainda (nada cortado nesta sessao)"
 		};
 		//#endregion
 		//#region src/client/preset-options.ts
@@ -6038,6 +7926,22 @@ window.__ModuleLoader__.load({
 						}), (settings) => (settings.sediment?.forwardEnabled ?? true) === enabled);
 					},
 					saveMonitorPanel: (enabled) => writeAndConfirm(() => scope.set("monitorPanel", { enabled }), (settings) => settings.monitorPanel?.enabled === enabled),
+					saveSedimentPatch: (patch) => {
+						const entries = Object.entries(patch);
+						if (entries.length === 0) return Promise.resolve();
+						const ops = entries.map(([key, value]) => ({
+							path: ["sediment", key],
+							op: "set",
+							value
+						}));
+						const current = scope.getSnapshot().value?.sediment;
+						return writeAndConfirm(() => scope.mutate?.(ops) ?? scope.set("sediment", {
+							...current ?? { enabled: false },
+							...patch
+						}), (settings) => entries.every(([key, value]) => {
+							return settings.sediment?.[key] === value;
+						}));
+					},
 					savePresetOptions: (options) => {
 						const ops = planPresetOptionsOps(scope.getSnapshot().value?.presetOptions, options);
 						if (ops.length === 0) return Promise.resolve();

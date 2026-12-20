@@ -2,9 +2,10 @@
 # @bdd-anchor: SurfaceEvent
 # @bdd-anchor: TurnSpanPlan
 # @bdd-anchor: TurnSpanOptions
+# @bdd-anchor: Round
+# @bdd-anchor: closeRounds
 # @bdd-anchor: planTurnSpan
-# @bdd-anchor: triageSpanBlocks
-# @bdd-hash: 223ee5fc9b3a
+# @bdd-hash: 15102d4dd22b
 
 Feature: runtime/sediment-span
   作为本仓维护者
@@ -13,7 +14,7 @@ Feature: runtime/sediment-span
 
   Scenario: 【现状】runtime/sediment-span 的导出面与锚点一致
     Given 源码文件 "packages/selector/src/runtime/sediment-span.ts" 存在于当前工作树
-    And 其导出面包含 `SurfaceEvent`、`TurnSpanPlan`、`TurnSpanOptions`、`planTurnSpan`、`triageSpanBlocks`
+    And 其导出面包含 `SurfaceEvent`、`TurnSpanPlan`、`TurnSpanOptions`、`Round`、`closeRounds`、`planTurnSpan`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/packages/selector/src/runtime/sediment-span.feature 的锚点与源码导出一一对应
 

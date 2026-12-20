@@ -151,3 +151,81 @@ pnpm verify:release
 - 업스트림 프로젝트와 기존의 모든 작업: [WilliamShi666/dsh-context-compression-selector](https://github.com/WilliamShi666/dsh-context-compression-selector), 작성자 WilliamShi666(MIT).
 - 포크에서 추가된것코드 스켈레톤 게이트, 툴체인, 다국어 문서): drscrewdriver.
 - MIT——[LICENSE](LICENSE)(업스트림 저작권 표기 유지) 참고. 번들된 토크나이저의 출처는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## 전역 압축 인수: 진입점 / 트리거 대역 / 보존 경계 / 롤백
+
+> 한 줄로: `compactTakeover` 를 켜면 CCI 가 호스트의 **전역** 압축 트리거를 인수합니다. **사이드카가 아닙니다** — 별도의 압축 경로를 열지 않고, 추가 모델 호출도 하지 않으며, 호스트의 durable 경로를 우회하지도 않습니다. 같은 `compactIfNeeded` 에 대해 "언제 압축할지 / 어디서 자를지"만 설정 기반 절대 대역으로 바꿉니다.
+
+### 세 개의 진입점
+
+| 진입점 | 결정 | 반영 |
+|---|---|---|
+| `digestEnabled` | 행 config 를 자체 엔진으로 교체할지 (총 스위치) | 재시작 |
+| `compactTakeover` | 언제 압축할지 (절대 대역 / 스로틀 / turn 상한) | 즉시 |
+| `/ctx-compact takeover on\|off` | 설정 화면과 동일한 `sediment` 문서에 기록 | 즉시 (행 config 는 재시작) |
+
+### 트리거 대역
+
+`pressure = W − 출력 예약 − headroom(20000)`. 절대 대역은 `W ≥ 400000` 이고 `pressure ≥ trigger + 20000` 일 때만 성립합니다. 예시(출력 예약 8192):
+
+| W | pressure | 모드 | trigger | urgent |
+|---|---|---|---|---|
+| 1,000,000 | 971,808 | absolute | 350,000 | 400,000 |
+| 512,000 | 483,808 | absolute | 350,000 | 400,000 |
+| 400,000 | 371,808 | absolute | 350,000 | 371,808 |
+| 200,000 | 171,808 | ratio (Host 0.8 × W) | — | — |
+
+- `< trigger` → `null` 반환, 호스트를 **호출하지 않음** (호출하면 0.8×W 에서 다시 압축).
+- `[trigger, urgent)` → 압력 대역: 구간의 digest 커버리지가 `digestCoverageMin` 이상이어야 하며, 미달이면 대기(`takeover-deferred`).
+- `≥ urgent` → 강제(커버리지 무시). `takeoverThrottleMs`(15000) 와 `takeoverMaxPerTurn`(2) 로 제한.
+
+### 보존 경계
+
+꼬리는 `compactRetainTokens`(20000) 를 보존하고 `±25%` 대역 안에서 자연 경계로 스냅합니다(최소 15000 / 최대 25000). 모든 절단점은 tool call/result 페어 검사를 통과해야 합니다. 행 config 는 `retainRatio`/`retainTokens` 를 **의도적으로 쓰지 않습니다**: 작은 윈도우에 `retainTokens` 를 쓰면 호스트 설정 해석이 예외를 던집니다.
+
+### 롤백
+
+- `compactTakeover` 끄기 → 즉시 호스트 트리거로 복귀, 엔진은 현재와 축자 동일.
+- `digestEnabled` 끄기 → 행 config 가 축자로 복귀(재시작 필요).
+- 내부 오류는 모두 fail-open: 감사 기록 후 호스트 구현에 위임.
+
+`/ctx-compact status` 의 `band:` 줄이 현재 모드와 세 워터마크를 보여주고, `last route=takeover-*` 가 마지막 실행 주체를 알려줍니다.
+
+## lean 등가 계층: 프롬프트를 더하지 않는 이유, PTC를 강제하지 않는 이유
+
+> 한 줄: 절약 프로필에 lean-v3와 같은 종류의 고정 비용 절감을 줍니다. **프롬프트를 한 줄도 더하지 않고**, **PTC도 강제하지 않습니다**. 호스트가 이미 제공하는 메커니즘만 씁니다.
+
+**키**: `leanSurface`(`auto`|`on`|`off`) / `leanPromptFree` / `leanToolDeny`(0..16개) / `leanCompactRatio`(0.15..0.40) / `leanCompactImmediate` / `leanNoPtc`.
+
+### 메커니즘별 대조(채택 / 불채택)
+
+| lean-v3 메커니즘 | 이 플러그인 | 결정 |
+|---|---|---|
+| 13개 행동 규율(프롬프트 추가) | 자체 상주 안내 2개 | **반전**: 자체 2개를 0으로, 추가 없음 |
+| 조기 압축 `thresholdRatio 0.25` / `retainTokens 20000` | 호스트 `0.8` / `65536` 상속 | **채택**(절약 임계값) |
+| 도구 출력 절단 8192 / 4096+1024 | reducers + TailTrim(더 강함) | 재사용, 변경 없음 |
+| 저빈도 플러그인 6개 중지(고정 schema 절감) | 없음 | **이 계층의 핵심**: `tools.restrict({deny})` |
+| `time-context` / `tool-schedule` 제거 | 히스토리 측에서 커버 | 재사용 |
+| skill catalog 설명 절단 | 없음 | README가 호스트 키를 안내(재구현 안 함) |
+| PTC 도구 접기(`run_code`만) | 없음 | **불채택**(PTC 비강제), 반대 방향 단언 있음 |
+| 접두사 캐시 안정화 | `prefixPolicy` / `cache-strict` | 재사용 |
+
+### 임계값 표(lean-v3와 동일 형태)
+
+`trigger = floor(W × leanCompactRatio(0.25))`; `retain = min(20000, max(trigger − 8192, floor(W × 0.08)))`; `W` 미상, `trigger ≥ pressure`, `trigger ≤ retain + 8192`이면 호스트로 위임.
+
+| W(출력 8192, 헤드룸 20000) | trigger | retain |
+|---|---|---|
+| 1,000,000 | 250,000 | 20,000 |
+| 512,000 | 128,000 | 20,000 |
+| 200,000 | 50,000 | 20,000 |
+| 128,000 | 32,000 | 20,000 |
+| 64,000 | 16,000 | 8,192 |
+
+### 프롬프트 비용과 롤백
+
+- `leanPromptFree`: `tool:context-compression-retrieve`와 `tool:context-compression-shallow`를 등록하지 않고, 262자 PTC 주석도 모든 설명에서 사라집니다. 도구 자체는 호출 가능합니다.
+- `leanNoPtc`: `presentAs`를 호출하지 않습니다. PTC 배포는 호스트 표현을 유지합니다.
+- **약속 축소**: 행 config가 이전과 글자 단위로 같은 것은 `digestEnabled=false` **그리고 lean 미적용**일 때뿐입니다. lean 적용 시 `thresholdRatio` + `headroomTokens` + `retainRatio: 0.2`를 포함합니다(`retainTokens`는 쓰지 않습니다: 고정 20k 꼬리는 작은 창에서 호스트 spec 해석이 예외를 던집니다).
+- 롤백: `leanSurface='off'`는 다음 조립에서 프롬프트/도구 표면을 즉시 복귀, 행 config는 재시작 필요.
+- `/ctx-lean status`는 `profile=… lean=… ratio=… retain=… denied=축소/요청 promptfree=… ptc=untouched`를 출력합니다.

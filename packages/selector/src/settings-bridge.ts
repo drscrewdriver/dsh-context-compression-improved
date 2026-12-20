@@ -18,6 +18,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, ContextCompressionSettingsSchema } from './runtime/config.ts'
 import { detectHostGeneration, noteResolvedSettingsService, compatLog } from './compat/host-generation.ts'
 import { acquireSettingsLease, type LeaseFace } from './compat/settings-lease.ts'
+import { decodeSedimentSettings } from './profiles.ts'
+import { profileForSession } from './runtime/digest/runtime.ts'
+import { resolveLeanView } from './runtime/lean/active.ts'
 
 const ENTRY_ID = 'context-compression-improved-bundle'
 
@@ -96,7 +99,18 @@ export function wireSettingsBridge(ctx: Context): void {
 
 	const handleGet = (_req: unknown, res: unknown): void => {
 		const doc = readDoc()
-		jsonResponse(res, 200, { ok: true, doc: doc ?? null, generation })
+		// Lean tier view: `auto` depends on the resolved profile, which the client
+		// cannot know, so the answer is computed here instead of guessed there.
+		// A malformed section yields `null`, never a fabricated "on".
+		const lean = (() => {
+			try {
+				const sediment = decodeSedimentSettings((doc as { sediment?: unknown } | undefined)?.sediment)
+				return resolveLeanView(sediment, profileForSession(undefined))
+			} catch {
+				return null
+			}
+		})()
+		jsonResponse(res, 200, { ok: true, doc: doc ?? null, generation, lean })
 	}
 
 	const handlePost = (req: unknown, res: unknown): void => {

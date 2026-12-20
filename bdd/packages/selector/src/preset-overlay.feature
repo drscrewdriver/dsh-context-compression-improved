@@ -5,7 +5,7 @@
 # @bdd-anchor: PresetOverlayMetadataIo
 # @bdd-anchor: PresetOverlayInstallation
 # @bdd-anchor: standingStampMsAtWindow
-# @bdd-hash: aff1bc99f295
+# @bdd-hash: 0581b3b8eefa
 
 Feature: preset-overlay
   作为本仓维护者

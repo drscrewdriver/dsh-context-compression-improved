@@ -371,6 +371,27 @@ let readMonitorPanelEnabled = (): boolean => monitorPanelEnabledCache
         () => scope.set('monitorPanel', { enabled }),
         settings => settings.monitorPanel?.enabled === enabled,
       ),
+      // Group F (plan cci-breakpoint-hot-compression phase 4): the digest
+      // master switch and the eleven takeover keys share ONE path-addressed
+      // write, so the row the switch swaps in can never be half-configured and
+      // no sibling knob (foldMode/denoise/segment) is erased by the patch.
+      saveSedimentPatch: patch => {
+        const entries = Object.entries(patch)
+        if (entries.length === 0) return Promise.resolve()
+        const ops = entries.map(([key, value]) => ({
+          path: ['sediment', key] as Array<string>,
+          op: 'set' as const,
+          value,
+        }))
+        const current = scope.getSnapshot().value?.sediment
+        return writeAndConfirm(
+          () => scope.mutate?.(ops) ?? scope.set('sediment', { ...(current ?? { enabled: false }), ...patch }),
+          settings => entries.every(([key, value]) => {
+            const section = settings.sediment as unknown as Record<string, unknown> | undefined
+            return section?.[key] === value
+          }),
+        )
+      },
       savePresetOptions: options => {
         // Path-addressed so one field write cannot delete its siblings: the
         // previous whole-section set erased estimatorMode (and every other

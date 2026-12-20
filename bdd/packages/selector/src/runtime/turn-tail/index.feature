@@ -3,9 +3,9 @@
 # @bdd-anchor: TurnTailNoiseSettings
 # @bdd-anchor: TurnTailDeps
 # @bdd-anchor: TurnTailOutcome
+# @bdd-anchor: noiseRules
 # @bdd-anchor: HumanUserMessage
-# @bdd-anchor: isHumanUser
-# @bdd-hash: c806b0529786
+# @bdd-hash: 21d44d187952
 
 Feature: runtime/turn-tail/index
   作为本仓维护者
@@ -14,7 +14,7 @@ Feature: runtime/turn-tail/index
 
   Scenario: 【现状】runtime/turn-tail/index 的导出面与锚点一致
     Given 源码文件 "packages/selector/src/runtime/turn-tail/index.ts" 存在于当前工作树
-    And 其导出面包含 `TurnTailSession`、`TurnTailNoiseSettings`、`TurnTailDeps`、`TurnTailOutcome`、`HumanUserMessage`、`isHumanUser`
+    And 其导出面包含 `TurnTailSession`、`TurnTailNoiseSettings`、`TurnTailDeps`、`TurnTailOutcome`、`noiseRules`、`HumanUserMessage`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/packages/selector/src/runtime/turn-tail/index.feature 的锚点与源码导出一一对应
 

@@ -29,6 +29,10 @@ import { SettingsProfiles } from './settings-profiles.tsx'
 import { SettingsThreshold } from './settings-threshold.tsx'
 import { SettingsCapabilities } from './settings-capabilities.tsx'
 import { SettingsRouting } from './settings-routing.tsx'
+import { SettingsTakeover, type TakeoverValues } from './settings-takeover.tsx'
+import { SettingsLean, type LeanValues } from './settings-lean.tsx'
+import { SettingsSegment, type SegmentValues } from './settings-segment.tsx'
+import { LEAN_FALLBACKS, SEGMENT_FALLBACKS, TAKEOVER_FALLBACKS } from '../profiles.ts'
 import { SavingsCard } from './savings-card'
 import { GuidePanel, GuideRestartButton, guideSteps, isGuideSkipped } from './guide.tsx'
 import { CCI_GUIDE_STEPS } from './guide-steps.ts'
@@ -80,7 +84,7 @@ export function IntentSummaryRetiredNotice({ t }: { t: (key: ContextCompressionL
 
 export function SettingsCompressionProfileControls({
   useCompression, select, saveCustom, resetCustom, savePtcCustom, resetPtcCustom, saveAutoCompact,
-  saveCodeSkeleton, saveSediment, saveSedimentMode, saveForward, saveMonitorPanel,
+  saveCodeSkeleton, saveSediment, saveSedimentPatch, saveSedimentMode, saveForward, saveMonitorPanel,
   savePresetOptions, t,
 }: CompressionProfileSelectorProps) {
   const state = useCompression(snapshot => snapshot)
@@ -136,6 +140,42 @@ export function SettingsCompressionProfileControls({
   }
   const threshold = state.value?.autoCompact?.thresholdPercent ?? AUTO_COMPACT_THRESHOLD_LIMITS.default
   const cardMerge = (state.value as { cardMerge?: { enabled?: boolean, mergeMaxCards?: number, mergeMinTokens?: number, mergeBreakEven?: number } } | undefined)?.cardMerge
+  // Group F values: the persisted takeover keys with the shipped defaults
+  // filled in, so the widget always edits a complete band (never `undefined`).
+  const lean: LeanValues = {
+    leanSurface: sediment?.leanSurface ?? LEAN_FALLBACKS.leanSurface,
+    leanPromptFree: sediment?.leanPromptFree ?? LEAN_FALLBACKS.leanPromptFree,
+    leanToolDeny: sediment?.leanToolDeny ?? [...LEAN_FALLBACKS.leanToolDeny],
+    leanCompactRatio: sediment?.leanCompactRatio ?? LEAN_FALLBACKS.leanCompactRatio,
+    leanCompactImmediate: sediment?.leanCompactImmediate ?? LEAN_FALLBACKS.leanCompactImmediate,
+    leanNoPtc: sediment?.leanNoPtc ?? LEAN_FALLBACKS.leanNoPtc,
+  }
+
+  const segment: SegmentValues = {
+    segmentPrecompute: sediment?.segmentPrecompute ?? SEGMENT_FALLBACKS.segmentPrecompute,
+    segmentApplyAt: sediment?.segmentApplyAt ?? SEGMENT_FALLBACKS.segmentApplyAt,
+    segmentTtlMs: sediment?.segmentTtlMs ?? SEGMENT_FALLBACKS.segmentTtlMs,
+    segmentCacheMax: sediment?.segmentCacheMax ?? SEGMENT_FALLBACKS.segmentCacheMax,
+    segmentDiskCache: sediment?.segmentDiskCache ?? SEGMENT_FALLBACKS.segmentDiskCache,
+    segmentMinTokens: sediment?.segmentMinTokens ?? SEGMENT_FALLBACKS.segmentMinTokens,
+    segmentCacheGate: sediment?.segmentCacheGate ?? SEGMENT_FALLBACKS.segmentCacheGate,
+    segmentMaxPerTurn: sediment?.segmentMaxPerTurn ?? SEGMENT_FALLBACKS.segmentMaxPerTurn,
+  }
+
+  const takeover: TakeoverValues = {
+    compactTakeover: sediment?.compactTakeover ?? TAKEOVER_FALLBACKS.compactTakeover,
+    compactTriggerTokens: sediment?.compactTriggerTokens ?? TAKEOVER_FALLBACKS.compactTriggerTokens,
+    compactUrgentTokens: sediment?.compactUrgentTokens ?? TAKEOVER_FALLBACKS.compactUrgentTokens,
+    compactUpgradeConfirmed: sediment?.compactUpgradeConfirmed ?? TAKEOVER_FALLBACKS.compactUpgradeConfirmed,
+    compactRetainTokens: sediment?.compactRetainTokens ?? TAKEOVER_FALLBACKS.compactRetainTokens,
+    compactHeadroomTokens: sediment?.compactHeadroomTokens ?? TAKEOVER_FALLBACKS.compactHeadroomTokens,
+    compactThresholdPercent: sediment?.compactThresholdPercent ?? TAKEOVER_FALLBACKS.compactThresholdPercent,
+    compactBoundarySnap: sediment?.compactBoundarySnap ?? TAKEOVER_FALLBACKS.compactBoundarySnap,
+    compactEarlyRequiresCoverage: sediment?.compactEarlyRequiresCoverage
+      ?? TAKEOVER_FALLBACKS.compactEarlyRequiresCoverage,
+    takeoverThrottleMs: sediment?.takeoverThrottleMs ?? TAKEOVER_FALLBACKS.takeoverThrottleMs,
+    takeoverMaxPerTurn: sediment?.takeoverMaxPerTurn ?? TAKEOVER_FALLBACKS.takeoverMaxPerTurn,
+  }
 
   return (
     <section className={css.settingsSection}>
@@ -231,6 +271,39 @@ export function SettingsCompressionProfileControls({
           <CustomPolicyEditor value={ptcDraft} disabled={busy} setValue={setPtcDraft}
             save={() => savePtcCustom(structuredClone(ptcDraft))} reset={resetPtcCustom} settle={settle} t={t} />
         )}
+      </SettingsGroup>
+      {/* F 组：全量压缩接管（digestEnabled 总开关 + 十一键），放在最后：
+          它只在 digest 打开后才改变行为，前面的 A–E 都是常规配置。 */}
+      <SettingsGroup title={t('group.takeover')} defaultOpen={false}>
+        <SettingsTakeover
+          digestEnabled={sediment?.digestEnabled === true}
+          values={takeover}
+          disabled={busy || !writable}
+          save={saveSedimentPatch}
+          settle={settle}
+          t={t}
+        />
+      </SettingsGroup>
+      {/* G 组：lean 等效层（节省档）。放在接管之后：它是与块四互斥的另一套触发政策。 */}
+      <SettingsGroup title={t('group.lean')} defaultOpen={false}>
+        <SettingsLean
+          values={lean}
+          disabled={busy || !writable}
+          save={saveSedimentPatch}
+          settle={settle}
+          t={t}
+        />
+      </SettingsGroup>
+      {/* H 组：断点预压缩的缓存/落卡参数（checklist S2）。放在最后：它是
+          块二那条管线的代价上界，容器开关关掉时其余字段都不生效。 */}
+      <SettingsGroup title={t('group.segment')} defaultOpen={false}>
+        <SettingsSegment
+          values={segment}
+          disabled={busy || !writable}
+          save={saveSedimentPatch}
+          settle={settle}
+          t={t}
+        />
       </SettingsGroup>
       {saveError === null ? null : <div className={css.error} role="alert">{saveError}</div>}
     </section>

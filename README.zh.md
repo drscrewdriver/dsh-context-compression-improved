@@ -315,3 +315,81 @@ pnpm verify:release
 ### 成本与因果取舍（开启前必读）
 
 逐 turn 摘要看不到整段上下文，跨 turn 的因果链（同一个 bug 追杀十轮）会比一次全量摘要弱。缓解：每块 prompt 带前后各一条消息做衔接，装配保留 turn 序号与 seq 区间。同时预摘要在每个 turn 都会消耗辅助 token；覆盖率门限意味着压缩装配不成时这笔投入是白花的。辅助端点不便宜就别开 `digestEnabled`。
+
+## 全量压缩接管：入口 / 触发带 / 保留边界 / 回退
+
+> 一句话：打开 `compactTakeover` 后，CCI 接管宿主的**全局**压缩触发。它**不是边车**——不新开压缩通道、不额外发模型调用、不改宿主 durable 路径，只把同一个 `compactIfNeeded` 的"何时压 / 压到哪"换成配置驱动的绝对带。
+
+### 三入口
+
+| 入口 | 决定什么 | 生效时机 |
+|---|---|---|
+| `digestEnabled` | 行 config 是否换成我们的压缩引擎（总开关） | 重启 |
+| `compactTakeover` | 何时压（绝对带 / 节流 / 每 turn 上限） | 即时 |
+| `/ctx-compact takeover on\|off` | 与设置页同源，写同一份 `sediment` 文档 | 即时（行 config 仍需重启） |
+
+### 触发带
+
+`pressure = W − 输出预留 − headroom(20000)`；只有 `W ≥ 400000` 且 `pressure ≥ trigger + 20000` 才谈绝对带。示例（输出预留 8192）：
+
+| W | pressure | 模式 | trigger | urgent |
+|---|---|---|---|---|
+| 1,000,000 | 971,808 | absolute | 350,000 | 400,000 |
+| 512,000 | 483,808 | absolute | 350,000 | 400,000 |
+| 400,000 | 371,808 | absolute | 350,000 | 371,808 |
+| 200,000 | 171,808 | ratio (Host 0.8 × W) | — | — |
+
+- `< trigger` → 返回 `null`，**不调宿主**（否则宿主会在 0.8×W 再压一次）。
+- `[trigger, urgent)` → 承压带：区间 digest 覆盖需 ≥ `digestCoverageMin`，否则等下一轮（`takeover-deferred`）。
+- `≥ urgent` → 强制压，忽略覆盖门；受 `takeoverThrottleMs`(15000) 与 `takeoverMaxPerTurn`(2) 约束。
+
+### 保留边界
+
+尾部保留 `compactRetainTokens`(20000)，并在 `±25%` 带宽内吸附到自然断点（少留 15000 / 多留 25000）；任何切点都必须通过 tool call/result 配对校验。行 config **刻意不写** `retainRatio`/`retainTokens`：小窗口写 `retainTokens` 会让宿主配置解析抛错。
+
+### 回退
+
+- 关 `compactTakeover` → 即时回宿主触发线，引擎逐字等于今天。
+- 关 `digestEnabled` → 行 config 逐字回落（需重启）。
+- 引擎内任何异常 fail-open：记录审计后委派宿主实现。
+
+`/ctx-compact status` 的 `band:` 行会显示当前模式与三水位，`last route=takeover-*` 说明上一次是谁压的。
+
+## lean 等效层：为什么没有提示词、为什么不强制 PTC
+
+> 一句话：节省档拿到 lean-v3 同类的固定开销削减，但**不加一句提示词**、**不强制 PTC**，只用宿主已经公开的机制。
+
+**配置键**：`leanSurface`（`auto`|`on`|`off`）/ `leanPromptFree` / `leanToolDeny`（0..16 名）/ `leanCompactRatio`（0.15..0.40）/ `leanCompactImmediate` / `leanNoPtc`。
+
+### lean-v3 机制对照（采纳 / 不采纳）
+
+| lean-v3 机制 | 本插件 | 处置 |
+|---|---|---|
+| 13 条行为纪律（加提示词） | 自有 2 段常驻引导 | **反向**：把自己那 2 段归零，不新增 |
+| 早压 `thresholdRatio 0.25` / `retainTokens 20000` | 继承宿主 `0.8` / `65536` | **采纳**为节省档阈值 |
+| 工具输出裁剪 8192 / 4096+1024 | reducers + TailTrim（更强） | 复用，不改 |
+| 停用 6 个低频插件（省固定 schema） | 无 | **本层核心**：`tools.restrict({deny})` |
+| 移除 `time-context` / `tool-schedule` | 历史侧已覆盖 | 复用 |
+| skill catalog 描述截断 | 无 | README 指路宿主键，不重造 |
+| PTC 工具面折叠（只留 `run_code`） | 无 | **不采纳**（不强制 PTC），并有反向断言 |
+| 前缀缓存稳定器 | `prefixPolicy` / `cache-strict` | 复用 |
+
+### 阈值表（与 lean-v3 同形）
+
+`trigger = floor(W × leanCompactRatio(0.25))`；`retain = min(20000, max(trigger − 8192, floor(W × 0.08)))`；`W` 未知、`trigger ≥ pressure`、`trigger ≤ retain + 8192` 时委派宿主。
+
+| W（输出 8192，头部预留 20000） | trigger | retain |
+|---|---|---|
+| 1,000,000 | 250,000 | 20,000 |
+| 512,000 | 128,000 | 20,000 |
+| 200,000 | 50,000 | 20,000 |
+| 128,000 | 32,000 | 20,000 |
+| 64,000 | 16,000 | 8,192 |
+
+### 提示词开销与回退
+
+- `leanPromptFree`：不注册 `tool:context-compression-retrieve` 与 `tool:context-compression-shallow` 两段，且 262 字符的 PTC 注记从全部描述里消失；工具本身仍可调用。
+- `leanNoPtc`：从不调用 `presentAs` —— 部署本身是 PTC 时保持宿主选择。
+- **承诺收窄**：行配置与改动前逐字相同，只在 `digestEnabled=false` **且 lean 未生效**时成立；lean 生效时行 config 含 `thresholdRatio` + `headroomTokens` + `retainRatio: 0.2`（**不写 `retainTokens`**：探针证明固定 20k 尾部会让宿主的 spec 解析在小窗口抛错）。
+- 回退：`leanSurface='off'` 在下一次装配即时恢复提示词/工具面；行 config 需重启。
+- `/ctx-lean status` 输出 `profile=… lean=… ratio=… retain=… denied=已裁/请求 promptfree=… ptc=untouched`。

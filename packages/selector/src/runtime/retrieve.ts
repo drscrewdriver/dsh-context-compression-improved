@@ -37,7 +37,7 @@ import { resolveRecallTarget } from './retrieve-redirect.ts'
 import { getSavingsLedger } from './savings.ts'
 import { claimOffset } from './stats-sync.ts'
 import { viewToolResult } from '../compat/tool-result.ts'
-import { PTC_BINDING_NOTE, RUNTIME_TOOL_NAMES } from './tool-names.ts'
+import { PTC_BINDING_NOTE, RUNTIME_TOOL_NAMES, withPtcNote } from './tool-names.ts'
 
 export const name = 'context-compression-retrieve'
 export const inject = ['tools', 'systemPrompt']
@@ -131,13 +131,22 @@ export interface Selection {
   readonly clamped?: { readonly requested: number; readonly applied: number }
 }
 
+/** Install-time switches owned by the lean tier (plan F3/F5). */
+export interface RetrieveInstallOptions {
+  /** Lean `leanPromptFree`: register no `systemPrompt.section` at all. */
+  readonly promptFree?: boolean
+  /** Append `PTC_BINDING_NOTE` to the description (defaults to `!promptFree`). */
+  readonly ptcNote?: boolean
+}
+
 /**
  * Register the current-session recovery tool and its stable guidance.
  *
  * @param ctx Plugin context providing the tool registry and system prompt.
  * @param config Optional response, scan, and query bounds.
+ * @param options Lean-tier install switches (prompt-free / PTC note).
  */
-export function installContextCompressionRetrieve(ctx: Context, config: Config = {}): void {
+export function installContextCompressionRetrieve(ctx: Context, config: Config = {}, options: RetrieveInstallOptions = {}): void {
   const maxChars = resolvePositiveInteger('maxChars', config.maxChars, DEFAULT_MAX_CHARS)
   const maxScanChars = resolvePositiveInteger(
     'maxScanChars', config.maxScanChars, DEFAULT_MAX_SCAN_CHARS,
@@ -145,10 +154,16 @@ export function installContextCompressionRetrieve(ctx: Context, config: Config =
   const maxQueryChars = resolvePositiveInteger(
     'maxQueryChars', config.maxQueryChars, DEFAULT_MAX_QUERY_CHARS,
   )
-  ctx.systemPrompt.section({ name: 'tool:context-compression-retrieve', order: 114, text: PROMPT })
+  if (options.promptFree !== true) {
+    ctx.systemPrompt.section({ name: 'tool:context-compression-retrieve', order: 114, text: PROMPT })
+  }
+  const ptcNote = options.ptcNote ?? options.promptFree !== true
   ctx.tools.register(defineTool({
     name: RUNTIME_TOOL_NAMES.RETRIEVE,
-    description: `Recover exact content from one compacted tool result or TailTrim group using its current-session session:// reference. ${PTC_BINDING_NOTE}`,
+    description: withPtcNote(
+      'Recover exact content from one compacted tool result or TailTrim group using its current-session session:// reference.',
+      ptcNote,
+    ),
     parameters: {
       ref: { type: 'string', required: true, description: 'Exact session://<current-session-id>/event/<seq> or /tailtrim/<seq> reference from a placeholder.' },
       query: { type: 'string', description: 'Optional case-insensitive text to search for inside the original result. Several whitespace-separated terms fall back to a disclosed near-match when the exact phrase is absent.' },

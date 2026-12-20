@@ -1,8 +1,14 @@
 # Registro de mudanças
 
+## [Não publicado]
+
 > [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Français](CHANGELOG.fr.md) · [Deutsch](CHANGELOG.de.md) · [Italiano](CHANGELOG.it.md) · [Русский](CHANGELOG.ru.md) · [Español](CHANGELOG.es.md) · [Português](CHANGELOG.pt.md)
 
 Todas as mudanças notáveis são registradas neste arquivo. O projeto segue o versionamento semântico a partir de `0.1.0`.
+## 0.27.1 — 2026-12-20
+
+- Novos «assumir a compactação global» e «camada lean»: assume o gatilho global de compactação (faixas padrão 350000 / 400000 / retenção 20000, `compactTakeover=false` desligado por padrão); a camada lean compacta mais cedo na razão 0.25, corta a superfície de ferramentas e zera os prompts (`leanSurface='auto'` apenas no perfil economia). Toda configuração nova está desligada por padrão ou não muda o comportamento — **sem breaking**.
+
 
 ## 0.21.0-rc.2 - 2026-12-04 (versão preliminar)
 

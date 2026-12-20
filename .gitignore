@@ -17,5 +17,8 @@ release-artifacts/
 
 # cell-browser-e2e scratch cells (never ship)
 .cell-e2e/
+
+# local harness state (device ids; never ship)
+.local/
 .tmp/
 .gitnexus

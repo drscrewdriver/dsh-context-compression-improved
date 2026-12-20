@@ -3,7 +3,7 @@
 # @bdd-anchor: AssembleCompactionOptions
 # @bdd-anchor: assembleCompactionSummary
 # @bdd-anchor: ImprovedCompactionEngine
-# @bdd-hash: 3d1bc70a2ad6
+# @bdd-hash: fb8d43045995
 
 Feature: compaction
   作为本仓维护者

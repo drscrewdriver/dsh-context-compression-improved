@@ -5,7 +5,7 @@
 # @bdd-anchor: toolCallIdsOf
 # @bdd-anchor: sliceTurnEvents
 # @bdd-anchor: collectTurnMessages
-# @bdd-hash: f3704f65f6a5
+# @bdd-hash: a8cb8e0908d1
 
 Feature: runtime/digest/ingest
   作为本仓维护者

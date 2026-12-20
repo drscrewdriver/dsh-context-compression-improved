@@ -16,7 +16,11 @@ import { collectTurnMessages, type DigestEvent } from './ingest.ts'
 import {
   digestConfigFor,
   sessionSedimentFor,
+  setGlobalTakeoverConfig,
+  takeoverConfigFromSettings,
+  takeoverConfigFor,
 } from './runtime.ts'
+import { CONTEXT_COMPRESSION_SETTINGS_NAMESPACE } from '../config.ts'
 import { buildDigestAsk } from './scheduler.ts'
 import { digestStoreFor } from './store.ts'
 
@@ -152,6 +156,8 @@ export function buildSessionCommandPorts(ctx: Context, agent: unknown): SessionC
       lastTurn: () => lastTurnOf(events()),
       store,
       config,
+      takeover: () => takeoverConfigFor(sessionId),
+      saveTakeover: (enabled: boolean) => writeTakeover(ctx, enabled),
       requestCompact: async (mode: 'now' | 'auto') => {
         let engine: CompactionFace | undefined
         try {
@@ -180,6 +186,49 @@ export function buildSessionCommandPorts(ctx: Context, agent: unknown): SessionC
       config,
       ask: () => buildDigestAsk(ctx, sediment, config),
     },
+  }
+}
+
+/** The settings service face this plugin writes the document through. */
+interface SettingsHostLike {
+  get?: (ns: unknown) => unknown
+  describe?: () => Array<{ ns: unknown, value?: unknown }>
+  update?: (ns: unknown, value: unknown) => unknown
+}
+
+/** The compression document entry id the Host mirrors under `describe()`. */
+const BUNDLE_ENTRY_ID = 'context-compression-improved-bundle'
+
+/**
+ * Write ONE `compactTakeover` toggle into the same document the settings page
+ * uses, then refresh the in-memory policy so the change is effective now.
+ *
+ * The section is merged, never replaced: a whole-section write would erase
+ * every sibling knob (digest, denoise, fold endpoints). A host without a
+ * writable settings service still gets the in-memory policy — the reply then
+ * says the document was not written.
+ * @param ctx - host context.
+ * @param enabled - new `compactTakeover` value.
+ * @returns whether the document was actually written.
+ */
+function writeTakeover(ctx: Context, enabled: boolean): boolean {
+  const host = ctx.get('settings') as SettingsHostLike | undefined
+  if (host === undefined) {
+    setGlobalTakeoverConfig({ ...takeoverConfigFor(undefined), enabled })
+    return false
+  }
+  const current = (host.describe?.().find(entry => String(entry.ns) === BUNDLE_ENTRY_ID)?.value
+    ?? host.get?.(CONTEXT_COMPRESSION_SETTINGS_NAMESPACE)) as { readonly sediment?: Record<string, unknown> } | undefined
+  const sediment = { ...(current?.sediment ?? {}), compactTakeover: enabled }
+  const next = { ...(current ?? {}), sediment }
+  // Effective immediately, before/without persistence.
+  setGlobalTakeoverConfig(takeoverConfigFromSettings(sediment as never))
+  if (typeof host.update !== 'function') return false
+  try {
+    host.update(CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, next)
+    return true
+  } catch {
+    return false
   }
 }
 

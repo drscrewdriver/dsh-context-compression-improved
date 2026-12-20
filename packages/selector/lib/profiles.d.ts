@@ -120,6 +120,12 @@ interface SedimentSettings {
   noiseProgressNotice?: boolean;
   /** How many newest protocol reminders stay verbatim. */
   noiseKeepRecentNotices?: number;
+  /** Fold historical `runtime-context` snapshots (plan cci-breakpoint-hot-compression §三). */
+  noiseRuntimeContext?: boolean;
+  /** How many newest runtime-context snapshots stay verbatim (0..3). */
+  noiseKeepRecentRuntimeContext?: number;
+  /** Fold historical progress-board injections (default false). */
+  noiseProgressBoard?: boolean;
   /** Fold narrative channel (Phase 4); '' keeps narrative tier 2 inert. */
   foldMode?: '' | 'host' | 'direct';
   foldBaseUrl?: string;
@@ -144,6 +150,33 @@ interface SedimentSettings {
   denoiseChunkTokens?: number;
   denoiseMaxChunks?: number;
   denoiseReasoningTokens?: number;
+  /** Breakpoint segment cards (plan cci-breakpoint-hot-compression, phase 2). */
+  segmentPrecompute?: boolean;
+  segmentApplyAt?: 'turn-end' | 'pre-step' | 'off';
+  segmentTtlMs?: number;
+  segmentCacheMax?: number;
+  segmentDiskCache?: boolean;
+  segmentMinTokens?: number;
+  segmentCacheGate?: 'strict' | 'off';
+  segmentMaxPerTurn?: number;
+  segmentAnchorKinds?: readonly ('failure' | 'user' | 'write' | 'stub')[];
+  compactTakeover?: boolean;
+  compactTriggerTokens?: number;
+  compactUrgentTokens?: number;
+  compactUpgradeConfirmed?: boolean;
+  compactRetainTokens?: number;
+  compactHeadroomTokens?: number;
+  compactThresholdPercent?: number | null;
+  compactBoundarySnap?: 'natural' | 'round' | 'off';
+  compactEarlyRequiresCoverage?: boolean;
+  takeoverThrottleMs?: number;
+  takeoverMaxPerTurn?: number;
+  leanSurface?: 'auto' | 'on' | 'off';
+  leanPromptFree?: boolean;
+  leanToolDeny?: readonly string[];
+  leanCompactRatio?: number;
+  leanCompactImmediate?: boolean;
+  leanNoPtc?: boolean;
 }
 /** Browser-safe mirror of the runtime presetOptions section. */
 interface PresetOptionsSettings {

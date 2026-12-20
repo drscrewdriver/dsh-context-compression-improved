@@ -134,11 +134,29 @@ describe('assembly', () => {
 })
 
 describe('compaction engine seam', () => {
-  it('overrides exactly one member', () => {
-    const own = Object.getOwnPropertyNames(ImprovedCompactionEngine.prototype)
-    expect(own.sort()).toEqual(['constructor', 'summarize', 'summarizeForceLive'])
-    // The three abstract methods stay inherited, untouched.
-    const inherited = ['compactIfNeeded', 'compactRegion', 'compactNow']
+  it('overrides exactly the two intended members', () => {
+    // `summarize` is the documented Host extension point; `compactIfNeeded` is
+    // the second, deliberately added by the global-compaction takeover
+    // (plan cci-breakpoint-hot-compression task_41). Every other own property is
+    // a private seam and must stay in this allowlist — an accidental override of
+    // `compactRegion`/`compactNow` would change the durable path itself.
+    const own = Object.getOwnPropertyNames(ImprovedCompactionEngine.prototype).sort()
+    expect(own).toEqual([
+      'compactIfNeeded',
+      'constructor',
+      'delegateToHost',
+      'emitTakeoverAudit',
+      'pairingBalancedAfter',
+      'pairingBalancedBefore',
+      'prunerService',
+      'recordIdleTakeover',
+      'resolveTakeover',
+      'runTakeover',
+      'summarize',
+      'summarizeForceLive',
+      'takeoverWindow',
+    ])
+    const inherited = ['compactRegion', 'compactNow']
     for (const name of inherited) {
       expect(Object.hasOwn(ImprovedCompactionEngine.prototype, name)).toBe(false)
     }

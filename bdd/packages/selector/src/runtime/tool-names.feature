@@ -3,7 +3,8 @@
 # @bdd-anchor: RuntimeToolName
 # @bdd-anchor: CODE_MODE_OMNIBUS_TOOL_NAMES
 # @bdd-anchor: PTC_BINDING_NOTE
-# @bdd-hash: 0963b60bfe73
+# @bdd-anchor: withPtcNote
+# @bdd-hash: 01cd51cdc13a
 
 Feature: runtime/tool-names
   作为本仓维护者
@@ -12,7 +13,7 @@ Feature: runtime/tool-names
 
   Scenario: 【现状】runtime/tool-names 的导出面与锚点一致
     Given 源码文件 "packages/selector/src/runtime/tool-names.ts" 存在于当前工作树
-    And 其导出面包含 `RUNTIME_TOOL_NAMES`、`RuntimeToolName`、`CODE_MODE_OMNIBUS_TOOL_NAMES`、`PTC_BINDING_NOTE`
+    And 其导出面包含 `RUNTIME_TOOL_NAMES`、`RuntimeToolName`、`CODE_MODE_OMNIBUS_TOOL_NAMES`、`PTC_BINDING_NOTE`、`withPtcNote`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/packages/selector/src/runtime/tool-names.feature 的锚点与源码导出一一对应
 

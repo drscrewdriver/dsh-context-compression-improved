@@ -5,7 +5,7 @@
 # @bdd-anchor: parseCompactCommandArgs
 # @bdd-anchor: CompactCommandDeps
 # @bdd-anchor: planTurn
-# @bdd-hash: fc35b4dd019f
+# @bdd-hash: 6038b3071a03
 
 Feature: runtime/compact-command
   作为本仓维护者

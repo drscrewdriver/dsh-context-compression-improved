@@ -1,6 +1,5 @@
-import { n as viewToolResult, s as sessionEvents } from "./tool-result.js";
-import { r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
-import { $ as PRUNE_MARKER, G as digestKey, K as digestMessagesTokens, U as estimateTokens, b as pathFromArgs, nt as codePointLength, q as estimateTextTokens, t as digestStoreFor, tt as charsToTokens, w as isReadToolName, x as readRangeFromArgs } from "./store.js";
+import { c as RUNTIME_TOOL_NAMES, d as sessionEvents, n as viewToolResult } from "./tool-result.js";
+import { Et as codePointLength, M as classifyToolResult, St as PRUNE_MARKER, Tt as charsToTokens, W as isReadToolName, i as digestStoreFor, n as digestMessagesTokens, r as estimateTextTokens, t as digestKey } from "./types.js";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -2076,7 +2075,7 @@ function dedupePlaceholder(entry, originalChars) {
 }
 //#endregion
 //#region src/runtime/savings-projection.ts
-const EMPTY = Object.freeze({
+const EMPTY$1 = Object.freeze({
 	savings: [],
 	offsets: [],
 	registry: []
@@ -2168,7 +2167,7 @@ function computeDelta(bySeq, replacement, span, counter) {
 */
 function projectSavingsCore(input) {
 	const { events, surfaceNodes, counter } = input;
-	if (events.length === 0) return EMPTY;
+	if (events.length === 0) return EMPTY$1;
 	const bySeq = /* @__PURE__ */ new Map();
 	for (const event of events) bySeq.set(Number(event.seq), event);
 	const savings = [];
@@ -3384,165 +3383,6 @@ async function runStatsBackfillPass(options = {}) {
 		schedulerState.running = false;
 	}
 }
-const advisorStates = /* @__PURE__ */ new WeakMap();
-/**
-* The per-session advisor state, created on first touch.
-* @param session - the session to key the state on (by object identity).
-*/
-function getAdvisorState(session) {
-	let state = advisorStates.get(session);
-	if (state === void 0) {
-		state = {
-			todoVersion: void 0,
-			summary: void 0,
-			lastSummaryTurn: -1,
-			watermarkSeq: 0,
-			scores: /* @__PURE__ */ new Map(),
-			recertified: /* @__PURE__ */ new Map(),
-			failures: void 0,
-			inFlight: false,
-			lastDecay: void 0,
-			lastAdvice: void 0
-		};
-		advisorStates.set(session, state);
-	}
-	return state;
-}
-/**
-* Insert or refresh one score with LRU semantics: a re-touched seq moves to
-* the newest position, and the oldest entry is evicted once the map exceeds
-* {@link ADVISOR_SCORES_LIMIT}.
-*/
-function recordScore(state, seq, entry) {
-	state.scores.delete(seq);
-	state.scores.set(seq, entry);
-	if (state.scores.size > 64) {
-		const oldest = state.scores.keys().next();
-		if (oldest.done !== true) state.scores.delete(oldest.value);
-	}
-}
-/**
-* Mark one seq as LLM-recertified low relevance (a suggestion for later
-* history-aggressiveness decisions, consumed by nothing in this round).
-* Bounded at {@link ADVISOR_RECERTIFIED_LIMIT} with the same LRU eviction.
-*/
-function recordRecertified(state, seq, turn) {
-	state.recertified.delete(seq);
-	state.recertified.set(seq, turn);
-	if (state.recertified.size > 64) {
-		const oldest = state.recertified.keys().next();
-		if (oldest.done !== true) state.recertified.delete(oldest.value);
-	}
-}
-/**
-* Drop every cached artifact that depends on the task semantics: a changed
-* todo version invalidates the summary and makes all eligible candidates
-* rescore-worthy (the watermark alone would otherwise hide them).
-*/
-function invalidateOnTaskChange(state, todoVersion) {
-	if (state.todoVersion === todoVersion) return false;
-	state.todoVersion = todoVersion;
-	state.summary = void 0;
-	state.lastSummaryTurn = -1;
-	return true;
-}
-//#endregion
-//#region src/runtime/digest/chunk.ts
-/**
-* Chunking: cut a turn into auxiliary-model-sized pieces WITHOUT splitting a
-* tool call from its result.
-*
-* A chunk is the unit one auxiliary call summarises. The pairing rule is hard:
-* an assistant message carrying `tool-call` blocks starts an atomic unit that
-* absorbs the tool results answering those calls; a unit is never divided.
-*
-* @module runtime/digest/chunk
-*/
-/**
-* Group messages into atomic units: an assistant message carrying tool calls
-* absorbs the tool results answering them. A unit is NEVER divided — that is
-* the hard pairing rule the denoise segmenter inherits (plan
-* cci-segment-denoise: segments are cut on unit boundaries, never inside one).
-* @param messages - one turn in surface order.
-* @returns the units in order.
-*/
-function atomicUnits(messages) {
-	const units = [];
-	let index = 0;
-	while (index < messages.length) {
-		const head = messages[index];
-		if (head === void 0) {
-			index += 1;
-			continue;
-		}
-		const group = [head];
-		index += 1;
-		const callIds = new Set(head.toolCallIds ?? []);
-		while (index < messages.length && callIds.size > 0) {
-			const next = messages[index];
-			if (next === void 0 || next.role !== "tool" || next.toolCallId === void 0) break;
-			if (!callIds.has(next.toolCallId)) break;
-			group.push(next);
-			index += 1;
-		}
-		units.push({
-			messages: group,
-			tokens: digestMessagesTokens(group)
-		});
-	}
-	return units;
-}
-/**
-* Split one turn into at most `maxChunks` chunks of at most `maxTokens` each.
-* @param messages - one denoised turn in surface order.
-* @param options - token budget per chunk and the chunk count ceiling.
-* @returns chunks; an indivisible over-budget unit becomes its own `oversize` chunk.
-*/
-function chunkTurnMessages(messages, options) {
-	const maxTokens = Math.max(1, options.maxTokens);
-	const maxChunks = Math.max(1, options.maxChunks);
-	const chunks = [];
-	for (const unit of atomicUnits(messages)) {
-		const last = chunks[chunks.length - 1];
-		if (last !== void 0 && !last.oversize && last.tokens + unit.tokens <= maxTokens && last !== void 0) {
-			last.messages.push(...unit.messages);
-			last.tokens += unit.tokens;
-			continue;
-		}
-		chunks.push({
-			messages: [...unit.messages],
-			tokens: unit.tokens,
-			oversize: unit.tokens > maxTokens
-		});
-	}
-	while (chunks.length > maxChunks) {
-		let bestIndex = 0;
-		let bestCost = Number.POSITIVE_INFINITY;
-		for (let index = 0; index + 1 < chunks.length; index += 1) {
-			const left = chunks[index];
-			const right = chunks[index + 1];
-			if (left === void 0 || right === void 0) continue;
-			const cost = left.tokens + right.tokens;
-			if (cost < bestCost) {
-				bestCost = cost;
-				bestIndex = index;
-			}
-		}
-		const left = chunks[bestIndex];
-		const right = chunks[bestIndex + 1];
-		if (left === void 0 || right === void 0) break;
-		left.messages.push(...right.messages);
-		left.tokens += right.tokens;
-		left.oversize = left.tokens > maxTokens;
-		chunks.splice(bestIndex + 1, 1);
-	}
-	return chunks.map((chunk, index) => ({
-		index,
-		messages: chunk.messages,
-		tokens: chunk.tokens,
-		oversize: chunk.oversize
-	}));
-}
 //#endregion
 //#region src/runtime/tokenpilot/sidechannel.ts
 /** One bound side channel. `ask` resolves `undefined` on ANY failure. */
@@ -3809,180 +3649,101 @@ var FoldRouter = class {
 	}
 };
 //#endregion
-//#region src/runtime/turn-tail/noise.ts
+//#region src/runtime/digest/chunk.ts
 /**
-* Turn-tail pre-processing noise rules (plan turntail-fix, spec B).
+* Chunking: cut a turn into auxiliary-model-sized pieces WITHOUT splitting a
+* tool call from its result.
 *
-* The turn-tail pass excludes CROSS-TURN accumulated noise before the card is
-* built — the same place and the same way historical file reads are excluded:
+* A chunk is the unit one auxiliary call summarises. The pairing rule is hard:
+* an assistant message carrying `tool-call` blocks starts an atomic unit that
+* absorbs the tool results answering those calls; a unit is never divided.
 *
-*   1. `superseded-read` — an older read of a path that a later read on the
-*      surface already superseded;
-*   2. `progress-notice` — the progress-union protocol reminder injected once
-*      per turn while its board is off (883 chars / ~347 tok each; a real
-*      session held 7 of them at once, 2.4k tok, until native compaction ate
-*      them wholesale).
-*
-* A rule selects whole events, the plan merges contiguous seqs into one
-* replacement range per run, and the card assembly skips every excluded seq.
-* Only events that are CURRENT surface nodes are selectable: a replacement can
-* only shadow what the surface still holds.
-*
-* @module runtime/turn-tail/noise
+* @module runtime/digest/chunk
 */
-/** The exact provenance triple of a progress-union protocol reminder (B2). */
-function matchesProgressNotice(event) {
-	if (event.type !== "user/message") return false;
-	const source = event.source;
-	return source?.kind === "plugin:dsh-progress-union" && source.form === "notice" && source.summary === "任务进度上报协议";
-}
-/** Historical progress-union reminders, newest `keepRecent` kept (B3, default 1). */
-function progressNoticeRule(keepRecent = 1) {
-	return {
-		id: "progress-notice",
-		label: "[progress-notice 已折叠]",
-		keepRecent,
-		select: (events) => events.filter(matchesProgressNotice)
-	};
-}
-function readCandidates(events) {
-	const out = [];
-	for (const event of events) {
-		if (event.type !== "tool/result" || !isReadToolName(event.toolName ?? "")) continue;
-		const path = pathFromArgs(event.argsJson);
-		if (path === void 0) continue;
-		const range = readRangeFromArgs(event.argsJson);
-		out.push({
-			event,
-			...range === void 0 ? {} : { range },
-			path
+/**
+* Group messages into atomic units: an assistant message carrying tool calls
+* absorbs the tool results answering them. A unit is NEVER divided — that is
+* the hard pairing rule the denoise segmenter inherits (plan
+* cci-segment-denoise: segments are cut on unit boundaries, never inside one).
+* @param messages - one turn in surface order.
+* @returns the units in order.
+*/
+function atomicUnits(messages) {
+	const units = [];
+	let index = 0;
+	while (index < messages.length) {
+		const head = messages[index];
+		if (head === void 0) {
+			index += 1;
+			continue;
+		}
+		const group = [head];
+		index += 1;
+		const callIds = new Set(head.toolCallIds ?? []);
+		while (index < messages.length && callIds.size > 0) {
+			const next = messages[index];
+			if (next === void 0 || next.role !== "tool" || next.toolCallId === void 0) break;
+			if (!callIds.has(next.toolCallId)) break;
+			group.push(next);
+			index += 1;
+		}
+		units.push({
+			messages: group,
+			tokens: digestMessagesTokens(group)
 		});
 	}
-	return out;
+	return units;
 }
 /**
-* Whether a later read on the same path already superseded this one — the
-* shared predicate the historical-read aging path and this rule both use.
+* Split one turn into at most `maxChunks` chunks of at most `maxTokens` each.
+* @param messages - one denoised turn in surface order.
+* @param options - token budget per chunk and the chunk count ceiling.
+* @returns chunks; an indivisible over-budget unit becomes its own `oversize` chunk.
 */
-function isSupersededRead(candidate, laterReads) {
-	for (const later of laterReads) {
-		if (later.path !== candidate.path) continue;
-		if (later.range === void 0) return true;
-		if (candidate.range === void 0) continue;
-		const aOffset = candidate.range.offset ?? 0;
-		const aLimit = candidate.range.limit;
-		if (aLimit === void 0) continue;
-		const bOffset = later.range.offset ?? 0;
-		const bLimit = later.range.limit;
-		if (bOffset <= aOffset && (bLimit === void 0 || bOffset + bLimit >= aOffset + aLimit)) return true;
+function chunkTurnMessages(messages, options) {
+	const maxTokens = Math.max(1, options.maxTokens);
+	const maxChunks = Math.max(1, options.maxChunks);
+	const chunks = [];
+	for (const unit of atomicUnits(messages)) {
+		const last = chunks[chunks.length - 1];
+		if (last !== void 0 && !last.oversize && last.tokens + unit.tokens <= maxTokens && last !== void 0) {
+			last.messages.push(...unit.messages);
+			last.tokens += unit.tokens;
+			continue;
+		}
+		chunks.push({
+			messages: [...unit.messages],
+			tokens: unit.tokens,
+			oversize: unit.tokens > maxTokens
+		});
 	}
-	return false;
-}
-/** Historical file reads superseded by a later read of the same path. */
-function supersededReadRule(keepRecent = 0) {
-	return {
-		id: "superseded-read",
-		label: "[superseded-read 已折叠]",
-		keepRecent,
-		select: (events) => {
-			const candidates = readCandidates(events);
-			const selected = [];
-			for (let index = 0; index < candidates.length; index += 1) {
-				const candidate = candidates[index];
-				if (candidate === void 0) continue;
-				if (isSupersededRead(candidate, candidates.slice(index + 1))) selected.push(candidate.event);
+	while (chunks.length > maxChunks) {
+		let bestIndex = 0;
+		let bestCost = Number.POSITIVE_INFINITY;
+		for (let index = 0; index + 1 < chunks.length; index += 1) {
+			const left = chunks[index];
+			const right = chunks[index + 1];
+			if (left === void 0 || right === void 0) continue;
+			const cost = left.tokens + right.tokens;
+			if (cost < bestCost) {
+				bestCost = cost;
+				bestIndex = index;
 			}
-			return selected;
 		}
-	};
-}
-/** Merge an ascending seq list into contiguous runs. */
-function contiguousRuns(seqs) {
-	const runs = [];
-	for (const seq of [...seqs].sort((a, b) => a - b)) {
-		const last = runs[runs.length - 1];
-		const previous = last?.[last.length - 1];
-		if (last !== void 0 && previous !== void 0 && seq === previous + 1) last.push(seq);
-		else runs.push([seq]);
+		const left = chunks[bestIndex];
+		const right = chunks[bestIndex + 1];
+		if (left === void 0 || right === void 0) break;
+		left.messages.push(...right.messages);
+		left.tokens += right.tokens;
+		left.oversize = left.tokens > maxTokens;
+		chunks.splice(bestIndex + 1, 1);
 	}
-	return runs;
-}
-/**
-* Collect the noise plan for one turn. Only current surface nodes are
-* selectable; `keepRecent` drops the newest selected events per rule.
-*/
-function collectNoise(scan, _turn, rules) {
-	const onSurface = new Set(scan.surfaceSeqs);
-	const bySeq = /* @__PURE__ */ new Map();
-	for (const event of scan.events) if (onSurface.has(event.seq)) bySeq.set(event.seq, event);
-	const visible = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
-	const excludedSeqs = /* @__PURE__ */ new Set();
-	const hits = [];
-	let tokens = 0;
-	for (const rule of rules) {
-		const selected = [...rule.select(visible)].filter((event) => onSurface.has(event.seq)).sort((a, b) => a.seq - b.seq);
-		const keep = Math.max(0, rule.keepRecent);
-		const foldable = keep === 0 ? selected : selected.slice(0, Math.max(0, selected.length - keep));
-		for (const run of contiguousRuns(foldable.map((event) => event.seq))) {
-			const runTokens = run.map((seq) => bySeq.get(seq)).filter((event) => event !== void 0).reduce((sum, event) => sum + estimateTokens(event.text ?? ""), 0);
-			const first = run[0];
-			const last = run[run.length - 1];
-			if (first === void 0 || last === void 0) continue;
-			hits.push({
-				rule: rule.id,
-				seqs: run,
-				start: first,
-				end: last,
-				tokens: runTokens,
-				label: rule.label
-			});
-			for (const seq of run) excludedSeqs.add(seq);
-			tokens += runTokens;
-		}
-	}
-	return {
-		hits,
-		excludedSeqs,
-		tokens,
-		rules: rules.map((rule) => rule.id)
-	};
-}
-/**
-* Shared tool-result classifier: the turn-tail noise rules and the per-turn
-* digest pre-processing both decide "is this body worth keeping verbatim"
-* through this one function, so the two seams can never drift.
-* @param toolName - name of the tool that produced the result.
-* @param text - the result body.
-* @param options - turn-local context: a later read of the same path, and the
-* bulk threshold (defaults to {@link DIGEST_BULK_READ_TOKENS}).
-* @returns whether the body is noise, plus the exact size that must survive.
-*/
-function classifyToolResult(toolName, text, options = {}) {
-	const lines = text === "" ? 0 : text.split("\n").length;
-	const tokens = estimateTokens(text);
-	const base = {
-		lines,
-		tokens,
-		...options.path === void 0 ? {} : { path: options.path }
-	};
-	if (!isReadToolName(toolName)) return {
-		noise: false,
-		...base
-	};
-	if (options.superseded === true) return {
-		noise: true,
-		reason: "superseded-read",
-		...base
-	};
-	if (tokens >= (options.bulkTokens ?? 1200)) return {
-		noise: true,
-		reason: "bulk-read",
-		...base
-	};
-	return {
-		noise: false,
-		...base
-	};
+	return chunks.map((chunk, index) => ({
+		index,
+		messages: chunk.messages,
+		tokens: chunk.tokens,
+		oversize: chunk.oversize
+	}));
 }
 //#endregion
 //#region src/runtime/digest/denoise.ts
@@ -4426,6 +4187,179 @@ function buildDigestAsk(ctx, sediment, config, route, sessionId) {
 	};
 }
 //#endregion
+//#region src/runtime/lean/surface.ts
+/** Session identity is all this module needs; `WeakMap` keys are objects. */
+const installed = /* @__PURE__ */ new WeakMap();
+/**
+* Id-keyed mirror for the status surface: `/ctx-lean status` holds an id, never
+* the session object. Cleaned in the same `dispose` that clears the WeakMap.
+*/
+const bySessionId = /* @__PURE__ */ new Map();
+/** `session.id`, when the session exposes one. */
+function sessionIdOf(session) {
+	const id = session.id;
+	return typeof id === "string" && id !== "" ? id : void 0;
+}
+/**
+* Install (or re-install) the deny list on one session's agent scope.
+*
+* Idempotent per session AND per list: asking twice with the same effective list
+* returns the existing handle without a second `restrict`. A changed list
+* replaces the previous masking, so an edited deny list takes effect without a
+* restart.
+* @param input - session, scoped tools face and the deny list.
+* @returns the handle describing what was actually trimmed.
+*/
+function installLeanSurface(input) {
+	const requested = dedupe(input.deny);
+	const existing = installed.get(input.session);
+	if (existing !== void 0 && !existing.disposed && sameList(existing.requested, requested)) return existing;
+	existing?.dispose();
+	const warn = input.warn ?? (() => {});
+	const trimmed = [];
+	const skipped = [];
+	const blocked = [];
+	const disposers = [];
+	for (const name of requested) {
+		if (input.tools.get(name) === void 0) {
+			skipped.push(name);
+			warn(`context-compression lean: unknown tool "${name}" skipped (restrict would reject it)`);
+			continue;
+		}
+		try {
+			disposers.push(input.tools.restrict({ deny: [name] }));
+			trimmed.push(name);
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			blocked.push(name);
+			warn(`context-compression lean: "${name}" cannot be trimmed (${reason})`);
+		}
+	}
+	let lifted = false;
+	const handle = {
+		requested,
+		trimmed,
+		skipped,
+		blocked,
+		get disposed() {
+			return lifted;
+		},
+		dispose() {
+			if (lifted) return;
+			lifted = true;
+			for (const dispose of disposers.reverse()) try {
+				dispose();
+			} catch {}
+			if (installed.get(input.session) === handle) installed.delete(input.session);
+			const id = sessionIdOf(input.session);
+			if (id !== void 0 && bySessionId.get(id) === handle) bySessionId.delete(id);
+		}
+	};
+	installed.set(input.session, handle);
+	const id = sessionIdOf(input.session);
+	if (id !== void 0) bySessionId.set(id, handle);
+	return handle;
+}
+/**
+* Lift the masking installed for one session (called from `session/disposed`).
+* @param session - the closing session.
+* @returns whether anything was lifted.
+*/
+function releaseLeanSurface(session) {
+	const handle = installed.get(session);
+	if (handle === void 0) return false;
+	handle.dispose();
+	return true;
+}
+/**
+* The live handle for one session id (the status surface's read path).
+* @param sessionId - session id.
+* @returns the handle, or undefined when nothing is masked.
+*/
+function leanSurfaceForId(sessionId) {
+	if (sessionId === void 0) return void 0;
+	const handle = bySessionId.get(sessionId);
+	return handle === void 0 || handle.disposed ? void 0 : handle;
+}
+/** Dedupe while preserving the user's order (stable status output). */
+function dedupe(names) {
+	const seen = /* @__PURE__ */ new Set();
+	const out = [];
+	for (const name of names) {
+		const cleaned = typeof name === "string" ? name.trim() : "";
+		if (cleaned === "" || seen.has(cleaned)) continue;
+		seen.add(cleaned);
+		out.push(cleaned);
+	}
+	return out;
+}
+/** Whether two lists agree in content and order. */
+function sameList(left, right) {
+	return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+const advisorStates = /* @__PURE__ */ new WeakMap();
+/**
+* The per-session advisor state, created on first touch.
+* @param session - the session to key the state on (by object identity).
+*/
+function getAdvisorState(session) {
+	let state = advisorStates.get(session);
+	if (state === void 0) {
+		state = {
+			todoVersion: void 0,
+			summary: void 0,
+			lastSummaryTurn: -1,
+			watermarkSeq: 0,
+			scores: /* @__PURE__ */ new Map(),
+			recertified: /* @__PURE__ */ new Map(),
+			failures: void 0,
+			inFlight: false,
+			lastDecay: void 0,
+			lastAdvice: void 0
+		};
+		advisorStates.set(session, state);
+	}
+	return state;
+}
+/**
+* Insert or refresh one score with LRU semantics: a re-touched seq moves to
+* the newest position, and the oldest entry is evicted once the map exceeds
+* {@link ADVISOR_SCORES_LIMIT}.
+*/
+function recordScore(state, seq, entry) {
+	state.scores.delete(seq);
+	state.scores.set(seq, entry);
+	if (state.scores.size > 64) {
+		const oldest = state.scores.keys().next();
+		if (oldest.done !== true) state.scores.delete(oldest.value);
+	}
+}
+/**
+* Mark one seq as LLM-recertified low relevance (a suggestion for later
+* history-aggressiveness decisions, consumed by nothing in this round).
+* Bounded at {@link ADVISOR_RECERTIFIED_LIMIT} with the same LRU eviction.
+*/
+function recordRecertified(state, seq, turn) {
+	state.recertified.delete(seq);
+	state.recertified.set(seq, turn);
+	if (state.recertified.size > 64) {
+		const oldest = state.recertified.keys().next();
+		if (oldest.done !== true) state.recertified.delete(oldest.value);
+	}
+}
+/**
+* Drop every cached artifact that depends on the task semantics: a changed
+* todo version invalidates the summary and makes all eligible candidates
+* rescore-worthy (the watermark alone would otherwise hide them).
+*/
+function invalidateOnTaskChange(state, todoVersion) {
+	if (state.todoVersion === todoVersion) return false;
+	state.todoVersion = todoVersion;
+	state.summary = void 0;
+	state.lastSummaryTurn = -1;
+	return true;
+}
+//#endregion
 //#region src/runtime/savings-integral.ts
 /** 采样时刻事件日志的最大绝对 seq;空日志(无从定键)返回 undefined。 */
 function latestEventSeq(session) {
@@ -4485,6 +4419,43 @@ function formatFemtoUnits(value) {
 	const whole = digits.slice(0, -15);
 	const fraction = digits.slice(-15).replace(/0+$/u, "");
 	return fraction.length === 0 ? whole : `${whole}.${fraction}`;
+}
+//#endregion
+//#region src/runtime/breakpoint/stats.ts
+const EMPTY = {
+	precomputed: 0,
+	hit: 0,
+	applied: 0,
+	expired: 0
+};
+const counters = /* @__PURE__ */ new Map();
+function bucket(sessionId) {
+	let entry = counters.get(sessionId);
+	if (entry === void 0) {
+		entry = { ...EMPTY };
+		counters.set(sessionId, entry);
+	}
+	return entry;
+}
+/** Add `by` to one counter (default 1). */
+function bumpSegmentCounter(sessionId, key, by = 1) {
+	if (!Number.isFinite(by) || by === 0) return;
+	bucket(sessionId)[key] += by;
+}
+/** Read one session's counters (zeros when the session never precomputed). */
+function segmentCounters(sessionId) {
+	const entry = counters.get(sessionId);
+	return entry === void 0 ? EMPTY : { ...entry };
+}
+/** Drop one session's counters (or all of them). */
+function clearSegmentCounters(sessionId) {
+	if (sessionId === void 0) counters.clear();
+	else counters.delete(sessionId);
+}
+/** One-line rendering for the command surface. */
+function formatSegmentCounters(sessionId) {
+	const entry = segmentCounters(sessionId);
+	return `segment: precomputed=${String(entry.precomputed)} hit=${String(entry.hit)} applied=${String(entry.applied)} expired=${String(entry.expired)} (session ${sessionId})`;
 }
 /** Storage directory resolver (lazy, creates if missing). */
 function getStagingDir$1() {
@@ -4605,4 +4576,4 @@ function enforceLimit(filePath) {
 	} catch {}
 }
 //#endregion
-export { flattenPlainText as $, getStatsBackfillStatus as A, getStatsActiveSessionId as B, chunkTurnMessages as C, setSedimentObservation as Ct, recordScore as D, resolveOfficialDeepSeekPrice as Dt, recordRecertified as E, priceOfficialDeepSeekUsage as Et, cancelPendingUsageFlushes as F, ensureStatsStore as G, scheduleUsageFlush as H, claimFromLand as I, resolveStatsDshHome as J, getStatsStore as K, claimOffset as L, kickStatsBackfillOnRouteHit as M, pauseStatsBackfill as N, configureStatsBackfillTrigger as O, getSavingsLedger as Ot, resumeStatsBackfill as P, dedupePlaceholder as Q, flushPendingUsageNow as R, atomicUnits as S, observeContextUsage as St, invalidateOnTaskChange as T, decimalRateNanoUnits as Tt, setStatsLivePathBusy as U, reclaimFromTailTrim as V, closeStatsStore as W, DedupeTable as X, projectSessionSavings as Y, dedupeHash as Z, supersededReadRule as _, deepSeekV4TokenizerForModel as _t, readCuts as a, onlyTextBlock as at, foldTier as b, estimateSavingsPricing as bt, buildDigestAsk as c, recoveryMarker as ct, releaseSessionDigests as d, unavailableCount as dt, measureForCompaction as et, scheduleTurnDigest as f, CAPACITY_PRESSURE_RATIO as ft, progressNoticeRule as g, decodeSessionLogBytes as gt, collectNoise as h, unavailableTokenCount as ht, countSedimentCuts as i, nativePruneContent as it, kickStatsBackfillOnDispose as j, discoverBackfillSessionLogs as k, digestQueueDepth as l, sameProviderMeasurementKey as lt, denoiseMessages as m, countExactCanonicalTextFields as mt, readTurnTailDecisions as n, countToolContent as nt, estimateIntegralMoney as o, onlyTextBlocks as ot, dedupeSameTurn as p, countOmittedLines as pt, statsPersistenceState as q, appendCut as r, emptyResult as rt, sampleIntegralBoundary as s, pressureCost as st, appendTurnTailDecision as t, officialRequestUsage as tt, digestSchedulerStats as u, summarize as ut, FoldRouter as v, buildMonitorSnapshot as vt, getAdvisorState as w, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as wt, SideChannel as x, mergeCompositionByComponent as xt, buildFoldPrompt as y, drsTotalsFragment as yt, flushUsageOnDispose as z };
+export { DedupeTable as $, SideChannel as A, resolveOfficialDeepSeekPrice as At, claimOffset as B, dedupeSameTurn as C, estimateSavingsPricing as Ct, FoldRouter as D, DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION as Dt, chunkTurnMessages as E, setSedimentObservation as Et, kickStatsBackfillOnRouteHit as F, scheduleUsageFlush as G, flushUsageOnDispose as H, pauseStatsBackfill as I, ensureStatsStore as J, setStatsLivePathBusy as K, resumeStatsBackfill as L, discoverBackfillSessionLogs as M, getStatsBackfillStatus as N, buildFoldPrompt as O, decimalRateNanoUnits as Ot, kickStatsBackfillOnDispose as P, projectSessionSavings as Q, cancelPendingUsageFlushes as R, scheduleTurnDigest as S, drsTotalsFragment as St, atomicUnits as T, observeContextUsage as Tt, getStatsActiveSessionId as U, flushPendingUsageNow as V, reclaimFromTailTrim as W, statsPersistenceState as X, getStatsStore as Y, resolveStatsDshHome as Z, releaseLeanSurface as _, countExactCanonicalTextFields as _t, readCuts as a, countToolContent as at, digestSchedulerStats as b, deepSeekV4TokenizerForModel as bt, formatSegmentCounters as c, onlyTextBlock as ct, getAdvisorState as d, recoveryMarker as dt, dedupeHash as et, invalidateOnTaskChange as f, sameProviderMeasurementKey as ft, leanSurfaceForId as g, countOmittedLines as gt, installLeanSurface as h, CAPACITY_PRESSURE_RATIO as ht, countSedimentCuts as i, officialRequestUsage as it, configureStatsBackfillTrigger as j, getSavingsLedger as jt, foldTier as k, priceOfficialDeepSeekUsage as kt, estimateIntegralMoney as l, onlyTextBlocks as lt, recordScore as m, unavailableCount as mt, readTurnTailDecisions as n, flattenPlainText as nt, bumpSegmentCounter as o, emptyResult as ot, recordRecertified as p, summarize as pt, closeStatsStore as q, appendCut as r, measureForCompaction as rt, clearSegmentCounters as s, nativePruneContent as st, appendTurnTailDecision as t, dedupePlaceholder as tt, sampleIntegralBoundary as u, pressureCost as ut, buildDigestAsk as v, unavailableTokenCount as vt, denoiseMessages as w, mergeCompositionByComponent as wt, releaseSessionDigests as x, buildMonitorSnapshot as xt, digestQueueDepth as y, decodeSessionLogBytes as yt, claimFromLand as z };

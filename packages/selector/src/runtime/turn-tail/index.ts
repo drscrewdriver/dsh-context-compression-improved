@@ -25,7 +25,9 @@ import type { ForwardPlan, ForwardProvenance } from '../forward/forward-plan.ts'
 import { computeTurnDelta, type TurnDelta, type TurnDeltaEvent } from './delta.ts'
 import {
   collectNoise,
+  progressBoardRule,
   progressNoticeRule,
+  runtimeContextRule,
   supersededReadRule,
   type NoisePlan,
   type NoiseRule,
@@ -54,6 +56,20 @@ export interface TurnTailNoiseSettings {
   readonly progressNotice: boolean
   readonly supersededRead: boolean
   readonly keepRecent: number
+  /**
+   * Fold historical `runtime-context` snapshots (plan cci-breakpoint-hot-compression
+   * §三.3). Default true: the snapshot re-lands every turn and accumulates.
+   */
+  readonly runtimeContext?: boolean
+  /** Newest runtime-context snapshots kept verbatim (default 1). */
+  readonly keepRecentRuntimeContext?: number
+  /**
+   * Fold historical progress-board injections. Default false: the raw board is
+   * the only carrier until the card's own board anchor lands.
+   */
+  readonly progressBoard?: boolean
+  /** Newest progress-board injections kept verbatim (default 1). */
+  readonly keepRecentProgressBoard?: number
 }
 
 /** Everything the executor needs; the wiring site builds it per turn. */
@@ -95,6 +111,14 @@ export interface TurnTailDeps {
     readonly waitedMs?: number
     readonly failedSegments?: number
   }
+  /**
+   * Seqs a landed SEGMENT card already shadows in this session (plan
+   * cci-breakpoint-hot-compression, task_20). The whole-turn card must not
+   * span them again: they are excluded from the delta, and a span that would
+   * still start at or before the newest segment seq is refused as
+   * `segment-overlap` (fail-open — the segment cards already saved the text).
+   */
+  readonly segmentSeqs?: readonly number[]
   readonly record?: (decision: TurnTailDecision) => void
   readonly onLanded?: (savedTokens: number, card: TurnTailCard, replacementSeq: number) => void
   readonly warn?: (reason: string, error: unknown) => void
@@ -110,10 +134,16 @@ export interface TurnTailOutcome {
   readonly seqsBefore?: number
 }
 
-function noiseRules(settings: TurnTailNoiseSettings): NoiseRule[] {
+export function noiseRules(settings: TurnTailNoiseSettings): NoiseRule[] {
   const rules: NoiseRule[] = []
   if (settings.supersededRead) rules.push(supersededReadRule())
   if (settings.progressNotice) rules.push(progressNoticeRule(settings.keepRecent))
+  if (settings.runtimeContext === true) {
+    rules.push(runtimeContextRule(settings.keepRecentRuntimeContext ?? 1))
+  }
+  if (settings.progressBoard === true) {
+    rules.push(progressBoardRule(settings.keepRecentProgressBoard ?? 1))
+  }
   return rules
 }
 
@@ -360,7 +390,14 @@ export function planTurnTail(
   if (gate !== null && !gate.decision) return skip(gate.reason, {}, noiseLanded)
 
   // ── A: the turn card ──
-  const excluded: ReadonlySet<number> = foldedSeqs
+  // Segment-card seqs are excluded exactly like folded noise stubs: the card
+  // that owns them already carries the recall pointer, and re-shadowing them
+  // would overwrite that pointer (task_20).
+  const segmentSeqs = deps.segmentSeqs ?? []
+  const excluded: ReadonlySet<number> = new Set<number>([
+    ...foldedSeqs,
+    ...segmentSeqs,
+  ])
   const cardable = deps.projectedEvents.filter(event => !excluded.has(event.seq))
   const delta = computeTurnDelta(cardable, turn)
   // R2: resolve the positional span BEFORE the card, because the card must quote
@@ -389,6 +426,28 @@ export function planTurnTail(
       { errorLinesCount: delta.errorLines.length, redundantCount: delta.redundantSeqs.length },
       noiseLanded,
     )
+  }
+  // Ordering invariant (task_20): the span must not contain a landed segment
+  // card. The comparison is POSITIONAL, not numeric — a card appended later
+  // carries a higher seq than the events it shadows, so `spanSeqs[0] >
+  // lastSegmentSeq` is unsatisfiable by construction (spike finding, findings
+  // §6). What matters is that the span slice contains no segment-card node: a
+  // contiguous span that cannot avoid one is refused as `segment-overlap`
+  // (fail-open — the segment cards already saved that text).
+  if (segmentSeqs.length > 0 && firstPosition !== undefined && lastPosition !== undefined) {
+    const segmentPositions = new Set<number>()
+    for (const seq of segmentSeqs) {
+      const position = surface.indexOf(seq)
+      if (position >= 0) segmentPositions.add(position)
+    }
+    for (let position = firstPosition; position <= lastPosition; position += 1) {
+      if (!segmentPositions.has(position)) continue
+      return skip(
+        'segment-overlap',
+        { errorLinesCount: delta.errorLines.length, redundantCount: delta.redundantSeqs.length },
+        noiseLanded,
+      )
+    }
   }
   const humanUsers = humanUserEvents(deps.projectedEvents, spanSeqs)
   const narrative = mode.useFold ? deps.foldNarrative?.(delta) : undefined

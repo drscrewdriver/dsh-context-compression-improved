@@ -145,3 +145,81 @@ Beiträge folgen der Upstream-Disziplin: zuerst die fehlgeschlagene Regression h
 - Upstream-Projekt und frühere Arbeiten: [WilliamShi666/dsh-context-compression-selector](https://github.com/WilliamShi666/dsh-context-compression-selector) von WilliamShi666 (MIT).
 - Fork-Ergänzungen (Code-Skelett-Gate, Tooling, lokalisierte Dokumentation): drscrewdriver.
 - MIT — siehe [LICENSE](LICENSE) (Upstream-Copyright-Hinweis beibehalten) und [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) zur Herkunft der mitgelieferten Tokenizer.
+
+## Übernahme der globalen Kompaktierung: Einstieg / Band / Rückhaltegrenze / Rückfall
+
+> In einem Satz: mit `compactTakeover` übernimmt CCI den **globalen** Kompaktierungs-Trigger des Hosts. Es ist **kein** Sidecar — kein zweiter Kompaktierungskanal, kein zusätzlicher Modellaufruf, keine Umgehung des durablen Pfads des Hosts; nur das „wann kompaktieren / wo schneiden" desselben `compactIfNeeded` wird durch ein konfiguriertes absolutes Band ersetzt.
+
+### Drei Einstiegspunkte
+
+| Einstieg | Entscheidet | Wirkt |
+|---|---|---|
+| `digestEnabled` | ob die Zeilen-Config unseren Motor einsetzt (Hauptschalter) | Neustart |
+| `compactTakeover` | wann kompaktiert wird (absolutes Band / Drossel / Obergrenze pro Turn) | sofort |
+| `/ctx-compact takeover on\|off` | schreibt dasselbe `sediment`-Dokument wie die Einstellungsseite | sofort (Zeilen-Config braucht Neustart) |
+
+### Trigger-Band
+
+`pressure = W − reservierte Ausgabe − headroom(20000)`; das absolute Band existiert nur bei `W ≥ 400000` und `pressure ≥ trigger + 20000`. Beispiel (reservierte Ausgabe 8192):
+
+| W | pressure | Modus | trigger | urgent |
+|---|---|---|---|---|
+| 1,000,000 | 971,808 | absolute | 350,000 | 400,000 |
+| 512,000 | 483,808 | absolute | 350,000 | 400,000 |
+| 400,000 | 371,808 | absolute | 350,000 | 371,808 |
+| 200,000 | 171,808 | ratio (Host 0.8 × W) | — | — |
+
+- `< trigger` → gibt `null` zurück und ruft den Host **nicht** (sonst kompaktiert er erneut bei 0,8 × W).
+- `[trigger, urgent)` → Druckband: die Digest-Abdeckung des Bereichs muss `digestCoverageMin` erreichen, sonst wartet er (`takeover-deferred`).
+- `≥ urgent` → erzwungen, Abdeckung ignoriert; begrenzt durch `takeoverThrottleMs`(15000) und `takeoverMaxPerTurn`(2).
+
+### Rückhaltegrenze
+
+Der Schwanz behält `compactRetainTokens`(20000) und rastet auf eine natürliche Grenze in einem `±25 %`-Band ein (mindestens 15000, höchstens 25000); jeder Schnitt muss die Tool-Call/Result-Paarprüfung bestehen. Die Zeilen-Config schreibt **bewusst weder** `retainRatio` **noch** `retainTokens`: bei kleinem Fenster lässt `retainTokens` die Spec-Auflösung des Hosts werfen.
+
+### Rückfall
+
+- `compactTakeover` aus → sofortige Rückkehr zur Trigger-Linie des Hosts; der Motor ist wortgleich zu heute.
+- `digestEnabled` aus → die Zeilen-Config fällt wortgleich zurück (Neustart nötig).
+- Jeder interne Fehler ist fail-open: erst Audit, dann Delegation an die Host-Implementierung.
+
+Die `band:`-Zeile von `/ctx-compact status` zeigt den aktuellen Modus und seine drei Wasserstände, `last route=takeover-*` sagt, wer zuletzt kompaktiert hat.
+
+## lean-Stufe: warum kein Prompt, warum kein erzwungenes PTC
+
+> In einer Zeile: Das Sparprofil erhält dieselbe Art von Fixkostenreduktion wie lean-v3, **ohne einen einzigen Prompt hinzuzufügen** und **ohne PTC zu erzwingen**. Es nutzt nur Mechanismen, die der Host bereits bietet.
+
+**Schlüssel**: `leanSurface` (`auto`|`on`|`off`) / `leanPromptFree` / `leanToolDeny` (0..16 Namen) / `leanCompactRatio` (0.15..0.40) / `leanCompactImmediate` / `leanNoPtc`.
+
+### Mechanismus für Mechanismus (übernommen / abgelehnt)
+
+| lean-v3-Mechanismus | Dieses Plugin | Entscheidung |
+|---|---|---|
+| 13 Verhaltensregeln (Prompt hinzugefügt) | zwei eigene stehende Abschnitte | **umgekehrt**: die eigenen zwei auf null, keine hinzufügen |
+| frühes Kompaktieren `thresholdRatio 0.25` / `retainTokens 20000` | vom Host geerbt `0.8` / `65536` | **übernommen** als Sparschwelle |
+| Kürzen der Werkzeugausgaben 8192 / 4096+1024 | Reducer + TailTrim (stärker) | wiederverwendet, unverändert |
+| 6 seltene Plugins abschalten (feste Schema-Kosten) | keine | **Kern dieser Stufe**: `tools.restrict({deny})` |
+| `time-context` / `tool-schedule` entfernen | auf der Verlaufsseite abgedeckt | wiederverwendet |
+| Kürzung der Skill-Katalogbeschreibung | keine | README verweist auf den Host-Schlüssel |
+| PTC-Werkzeugfaltung (nur `run_code`) | keine | **abgelehnt** (kein erzwungenes PTC), mit Gegenassertion |
+| Präfix-Cache-Stabilisierer | `prefixPolicy` / `cache-strict` | wiederverwendet |
+
+### Schwellentabelle (gleiche Form wie lean-v3)
+
+`trigger = floor(W × leanCompactRatio(0.25))`; `retain = min(20000, max(trigger − 8192, floor(W × 0.08)))`; Delegation bei unbekanntem `W`, `trigger ≥ pressure` oder `trigger ≤ retain + 8192`.
+
+| W (Ausgabe 8192, Headroom 20000) | trigger | retain |
+|---|---|---|
+| 1,000,000 | 250,000 | 20,000 |
+| 512,000 | 128,000 | 20,000 |
+| 200,000 | 50,000 | 20,000 |
+| 128,000 | 32,000 | 20,000 |
+| 64,000 | 16,000 | 8,192 |
+
+### Promptkosten und Rückfall
+
+- `leanPromptFree`: weder `tool:context-compression-retrieve` noch `tool:context-compression-shallow` werden registriert, und der 262 Zeichen lange PTC-Hinweis verschwindet aus allen Beschreibungen. Die Werkzeuge bleiben aufrufbar.
+- `leanNoPtc`: `presentAs` wird nie aufgerufen — eine PTC-Bereitstellung behält ihre Darstellung.
+- **Eingeschränkte Zusage**: Die Zeilenkonfiguration ist nur dann byte-identisch, wenn `digestEnabled=false` **und lean nicht aktiv** ist. Aktiv trägt sie `thresholdRatio` + `headroomTokens` + `retainRatio: 0.2` (niemals `retainTokens`: die Sonde zeigte, dass ein festes 20k-Ende die Spec-Auflösung des Hosts bei kleinen Fenstern wirft).
+- Rückfall: `leanSurface='off'` stellt Prompt-/Werkzeugfläche bei der nächsten Zusammenstellung wieder her; die Zeilenkonfiguration braucht einen Neustart.
+- `/ctx-lean status` zeigt `profile=… lean=… ratio=… retain=… denied=gesperrt/angefragt promptfree=… ptc=untouched`.

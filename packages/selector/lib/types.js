@@ -1,5 +1,5 @@
-import { r as RUNTIME_TOOL_NAMES, t as CODE_MODE_OMNIBUS_TOOL_NAMES } from "./tool-names.js";
-import { p as migrateLegacyIntentSummary } from "./profiles.js";
+import { c as RUNTIME_TOOL_NAMES, o as CODE_MODE_OMNIBUS_TOOL_NAMES } from "./tool-result.js";
+import { g as migrateLegacyIntentSummary } from "./profiles.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -449,6 +449,66 @@ const DENOISE_DEFAULTS = Object.freeze({
 	denoiseMaxChunks: 4,
 	denoiseReasoningTokens: 2e3
 });
+/**
+* Segment-card defaults (plan cci-breakpoint-hot-compression): concrete so the
+* parser's per-field fallbacks survive `exactOptionalPropertyTypes` — the
+* interface's optional fields would otherwise widen each default to
+* `T | undefined`, which is exactly the drift these constants prevent.
+*/
+const SEGMENT_DEFAULTS = Object.freeze({
+	segmentPrecompute: true,
+	segmentApplyAt: "turn-end",
+	segmentTtlMs: 18e5,
+	segmentCacheMax: 8,
+	segmentDiskCache: false,
+	segmentMinTokens: 8e3,
+	segmentCacheGate: "strict",
+	segmentMaxPerTurn: 2,
+	segmentAnchorKinds: Object.freeze([
+		"failure",
+		"user",
+		"write",
+		"stub"
+	])
+});
+/**
+* Global-compaction takeover defaults (plan cci-breakpoint-hot-compression
+* Phase 4, spec B7). OFF by default: the bands below only matter once
+* `compactTakeover` is on, and the row config only changes when
+* `digestEnabled` is on — so this whole block is inert for existing users.
+*/
+const TAKEOVER_DEFAULTS = Object.freeze({
+	compactTakeover: false,
+	compactTriggerTokens: 35e4,
+	compactUrgentTokens: 4e5,
+	compactUpgradeConfirmed: false,
+	compactRetainTokens: 2e4,
+	compactHeadroomTokens: 2e4,
+	compactThresholdPercent: null,
+	compactBoundarySnap: "natural",
+	compactEarlyRequiresCoverage: true,
+	takeoverThrottleMs: 15e3,
+	takeoverMaxPerTurn: 2
+});
+/**
+* Lean equivalent-tier defaults (plan cci-breakpoint-hot-compression Phase 6,
+* spec §五 F7). `auto` keeps the tier dormant outside the `savings` profile, so
+* the shipped behaviour of every other profile is unchanged. The default deny
+* list holds exactly this plugin's three convenience tools: `retrieve` stays
+* registered because the compaction chain uses it as the recall fallback.
+*/
+const LEAN_DEFAULTS = Object.freeze({
+	leanSurface: "auto",
+	leanPromptFree: true,
+	leanToolDeny: Object.freeze([
+		"context_compression_probe",
+		"context_compression_shallow",
+		"context_compression_discard"
+	]),
+	leanCompactRatio: .25,
+	leanCompactImmediate: false,
+	leanNoPtc: true
+});
 /** Off defaults for the sediment gate; mirrored browser-side in profiles.ts DEFAULT_SEDIMENT_SETTINGS. */
 const DEFAULT_SEDIMENT_SETTINGS = {
 	enabled: false,
@@ -462,6 +522,9 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	floorCapTokens: 0,
 	noiseProgressNotice: true,
 	noiseKeepRecentNotices: 1,
+	noiseRuntimeContext: true,
+	noiseKeepRecentRuntimeContext: 1,
+	noiseProgressBoard: false,
 	forwardEnabled: true,
 	digestEnabled: false,
 	digestProviderKind: "aux",
@@ -476,7 +539,42 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	denoiseProviderKind: "aux",
 	denoiseChunkTokens: 8e3,
 	denoiseMaxChunks: 4,
-	denoiseReasoningTokens: 2e3
+	denoiseReasoningTokens: 2e3,
+	segmentPrecompute: true,
+	segmentApplyAt: "turn-end",
+	segmentTtlMs: 18e5,
+	segmentCacheMax: 8,
+	segmentDiskCache: false,
+	segmentMinTokens: 8e3,
+	segmentCacheGate: "strict",
+	segmentMaxPerTurn: 2,
+	segmentAnchorKinds: [
+		"failure",
+		"user",
+		"write",
+		"stub"
+	],
+	compactTakeover: false,
+	compactTriggerTokens: 35e4,
+	compactUrgentTokens: 4e5,
+	compactUpgradeConfirmed: false,
+	compactRetainTokens: 2e4,
+	compactHeadroomTokens: 2e4,
+	compactThresholdPercent: null,
+	compactBoundarySnap: "natural",
+	compactEarlyRequiresCoverage: true,
+	takeoverThrottleMs: 15e3,
+	takeoverMaxPerTurn: 2,
+	leanSurface: "auto",
+	leanPromptFree: true,
+	leanToolDeny: [
+		"context_compression_probe",
+		"context_compression_shallow",
+		"context_compression_discard"
+	],
+	leanCompactRatio: .25,
+	leanCompactImmediate: false,
+	leanNoPtc: true
 };
 const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"enabled",
@@ -491,6 +589,9 @@ const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"floorCapTokens",
 	"noiseProgressNotice",
 	"noiseKeepRecentNotices",
+	"noiseRuntimeContext",
+	"noiseKeepRecentRuntimeContext",
+	"noiseProgressBoard",
 	"forwardEnabled",
 	"foldMode",
 	"foldBaseUrl",
@@ -512,7 +613,33 @@ const SEDIMENT_KEYS = /* @__PURE__ */ new Set([
 	"denoiseProviderKind",
 	"denoiseChunkTokens",
 	"denoiseMaxChunks",
-	"denoiseReasoningTokens"
+	"denoiseReasoningTokens",
+	"segmentPrecompute",
+	"segmentApplyAt",
+	"segmentTtlMs",
+	"segmentCacheMax",
+	"segmentDiskCache",
+	"segmentMinTokens",
+	"segmentCacheGate",
+	"segmentMaxPerTurn",
+	"segmentAnchorKinds",
+	"compactTakeover",
+	"compactTriggerTokens",
+	"compactUrgentTokens",
+	"compactUpgradeConfirmed",
+	"compactRetainTokens",
+	"compactHeadroomTokens",
+	"compactThresholdPercent",
+	"compactBoundarySnap",
+	"compactEarlyRequiresCoverage",
+	"takeoverThrottleMs",
+	"takeoverMaxPerTurn",
+	"leanSurface",
+	"leanPromptFree",
+	"leanToolDeny",
+	"leanCompactRatio",
+	"leanCompactImmediate",
+	"leanNoPtc"
 ]);
 function isSafeSignalPatternSource(entry) {
 	return typeof entry === "string" && entry.length > 0 && entry.length <= 200 && (() => {
@@ -566,6 +693,9 @@ function parseSedimentSettings(value) {
 	if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) throw new TypeError("Context-compression sediment.floorFraction must be a number in [0, 1] (0 = no floor)");
 	if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) throw new TypeError("Context-compression sediment.floorCapTokens must be a non-negative integer (0 = no floor)");
 	if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") throw new TypeError("Context-compression sediment.noiseProgressNotice must be a boolean");
+	if (value.noiseRuntimeContext !== void 0 && typeof value.noiseRuntimeContext !== "boolean") throw new TypeError("Context-compression sediment.noiseRuntimeContext must be a boolean");
+	if (value.noiseProgressBoard !== void 0 && typeof value.noiseProgressBoard !== "boolean") throw new TypeError("Context-compression sediment.noiseProgressBoard must be a boolean");
+	if (value.noiseKeepRecentRuntimeContext !== void 0 && (typeof value.noiseKeepRecentRuntimeContext !== "number" || !Number.isSafeInteger(value.noiseKeepRecentRuntimeContext) || value.noiseKeepRecentRuntimeContext < 0 || value.noiseKeepRecentRuntimeContext > 3)) throw new TypeError("Context-compression sediment.noiseKeepRecentRuntimeContext must be an integer in [0, 3]");
 	if (value.forwardEnabled !== void 0 && typeof value.forwardEnabled !== "boolean") throw new TypeError("Context-compression sediment.forwardEnabled must be a boolean");
 	if (value.foldMode !== void 0 && value.foldMode !== "" && value.foldMode !== "host" && value.foldMode !== "direct") throw new TypeError("Context-compression sediment.foldMode must be \"\", \"host\", or \"direct\"");
 	for (const key of [
@@ -641,6 +771,107 @@ function parseSedimentSettings(value) {
 		]
 	];
 	for (const [name, entry, min, max] of denoiseBounded) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`);
+	for (const name of ["segmentPrecompute", "segmentDiskCache"]) {
+		const entry = value[name];
+		if (entry !== void 0 && typeof entry !== "boolean") throw new TypeError(`Context-compression sediment.${name} must be a boolean`);
+	}
+	if (value.segmentApplyAt !== void 0 && value.segmentApplyAt !== "turn-end" && value.segmentApplyAt !== "pre-step" && value.segmentApplyAt !== "off") throw new TypeError("Context-compression sediment.segmentApplyAt must be \"turn-end\", \"pre-step\", or \"off\"");
+	if (value.segmentCacheGate !== void 0 && value.segmentCacheGate !== "strict" && value.segmentCacheGate !== "off") throw new TypeError("Context-compression sediment.segmentCacheGate must be \"strict\" or \"off\"");
+	for (const [name, min, max] of [
+		[
+			"segmentTtlMs",
+			6e4,
+			216e5
+		],
+		[
+			"segmentCacheMax",
+			1,
+			64
+		],
+		[
+			"segmentMinTokens",
+			1e3,
+			1e5
+		],
+		[
+			"segmentMaxPerTurn",
+			0,
+			8
+		]
+	]) {
+		const entry = value[name];
+		if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`);
+	}
+	if (value.segmentAnchorKinds !== void 0) {
+		const kinds = value.segmentAnchorKinds;
+		if (!Array.isArray(kinds) || kinds.some((entry) => entry !== "failure" && entry !== "user" && entry !== "write" && entry !== "stub") || new Set(kinds).size !== kinds.length) throw new TypeError("Context-compression sediment.segmentAnchorKinds must be a duplicate-free subset of [\"failure\",\"user\",\"write\",\"stub\"]");
+	}
+	for (const name of [
+		"compactTakeover",
+		"compactUpgradeConfirmed",
+		"compactEarlyRequiresCoverage"
+	]) {
+		const entry = value[name];
+		if (entry !== void 0 && typeof entry !== "boolean") throw new TypeError(`Context-compression sediment.${name} must be a boolean`);
+	}
+	if (value.compactBoundarySnap !== void 0 && value.compactBoundarySnap !== "natural" && value.compactBoundarySnap !== "round" && value.compactBoundarySnap !== "off") throw new TypeError("Context-compression sediment.compactBoundarySnap must be \"natural\", \"round\", or \"off\"");
+	if (value.compactThresholdPercent !== void 0 && value.compactThresholdPercent !== null && (typeof value.compactThresholdPercent !== "number" || !Number.isSafeInteger(value.compactThresholdPercent) || value.compactThresholdPercent < 20 || value.compactThresholdPercent > 90)) throw new TypeError("Context-compression sediment.compactThresholdPercent must be null or an integer in [20, 90]");
+	for (const [name, min, max] of [
+		[
+			"compactTriggerTokens",
+			3e5,
+			4e5
+		],
+		[
+			"compactUrgentTokens",
+			4e5,
+			5e5
+		],
+		[
+			"compactRetainTokens",
+			2e3,
+			2e5
+		],
+		[
+			"compactHeadroomTokens",
+			0,
+			2e5
+		],
+		[
+			"takeoverThrottleMs",
+			5e3,
+			12e4
+		],
+		[
+			"takeoverMaxPerTurn",
+			1,
+			4
+		]
+	]) {
+		const entry = value[name];
+		if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`);
+	}
+	const takeTrigger = value.compactTriggerTokens ?? TAKEOVER_DEFAULTS.compactTriggerTokens;
+	const takeUrgent = value.compactUrgentTokens ?? TAKEOVER_DEFAULTS.compactUrgentTokens;
+	const takeConfirmed = value.compactUpgradeConfirmed ?? TAKEOVER_DEFAULTS.compactUpgradeConfirmed;
+	if (takeUrgent <= takeTrigger) throw new TypeError("Context-compression sediment.compactUrgentTokens must be greater than sediment.compactTriggerTokens");
+	if (takeUrgent > 4e5 && !takeConfirmed) throw new TypeError("Context-compression sediment.compactUrgentTokens above 400000 requires sediment.compactUpgradeConfirmed");
+	if (value.leanSurface !== void 0 && value.leanSurface !== "auto" && value.leanSurface !== "on" && value.leanSurface !== "off") throw new TypeError("Context-compression sediment.leanSurface must be \"auto\", \"on\", or \"off\"");
+	for (const name of [
+		"leanPromptFree",
+		"leanCompactImmediate",
+		"leanNoPtc"
+	]) {
+		const entry = value[name];
+		if (entry !== void 0 && typeof entry !== "boolean") throw new TypeError(`Context-compression sediment.${name} must be a boolean`);
+	}
+	if (value.leanCompactRatio !== void 0 && (typeof value.leanCompactRatio !== "number" || !Number.isFinite(value.leanCompactRatio) || value.leanCompactRatio < .15 || value.leanCompactRatio > .4)) throw new TypeError("Context-compression sediment.leanCompactRatio must be a number in [0.15, 0.40]");
+	if (value.leanToolDeny !== void 0) {
+		const list = value.leanToolDeny;
+		if (!Array.isArray(list)) throw new TypeError("Context-compression sediment.leanToolDeny must be an array of tool names");
+		if (list.length > 16) throw new TypeError("Context-compression sediment.leanToolDeny allows at most 16 tool names");
+		if (list.some((entry) => typeof entry !== "string" || entry.trim() === "")) throw new TypeError("Context-compression sediment.leanToolDeny entries must be non-empty strings");
+	}
 	return {
 		enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
 		mode: value.mode ?? ((value.foldMode ?? "") === "" ? "mechanical" : "llm-first"),
@@ -653,6 +884,9 @@ function parseSedimentSettings(value) {
 		floorCapTokens: value.floorCapTokens ?? 0,
 		noiseProgressNotice: value.noiseProgressNotice ?? true,
 		noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
+		noiseRuntimeContext: value.noiseRuntimeContext ?? true,
+		noiseKeepRecentRuntimeContext: value.noiseKeepRecentRuntimeContext ?? 1,
+		noiseProgressBoard: value.noiseProgressBoard ?? false,
 		forwardEnabled: value.forwardEnabled ?? true,
 		...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
 		...value.foldMode === void 0 ? {} : { foldMode: value.foldMode },
@@ -675,7 +909,33 @@ function parseSedimentSettings(value) {
 		denoiseProviderKind: value.denoiseProviderKind ?? DENOISE_DEFAULTS.denoiseProviderKind,
 		denoiseChunkTokens: value.denoiseChunkTokens ?? DENOISE_DEFAULTS.denoiseChunkTokens,
 		denoiseMaxChunks: value.denoiseMaxChunks ?? DENOISE_DEFAULTS.denoiseMaxChunks,
-		denoiseReasoningTokens: value.denoiseReasoningTokens ?? DENOISE_DEFAULTS.denoiseReasoningTokens
+		denoiseReasoningTokens: value.denoiseReasoningTokens ?? DENOISE_DEFAULTS.denoiseReasoningTokens,
+		segmentPrecompute: value.segmentPrecompute ?? SEGMENT_DEFAULTS.segmentPrecompute,
+		segmentApplyAt: value.segmentApplyAt ?? SEGMENT_DEFAULTS.segmentApplyAt,
+		segmentTtlMs: value.segmentTtlMs ?? SEGMENT_DEFAULTS.segmentTtlMs,
+		segmentCacheMax: value.segmentCacheMax ?? SEGMENT_DEFAULTS.segmentCacheMax,
+		segmentDiskCache: value.segmentDiskCache ?? SEGMENT_DEFAULTS.segmentDiskCache,
+		segmentMinTokens: value.segmentMinTokens ?? SEGMENT_DEFAULTS.segmentMinTokens,
+		segmentCacheGate: value.segmentCacheGate ?? SEGMENT_DEFAULTS.segmentCacheGate,
+		segmentMaxPerTurn: value.segmentMaxPerTurn ?? SEGMENT_DEFAULTS.segmentMaxPerTurn,
+		segmentAnchorKinds: value.segmentAnchorKinds === void 0 ? [...SEGMENT_DEFAULTS.segmentAnchorKinds] : [...value.segmentAnchorKinds],
+		compactTakeover: value.compactTakeover ?? TAKEOVER_DEFAULTS.compactTakeover,
+		compactTriggerTokens: value.compactTriggerTokens ?? TAKEOVER_DEFAULTS.compactTriggerTokens,
+		compactUrgentTokens: value.compactUrgentTokens ?? TAKEOVER_DEFAULTS.compactUrgentTokens,
+		compactUpgradeConfirmed: value.compactUpgradeConfirmed ?? TAKEOVER_DEFAULTS.compactUpgradeConfirmed,
+		compactRetainTokens: value.compactRetainTokens ?? TAKEOVER_DEFAULTS.compactRetainTokens,
+		compactHeadroomTokens: value.compactHeadroomTokens ?? TAKEOVER_DEFAULTS.compactHeadroomTokens,
+		compactThresholdPercent: value.compactThresholdPercent === void 0 ? TAKEOVER_DEFAULTS.compactThresholdPercent : value.compactThresholdPercent,
+		compactBoundarySnap: value.compactBoundarySnap ?? TAKEOVER_DEFAULTS.compactBoundarySnap,
+		compactEarlyRequiresCoverage: value.compactEarlyRequiresCoverage ?? TAKEOVER_DEFAULTS.compactEarlyRequiresCoverage,
+		takeoverThrottleMs: value.takeoverThrottleMs ?? TAKEOVER_DEFAULTS.takeoverThrottleMs,
+		takeoverMaxPerTurn: value.takeoverMaxPerTurn ?? TAKEOVER_DEFAULTS.takeoverMaxPerTurn,
+		leanSurface: value.leanSurface ?? LEAN_DEFAULTS.leanSurface,
+		leanPromptFree: value.leanPromptFree ?? LEAN_DEFAULTS.leanPromptFree,
+		leanToolDeny: value.leanToolDeny === void 0 ? [...LEAN_DEFAULTS.leanToolDeny] : [...value.leanToolDeny],
+		leanCompactRatio: value.leanCompactRatio ?? LEAN_DEFAULTS.leanCompactRatio,
+		leanCompactImmediate: value.leanCompactImmediate ?? LEAN_DEFAULTS.leanCompactImmediate,
+		leanNoPtc: value.leanNoPtc ?? LEAN_DEFAULTS.leanNoPtc
 	};
 }
 /**
@@ -1234,19 +1494,82 @@ function assertPositiveInteger(name, value) {
 function assertNonNegativeInteger(name, value) {
 	if (!Number.isSafeInteger(value) || value < 0) throw new Error(`ToolResultPruneConfig: ${name} (${String(value)}) must be a non-negative safe integer`);
 }
-/** Exact same meter the replay corpus estimator uses (CJK-aware). */
-function estimateTextTokens(text) {
-	if (text === "") return 0;
-	const cjk = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
-	return Math.ceil(cjk / 1.5 + (text.length - cjk) / 4);
+//#endregion
+//#region src/runtime/lean/active.ts
+/**
+* Whether the lean tier is active for one profile.
+* @param settings - the resolved sediment section (absent knobs use defaults).
+* @param profile - the resolved compression profile.
+* @returns true when the lean tier applies.
+*/
+function leanActive(settings, profile) {
+	const surface = settings?.leanSurface ?? LEAN_DEFAULTS.leanSurface;
+	if (surface === "on") return true;
+	if (surface === "off") return false;
+	return profile === "savings";
 }
-/** Meter for a message batch. */
-function digestMessagesTokens(messages) {
-	return messages.reduce((sum, message) => sum + estimateTextTokens(message.text), 0);
+/**
+* Resolve every effective lean knob in one pass.
+*
+* Clamping lives here rather than at each consumer: the settings parser already
+* rejects out-of-range values, but the row config is also composed from a
+* document that may have been written by an older version.
+* @param settings - the resolved sediment section.
+* @param profile - the resolved compression profile.
+* @returns the effective view.
+*/
+function resolveLeanView(settings, profile) {
+	const surface = settings?.leanSurface ?? LEAN_DEFAULTS.leanSurface;
+	const active = leanActive(settings, profile);
+	const rawRatio = settings?.leanCompactRatio;
+	const ratio = typeof rawRatio === "number" && Number.isFinite(rawRatio) ? Math.min(.4, Math.max(.15, rawRatio)) : LEAN_DEFAULTS.leanCompactRatio;
+	const configuredDeny = settings?.leanToolDeny;
+	const deny = configuredDeny === void 0 ? [...LEAN_DEFAULTS.leanToolDeny] : configuredDeny.slice(0, 16);
+	return {
+		active,
+		surface,
+		ratio,
+		promptFree: active && (settings?.leanPromptFree ?? LEAN_DEFAULTS.leanPromptFree),
+		deny: active ? deny : [],
+		compactImmediate: active && (settings?.leanCompactImmediate ?? LEAN_DEFAULTS.leanCompactImmediate),
+		noPtc: settings?.leanNoPtc ?? LEAN_DEFAULTS.leanNoPtc,
+		reason: surface === "on" ? "surface-on" : surface === "off" ? "surface-off" : profile === "savings" ? "profile-savings" : "profile-other"
+	};
 }
-/** Stable cache key for an exact message-id set. */
-function digestKey(messageIds, version = 1) {
-	return `v${String(version)}:${createHash("sha256").update(messageIds.join(",")).digest("hex")}`;
+/** The process-wide default resolved at composition time. */
+let globalView = resolveLeanView(void 0, void 0);
+/** Per-session overrides noted when the pruner freezes a session's settings. */
+const sessionViews = /* @__PURE__ */ new Map();
+/**
+* Install the process-wide view (called from the plugin entry).
+* @param view - the resolved view for the deployment document.
+*/
+function setGlobalLeanView(view) {
+	globalView = view;
+}
+/**
+* Note one session's frozen view at `turn/end`.
+* @param sessionId - owning session.
+* @param view - the view resolved from that session's frozen settings.
+*/
+function noteSessionLeanView(sessionId, view) {
+	sessionViews.set(sessionId, view);
+}
+/**
+* Release a session's override.
+* @param sessionId - disposed session.
+*/
+function releaseSessionLeanView(sessionId) {
+	sessionViews.delete(sessionId);
+}
+/**
+* Resolve the view the runtime must honour for one session.
+* @param sessionId - session id, or `undefined` for the process default.
+* @returns the effective lean view.
+*/
+function leanViewFor(sessionId) {
+	if (sessionId === void 0) return globalView;
+	return sessionViews.get(sessionId) ?? globalView;
 }
 //#endregion
 //#region src/runtime/sediment-card.ts
@@ -3700,6 +4023,273 @@ function computeTurnDelta(events, turn, rules) {
 	};
 }
 //#endregion
+//#region src/runtime/turn-tail/noise.ts
+/**
+* Turn-tail pre-processing noise rules (plan turntail-fix, spec B).
+*
+* The turn-tail pass excludes CROSS-TURN accumulated noise before the card is
+* built — the same place and the same way historical file reads are excluded:
+*
+*   1. `superseded-read` — an older read of a path that a later read on the
+*      surface already superseded;
+*   2. `progress-notice` — the progress-union protocol reminder injected once
+*      per turn while its board is off (883 chars / ~347 tok each; a real
+*      session held 7 of them at once, 2.4k tok, until native compaction ate
+*      them wholesale).
+*
+* A rule selects whole events, the plan merges contiguous seqs into one
+* replacement range per run, and the card assembly skips every excluded seq.
+* Only events that are CURRENT surface nodes are selectable: a replacement can
+* only shadow what the surface still holds.
+*
+* @module runtime/turn-tail/noise
+*/
+/** The exact provenance triple of a progress-union protocol reminder (B2). */
+function matchesProgressNotice(event) {
+	if (event.type !== "user/message") return false;
+	const source = event.source;
+	return source?.kind === "plugin:dsh-progress-union" && source.form === "notice" && source.summary === "任务进度上报协议";
+}
+/**
+* Which history-injection class a `user/message` belongs to, if any.
+*
+* The ONE judge shared by the turn-tail noise rules and the digest ingest
+* projection (spec §三.4): two seams that each re-derived "is this injected"
+* would drift apart, and a folded-late injection would silently become a
+* summarised "thing the user said".
+* @param source - the event's `data.source` triple.
+* @returns the noise class, or undefined for a real user message.
+*/
+function historyInjectionClass(source) {
+	const kind = source?.kind;
+	if (kind === "runtime-context") return "runtime-context";
+	if (kind === "plugin:dsh-progress-union" && source?.form !== "notice") return "progress-board";
+}
+/** Per-turn runtime-context snapshot (accumulates one user/message per turn). */
+function matchesRuntimeContext(event) {
+	return event.type === "user/message" && historyInjectionClass(event.source) === "runtime-context";
+}
+/** Per-turn progress-board injection (protocol reminders are a separate class). */
+function matchesProgressBoard(event) {
+	return event.type === "user/message" && historyInjectionClass(event.source) === "progress-board";
+}
+/**
+* Historical runtime-context snapshots, newest `keepRecent` kept.
+*
+* The newest snapshot is the live one: folding it would blind the agent to the
+* board it is working against. Only the piled-up older copies are noise.
+* @param keepRecent - how many newest snapshots stay verbatim (default 1).
+* @returns the rule, ready for {@link collectNoise}.
+*/
+function runtimeContextRule(keepRecent = 1) {
+	return {
+		id: "runtime-context",
+		label: "[runtime-context 已折叠]",
+		keepRecent,
+		select: (events) => events.filter(matchesRuntimeContext)
+	};
+}
+/**
+* Historical progress-board injections, newest `keepRecent` kept.
+*
+* Off by default (spec §三.3): the card's own task-board anchor carries the
+* board forward, and that anchor has to land before the raw injection can be
+* folded without creating a task-state blind spot.
+* @param keepRecent - how many newest board injections stay verbatim.
+* @returns the rule, ready for {@link collectNoise}.
+*/
+function progressBoardRule(keepRecent = 1) {
+	return {
+		id: "progress-board",
+		label: "[progress-board 已折叠]",
+		keepRecent,
+		select: (events) => events.filter(matchesProgressBoard)
+	};
+}
+/** Historical progress-union reminders, newest `keepRecent` kept (B3, default 1). */
+function progressNoticeRule(keepRecent = 1) {
+	return {
+		id: "progress-notice",
+		label: "[progress-notice 已折叠]",
+		keepRecent,
+		select: (events) => events.filter(matchesProgressNotice)
+	};
+}
+function readCandidates(events) {
+	const out = [];
+	for (const event of events) {
+		if (event.type !== "tool/result" || !isReadToolName(event.toolName ?? "")) continue;
+		const path = pathFromArgs(event.argsJson);
+		if (path === void 0) continue;
+		const range = readRangeFromArgs(event.argsJson);
+		out.push({
+			event,
+			...range === void 0 ? {} : { range },
+			path
+		});
+	}
+	return out;
+}
+/**
+* Whether a later read on the same path already superseded this one — the
+* shared predicate the historical-read aging path and this rule both use.
+*/
+function isSupersededRead(candidate, laterReads) {
+	for (const later of laterReads) {
+		if (later.path !== candidate.path) continue;
+		if (later.range === void 0) return true;
+		if (candidate.range === void 0) continue;
+		const aOffset = candidate.range.offset ?? 0;
+		const aLimit = candidate.range.limit;
+		if (aLimit === void 0) continue;
+		const bOffset = later.range.offset ?? 0;
+		const bLimit = later.range.limit;
+		if (bOffset <= aOffset && (bLimit === void 0 || bOffset + bLimit >= aOffset + aLimit)) return true;
+	}
+	return false;
+}
+/** Historical file reads superseded by a later read of the same path. */
+function supersededReadRule(keepRecent = 0) {
+	return {
+		id: "superseded-read",
+		label: "[superseded-read 已折叠]",
+		keepRecent,
+		select: (events) => {
+			const candidates = readCandidates(events);
+			const selected = [];
+			for (let index = 0; index < candidates.length; index += 1) {
+				const candidate = candidates[index];
+				if (candidate === void 0) continue;
+				if (isSupersededRead(candidate, candidates.slice(index + 1))) selected.push(candidate.event);
+			}
+			return selected;
+		}
+	};
+}
+/** Merge an ascending seq list into contiguous runs. */
+function contiguousRuns(seqs) {
+	const runs = [];
+	for (const seq of [...seqs].sort((a, b) => a - b)) {
+		const last = runs[runs.length - 1];
+		const previous = last?.[last.length - 1];
+		if (last !== void 0 && previous !== void 0 && seq === previous + 1) last.push(seq);
+		else runs.push([seq]);
+	}
+	return runs;
+}
+/**
+* Collect the noise plan for one turn. Only current surface nodes are
+* selectable; `keepRecent` drops the newest selected events per rule.
+*/
+function collectNoise(scan, _turn, rules) {
+	const onSurface = new Set(scan.surfaceSeqs);
+	const bySeq = /* @__PURE__ */ new Map();
+	for (const event of scan.events) if (onSurface.has(event.seq)) bySeq.set(event.seq, event);
+	const visible = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+	const excludedSeqs = /* @__PURE__ */ new Set();
+	const hits = [];
+	let tokens = 0;
+	for (const rule of rules) {
+		const selected = [...rule.select(visible)].filter((event) => onSurface.has(event.seq)).sort((a, b) => a.seq - b.seq);
+		const keep = Math.max(0, rule.keepRecent);
+		const foldable = keep === 0 ? selected : selected.slice(0, Math.max(0, selected.length - keep));
+		for (const run of contiguousRuns(foldable.map((event) => event.seq))) {
+			const runTokens = run.map((seq) => bySeq.get(seq)).filter((event) => event !== void 0).reduce((sum, event) => sum + estimateTokens(event.text ?? ""), 0);
+			const first = run[0];
+			const last = run[run.length - 1];
+			if (first === void 0 || last === void 0) continue;
+			hits.push({
+				rule: rule.id,
+				seqs: run,
+				start: first,
+				end: last,
+				tokens: runTokens,
+				label: rule.label
+			});
+			for (const seq of run) excludedSeqs.add(seq);
+			tokens += runTokens;
+		}
+	}
+	return {
+		hits,
+		excludedSeqs,
+		tokens,
+		rules: rules.map((rule) => rule.id)
+	};
+}
+/**
+* Shared tool-result classifier: the turn-tail noise rules and the per-turn
+* digest pre-processing both decide "is this body worth keeping verbatim"
+* through this one function, so the two seams can never drift.
+* @param toolName - name of the tool that produced the result.
+* @param text - the result body.
+* @param options - turn-local context: a later read of the same path, and the
+* bulk threshold (defaults to {@link DIGEST_BULK_READ_TOKENS}).
+* @returns whether the body is noise, plus the exact size that must survive.
+*/
+function classifyToolResult(toolName, text, options = {}) {
+	const lines = text === "" ? 0 : text.split("\n").length;
+	const tokens = estimateTokens(text);
+	const base = {
+		lines,
+		tokens,
+		...options.path === void 0 ? {} : { path: options.path }
+	};
+	if (!isReadToolName(toolName)) return {
+		noise: false,
+		...base
+	};
+	if (options.superseded === true) return {
+		noise: true,
+		reason: "superseded-read",
+		...base
+	};
+	if (tokens >= (options.bulkTokens ?? 1200)) return {
+		noise: true,
+		reason: "bulk-read",
+		...base
+	};
+	return {
+		noise: false,
+		...base
+	};
+}
+/**
+* Project raw session events into the events a noise rule can see.
+*
+* The `source` triple is passed through verbatim: it is the ONLY judge of the
+* `runtime-context` / `progress-board` classes (spec §三.5). Dropping it here
+* would leave those rules silently matching nothing — the failure mode this
+* function exists to make assertable.
+* @param events - raw session-log events, seq order.
+* @param options - text projection and call-id resolution.
+* @returns the projected noise events (user/assistant/tool results only).
+*/
+function projectNoiseEvents(events, options) {
+	const out = [];
+	for (const event of events) {
+		const seq = event.seq;
+		if (typeof seq !== "number") continue;
+		const type = event.type;
+		if (type !== "user/message" && type !== "tool/result" && type !== "assistant/message") continue;
+		const data = event.data;
+		const source = data?.source;
+		const callId = (data?.message)?.toolCallId;
+		const info = options.callInfo(typeof callId === "string" ? callId : void 0);
+		out.push({
+			seq,
+			type,
+			text: options.textOf(event),
+			...source === void 0 ? {} : { source },
+			...info === void 0 ? {} : {
+				toolName: info.name,
+				argsJson: info.argsJson
+			}
+		});
+	}
+	return out;
+}
+//#endregion
 //#region src/runtime/digest/ingest.ts
 /**
 * Turn ingestion: project one turn's durable events into `DigestMessage`s.
@@ -3832,6 +4422,8 @@ function collectTurnMessages(events, turn) {
 	const slice = sliceTurnEvents(events, turn);
 	const calls = callIndex(events);
 	const out = [];
+	const eventSeqs = [];
+	const injectionClasses = [];
 	for (const event of slice) {
 		const data = dataOf(event);
 		if (data === void 0) continue;
@@ -3860,8 +4452,63 @@ function collectTurnMessages(events, turn) {
 			...path === void 0 ? {} : { path },
 			...reasoning === "" ? {} : { reasoning }
 		});
+		eventSeqs.push(typeof event.seq === "number" ? event.seq : 0);
+		injectionClasses.push(event.type === "user/message" ? historyInjectionClass(data.source) : void 0);
+	}
+	return foldHistoryInjections(out, eventSeqs, injectionClasses);
+}
+/**
+* Fold the older copies of the accumulating history-injection channel.
+*
+* The `runtime-context` snapshot re-lands as a fresh user/message every turn.
+* Ingested verbatim, every copy would enter the digest as another "thing the
+* user said" — the digest would summarise a board that only ever grows. Only
+* the newest snapshot is kept verbatim; older copies collapse into one
+* `[noise: runtime-context seq a-b]` locator, merged over contiguous runs so a
+* long session yields a handful of lines instead of one per turn.
+*
+* The class comes from {@link historyInjectionClass} — the same judge the
+* turn-tail noise rules use — so the two seams can never disagree about what
+* counts as injected (spec §三.4).
+* @param messages - the turn's projected messages, surface order.
+* @param eventSeqs - each message's original event seq (same indices).
+* @param classes - each message's injection class, if any.
+* @returns the same list with folded texts replaced (never reordered).
+*/
+function foldHistoryInjections(messages, eventSeqs, classes) {
+	const indices = [];
+	for (let index = 0; index < messages.length; index += 1) if (classes[index] === "runtime-context") indices.push(index);
+	if (indices.length <= 1) return [...messages];
+	const folded = indices.slice(0, -1);
+	const seqs = folded.map((index) => eventSeqs[index] ?? 0).sort((a, b) => a - b);
+	const out = [...messages];
+	for (const run of contiguousSeqRuns(seqs)) {
+		const first = run[0] ?? 0;
+		const last = run[run.length - 1] ?? first;
+		const label = `[noise: runtime-context seq ${first}-${last}]`;
+		for (const index of folded) {
+			const seq = eventSeqs[index] ?? 0;
+			if (seq < first || seq > last) continue;
+			const message = out[index];
+			if (message === void 0) continue;
+			out[index] = {
+				...message,
+				text: label
+			};
+		}
 	}
 	return out;
+}
+/** Merge an ascending seq list into contiguous runs (noise-plan shape). */
+function contiguousSeqRuns(seqs) {
+	const runs = [];
+	for (const seq of seqs) {
+		const last = runs[runs.length - 1];
+		const previous = last?.[last.length - 1];
+		if (last !== void 0 && previous !== void 0 && seq === previous + 1) last.push(seq);
+		else runs.push([seq]);
+	}
+	return runs;
 }
 //#endregion
 //#region src/runtime/digest/runtime.ts
@@ -3917,7 +4564,69 @@ function sessionSedimentFor(sessionId) {
 	if (sessionId === void 0) return void 0;
 	return sessionSediment.get(sessionId);
 }
+/** Neutral defaults: OFF, so an unconfigured host delegates to the Host engine. */
+const DEFAULT_TAKEOVER_CONFIG = Object.freeze({
+	enabled: false,
+	triggerTokens: 35e4,
+	urgentTokens: 4e5,
+	upgradeConfirmed: false,
+	retainTokens: 2e4,
+	headroomTokens: 2e4,
+	thresholdPercent: null,
+	boundarySnap: "natural",
+	earlyRequiresCoverage: true,
+	throttleMs: 15e3,
+	maxPerTurn: 2
+});
+let globalTakeover = DEFAULT_TAKEOVER_CONFIG;
+const sessionTakeover = /* @__PURE__ */ new Map();
+/** Project the persisted sediment section onto the takeover policy. */
+function takeoverConfigFromSettings(settings) {
+	if (settings === void 0) return DEFAULT_TAKEOVER_CONFIG;
+	const threshold = settings.compactThresholdPercent;
+	return {
+		enabled: settings.compactTakeover === true,
+		triggerTokens: settings.compactTriggerTokens ?? DEFAULT_TAKEOVER_CONFIG.triggerTokens,
+		urgentTokens: settings.compactUrgentTokens ?? DEFAULT_TAKEOVER_CONFIG.urgentTokens,
+		upgradeConfirmed: settings.compactUpgradeConfirmed === true,
+		retainTokens: settings.compactRetainTokens ?? DEFAULT_TAKEOVER_CONFIG.retainTokens,
+		headroomTokens: settings.compactHeadroomTokens ?? DEFAULT_TAKEOVER_CONFIG.headroomTokens,
+		thresholdPercent: threshold === void 0 ? DEFAULT_TAKEOVER_CONFIG.thresholdPercent : threshold,
+		boundarySnap: settings.compactBoundarySnap ?? DEFAULT_TAKEOVER_CONFIG.boundarySnap,
+		earlyRequiresCoverage: settings.compactEarlyRequiresCoverage ?? DEFAULT_TAKEOVER_CONFIG.earlyRequiresCoverage,
+		throttleMs: settings.takeoverThrottleMs ?? DEFAULT_TAKEOVER_CONFIG.throttleMs,
+		maxPerTurn: settings.takeoverMaxPerTurn ?? DEFAULT_TAKEOVER_CONFIG.maxPerTurn
+	};
+}
+/** Install the process-wide default (called from `apply`). */
+function setGlobalTakeoverConfig(config) {
+	globalTakeover = config;
+}
+/** Note one session's frozen policy at `turn/end`. */
+function noteSessionTakeoverConfig(sessionId, config) {
+	sessionTakeover.set(sessionId, config);
+}
+/** Release a session's override (session dispose keeps the map small). */
+function releaseSessionTakeoverConfig(sessionId) {
+	sessionTakeover.delete(sessionId);
+}
+/** Resolve the policy the engine must honour for one session. */
+function takeoverConfigFor(sessionId) {
+	if (sessionId === void 0) return globalTakeover;
+	return sessionTakeover.get(sessionId) ?? globalTakeover;
+}
 const lastCompactions = /* @__PURE__ */ new Map();
+const lastBands = /* @__PURE__ */ new Map();
+/** Record the band one takeover decision was resolved against. */
+function recordLastBand(sessionId, record) {
+	if (sessionId === void 0) return;
+	lastBands.set(sessionId, record);
+}
+/** The last resolved band for one session (absent = never decided). */
+function lastBandFor(sessionId) {
+	if (sessionId === void 0) return void 0;
+	return lastBands.get(sessionId);
+}
 /** Record one compaction attempt (read by `/ctx-compact status`). */
 function recordLastCompaction(sessionId, record) {
 	if (sessionId === void 0) return;
@@ -3927,6 +4636,42 @@ function recordLastCompaction(sessionId, record) {
 function lastCompactionFor(sessionId) {
 	if (sessionId === void 0) return void 0;
 	return lastCompactions.get(sessionId);
+}
+/**
+* Active profile, noted from the persisted document at install time.
+*
+* The compaction engine lives outside the pruner that owns the settings
+* document, and its audit row needs the profile the user actually selected
+* (`/ctx-compact status` reads the same value). Neutral default when nothing
+* has been noted yet.
+*/
+let globalProfile = "balanced";
+/** Install the process-wide profile (called from `apply`, same seam as the config). */
+function setGlobalProfile(profile) {
+	globalProfile = profile ?? "balanced";
+}
+/** Resolve the profile the engine must stamp on its audit rows. */
+function profileForSession(_sessionId) {
+	return globalProfile;
+}
+const takeoverRuns = /* @__PURE__ */ new Map();
+/** Read the current turn's counter (absent = no run yet this turn). */
+function takeoverRunState(sessionId, turn) {
+	if (sessionId === void 0 || turn === void 0) return void 0;
+	const state = takeoverRuns.get(sessionId);
+	if (state === void 0 || state.turn !== turn) return void 0;
+	return state;
+}
+/** Book one takeover compaction for this turn. */
+function noteTakeoverRun(sessionId, turn, at) {
+	if (sessionId === void 0 || turn === void 0) return;
+	const state = takeoverRuns.get(sessionId);
+	const runs = state !== void 0 && state.turn === turn ? state.runs + 1 : 1;
+	takeoverRuns.set(sessionId, {
+		turn,
+		runs,
+		lastAt: at
+	});
 }
 /**
 * Per-session commands: `/ctx-compact now` bypasses the digest cache for its
@@ -4172,5 +4917,19 @@ function digestStoreFor(sessionId) {
 	stores.set(sessionId, store);
 	return store;
 }
+/** Exact same meter the replay corpus estimator uses (CJK-aware). */
+function estimateTextTokens(text) {
+	if (text === "") return 0;
+	const cjk = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
+	return Math.ceil(cjk / 1.5 + (text.length - cjk) / 4);
+}
+/** Meter for a message batch. */
+function digestMessagesTokens(messages) {
+	return messages.reduce((sum, message) => sum + estimateTextTokens(message.text), 0);
+}
+/** Stable cache key for an exact message-id set. */
+function digestKey(messageIds, version = 1) {
+	return `v${String(version)}:${createHash("sha256").update(messageIds.join(",")).digest("hex")}`;
+}
 //#endregion
-export { PRUNE_MARKER as $, evaluateDiscardGuard as A, linePool as B, visibleTextOf as C, skeletonFromRead as D, manifestFromCall as E, looksLikeDocument as F, digestKey as G, buildTurnCard as H, normalizeTerminalText as I, AUTO_COMPACT_THRESHOLD_LIMITS as J, digestMessagesTokens as K, reduceFreshToolResult as L, renderCheckpointLine as M, shallowFingerprint as N, buildShallowFooter as O, historicalPlaceholder as P, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Q, verifyReduction as R, richBlockFactsOf as S, isWriteToolName as T, estimateTokens as U, mergeExtraPatterns as V, renderTurnCard as W, ContextCompressionSettingsSchema as X, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as Y, DEFAULTS as Z, projectContentText as _, isDigestPaused as a, parseContextCompressionSettings as at, pathFromArgs as b, noteSessionSediment as c, CustomCompressionPolicySchema as ct, sessionSedimentFor as d, assertNever as dt, charsForTokens as et, setDigestForceLive as f, deepFreeze as ft, collectTurnMessages as g, takeDigestForceLive as h, isDigestForceLive as i, isValidAutoCompactThresholdPercent as it, normalizeToolPath as j, classifyShallowSample as k, recordLastCompaction as l, DEFAULT_CUSTOM_COMPRESSION_POLICY as lt, setGlobalDigestConfig as m, digestConfigFor as n, codePointLength as nt, lastCompactionFor as o, resolveConfig as ot, setDigestPaused as p, COMPRESSION_PROFILES as pt, estimateTextTokens as q, digestConfigFromSettings as r, isCompressionProfile as rt, noteSessionDigestConfig as s, resolvePolicy as st, digestStoreFor as t, charsToTokens as tt, releaseSessionDigestConfig as u, resolveCustomPolicy as ut, computeTurnDelta as v, isReadToolName as w, readRangeFromArgs as x, hasRichContentBlocks as y, blockFailureVerdict as z };
+export { shallowFingerprint as $, collectTurnMessages as A, resolveConfig as At, hasRichContentBlocks as B, setGlobalDigestConfig as C, TAKEOVER_DEFAULTS as Ct, takeoverConfigFor as D, isCompressionProfile as Dt, takeDigestForceLive as E, codePointLength as Et, progressNoticeRule as F, assertNever as Ft, isWriteToolName as G, verbatimFailureLines as H, projectNoiseEvents as I, deepFreeze as It, buildShallowFooter as J, manifestFromCall as K, runtimeContextRule as L, COMPRESSION_PROFILES as Lt, classifyToolResult as M, CustomCompressionPolicySchema as Mt, collectNoise as N, DEFAULT_CUSTOM_COMPRESSION_POLICY as Nt, takeoverConfigFromSettings as O, isValidAutoCompactThresholdPercent as Ot, progressBoardRule as P, resolveCustomPolicy as Pt, renderCheckpointLine as Q, supersededReadRule as R, setDigestPaused as S, PRUNE_MARKER as St, setGlobalTakeoverConfig as T, charsToTokens as Tt, visibleTextOf as U, richBlockFactsOf as V, isReadToolName as W, evaluateDiscardGuard as X, classifyShallowSample as Y, normalizeToolPath as Z, recordLastCompaction as _, AUTO_COMPACT_THRESHOLD_LIMITS as _t, digestConfigFor as a, blockFailureVerdict as at, sessionSedimentFor as b, DEFAULTS as bt, isDigestPaused as c, buildTurnCard as ct, noteSessionDigestConfig as d, leanActive as dt, historicalPlaceholder as et, noteSessionSediment as f, leanViewFor as ft, recordLastBand as g, setGlobalLeanView as gt, profileForSession as h, resolveLeanView as ht, digestStoreFor as i, verifyReduction as it, projectContentText as j, resolvePolicy as jt, takeoverRunState as k, parseContextCompressionSettings as kt, lastBandFor as l, estimateTokens as lt, noteTakeoverRun as m, releaseSessionLeanView as mt, digestMessagesTokens as n, normalizeTerminalText as nt, digestConfigFromSettings as o, linePool as ot, noteSessionTakeoverConfig as p, noteSessionLeanView as pt, skeletonFromRead as q, estimateTextTokens as r, reduceFreshToolResult as rt, isDigestForceLive as s, mergeExtraPatterns as st, digestKey as t, looksLikeDocument as tt, lastCompactionFor as u, renderTurnCard as ut, releaseSessionDigestConfig as v, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as vt, setGlobalProfile as w, charsForTokens as wt, setDigestForceLive as x, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as xt, releaseSessionTakeoverConfig as y, ContextCompressionSettingsSchema as yt, computeTurnDelta as z };

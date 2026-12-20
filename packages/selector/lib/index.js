@@ -1,6 +1,7 @@
-import { A as getStatsBackfillStatus, B as getStatsActiveSessionId, C as chunkTurnMessages, Dt as resolveOfficialDeepSeekPrice, F as cancelPendingUsageFlushes, G as ensureStatsStore, J as resolveStatsDshHome, K as getStatsStore, M as kickStatsBackfillOnRouteHit, N as pauseStatsBackfill, O as configureStatsBackfillTrigger, Ot as getSavingsLedger, P as resumeStatsBackfill, R as flushPendingUsageNow, W as closeStatsStore, _t as deepSeekV4TokenizerForModel, a as readCuts, bt as estimateSavingsPricing, c as buildDigestAsk, f as scheduleTurnDigest, gt as decodeSessionLogBytes, ht as unavailableTokenCount, k as discoverBackfillSessionLogs, l as digestQueueDepth, m as denoiseMessages, n as readTurnTailDecisions, o as estimateIntegralMoney, q as statsPersistenceState, u as digestSchedulerStats, vt as buildMonitorSnapshot, w as getAdvisorState, xt as mergeCompositionByComponent, yt as drsTotalsFragment } from "./turntail-index.js";
-import { a as noteResolvedSettingsService, i as detectHostGeneration, r as compatLog, s as sessionEvents } from "./tool-result.js";
-import { K as digestMessagesTokens, Q as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, a as isDigestPaused, d as sessionSedimentFor, f as setDigestForceLive, g as collectTurnMessages, i as isDigestForceLive, m as setGlobalDigestConfig, n as digestConfigFor, o as lastCompactionFor, p as setDigestPaused, r as digestConfigFromSettings, t as digestStoreFor } from "./store.js";
+import { At as resolveOfficialDeepSeekPrice, Ct as estimateSavingsPricing, E as chunkTurnMessages, F as kickStatsBackfillOnRouteHit, I as pauseStatsBackfill, J as ensureStatsStore, L as resumeStatsBackfill, M as discoverBackfillSessionLogs, N as getStatsBackfillStatus, R as cancelPendingUsageFlushes, S as scheduleTurnDigest, St as drsTotalsFragment, U as getStatsActiveSessionId, V as flushPendingUsageNow, X as statsPersistenceState, Y as getStatsStore, Z as resolveStatsDshHome, a as readCuts, b as digestSchedulerStats, bt as deepSeekV4TokenizerForModel, c as formatSegmentCounters, d as getAdvisorState, g as leanSurfaceForId, j as configureStatsBackfillTrigger, jt as getSavingsLedger, l as estimateIntegralMoney, n as readTurnTailDecisions, q as closeStatsStore, v as buildDigestAsk, vt as unavailableTokenCount, w as denoiseMessages, wt as mergeCompositionByComponent, xt as buildMonitorSnapshot, y as digestQueueDepth, yt as decodeSessionLogBytes } from "./turntail-index.js";
+import { a as noteResolvedSettingsService, d as sessionEvents, i as detectHostGeneration, r as compatLog } from "./tool-result.js";
+import { A as collectTurnMessages, C as setGlobalDigestConfig, D as takeoverConfigFor, O as takeoverConfigFromSettings, S as setDigestPaused, T as setGlobalTakeoverConfig, a as digestConfigFor, b as sessionSedimentFor, c as isDigestPaused, dt as leanActive, gt as setGlobalLeanView, h as profileForSession, ht as resolveLeanView, i as digestStoreFor, l as lastBandFor, n as digestMessagesTokens, o as digestConfigFromSettings, s as isDigestForceLive, u as lastCompactionFor, vt as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, w as setGlobalProfile, x as setDigestForceLive, xt as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, yt as ContextCompressionSettingsSchema } from "./types.js";
+import { p as decodeSedimentSettings } from "./profiles.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -564,6 +565,8 @@ function buildSessionCommandPorts(ctx, agent) {
 			lastTurn: () => lastTurnOf(events()),
 			store,
 			config,
+			takeover: () => takeoverConfigFor(sessionId),
+			saveTakeover: (enabled) => writeTakeover(ctx, enabled),
 			requestCompact: async (mode) => {
 				let engine;
 				try {
@@ -589,17 +592,141 @@ function buildSessionCommandPorts(ctx, agent) {
 		}
 	};
 }
+/** The compression document entry id the Host mirrors under `describe()`. */
+const BUNDLE_ENTRY_ID = "context-compression-improved-bundle";
+/**
+* Write ONE `compactTakeover` toggle into the same document the settings page
+* uses, then refresh the in-memory policy so the change is effective now.
+*
+* The section is merged, never replaced: a whole-section write would erase
+* every sibling knob (digest, denoise, fold endpoints). A host without a
+* writable settings service still gets the in-memory policy — the reply then
+* says the document was not written.
+* @param ctx - host context.
+* @param enabled - new `compactTakeover` value.
+* @returns whether the document was actually written.
+*/
+function writeTakeover(ctx, enabled) {
+	const host = ctx.get("settings");
+	if (host === void 0) {
+		setGlobalTakeoverConfig({
+			...takeoverConfigFor(void 0),
+			enabled
+		});
+		return false;
+	}
+	const current = host.describe?.().find((entry) => String(entry.ns) === BUNDLE_ENTRY_ID)?.value ?? host.get?.("context-compression");
+	const sediment = {
+		...current?.sediment ?? {},
+		compactTakeover: enabled
+	};
+	const next = {
+		...current ?? {},
+		sediment
+	};
+	setGlobalTakeoverConfig(takeoverConfigFromSettings(sediment));
+	if (typeof host.update !== "function") return false;
+	try {
+		host.update(CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, next);
+		return true;
+	} catch {
+		return false;
+	}
+}
+//#endregion
+//#region src/runtime/lean-command.ts
+/** Registered command name. */
+const LEAN_COMMAND_NAME = "ctx-lean";
+/** Usage block for an unrecognized invocation. */
+const LEAN_COMMAND_USAGE = ["Usage: /ctx-lean [status]", "  status   savings tier: trigger policy, ratio watermark, tool mask, prompt cost"].join("\n");
+/**
+* Parse the raw argument string (`status` is the default).
+* @param rawInput - everything after the command name.
+* @returns the subcommand, or `undefined` = usage error.
+*/
+function parseLeanCommandArgs(rawInput) {
+	const tokens = rawInput.trim().toLowerCase().split(/\s+/u).filter((token) => token !== "");
+	if (tokens.length === 0) return { op: "status" };
+	if (tokens.length === 1 && tokens[0] === "status") return { op: "status" };
+}
+/**
+* Build the one-line state report (the contract other tests assert on).
+*
+* Format (spec F6):
+* `profile=savings lean=on ratio=0.25 retain=20000 denied=3/3 promptfree=on ptc=untouched`
+* @param deps - resolved session state.
+* @returns the multi-line report.
+*/
+function formatLeanStatus(deps) {
+	const view = deps.view;
+	const requested = deps.surface?.requested.length ?? view.deny.length;
+	const trimmed = deps.surface === void 0 ? view.active ? requested : 0 : deps.surface.trimmed.length;
+	const lines = ["ctx-lean status:", `  ${[
+		`profile=${deps.profile}`,
+		`lean=${view.active ? "on" : "off"}`,
+		`ratio=${view.ratio.toFixed(2)}`,
+		`retain=${String(deps.retainTokens)}`,
+		`denied=${String(trimmed)}/${String(requested)}`,
+		`promptfree=${view.active && view.promptFree ? "on" : "off"}`,
+		"ptc=untouched"
+	].join(" ")}`];
+	if (deps.surface !== void 0) {
+		const blocked = deps.surface.blocked;
+		const skipped = deps.surface.skipped;
+		if (blocked.length > 0) lines.push(`  untrimmed (agent-plane/reserved): ${blocked.join(", ")}`);
+		if (skipped.length > 0) lines.push(`  unknown (skipped): ${skipped.join(", ")}`);
+	}
+	lines.push(`  why: ${view.reason}`);
+	lines.push("  timing: 阈值/行 config 重启生效；工具面/提示词在下一次装配即时生效");
+	return lines.join("\n");
+}
+/**
+* Mount `/ctx-lean`. Never throws: a host without the `commands` registry simply
+* runs without the command.
+* @param ctx - host context.
+*/
+function registerLeanCommand(ctx) {
+	registerCommand(ctx, {
+		name: LEAN_COMMAND_NAME,
+		description: "Savings tier (lean) state: trigger policy, ratio watermark, tool mask, prompt cost",
+		definitionId: "dsh-context-compression-improved/ctx-lean",
+		createHandler: () => async (invocation) => {
+			if (parseLeanCommandArgs(typeof invocation.rawInput === "string" ? invocation.rawInput : "") === void 0) return {
+				kind: "error",
+				text: LEAN_COMMAND_USAGE
+			};
+			const sessionId = sessionIdOfAgent(invocation.agent);
+			if (sessionId === void 0) return {
+				kind: "error",
+				text: "ctx-lean: no session is attached to this invocation"
+			};
+			const profile = profileForSession(sessionId);
+			return {
+				kind: "success",
+				text: formatLeanStatus({
+					sessionId,
+					view: resolveLeanView(sessionSedimentFor(sessionId), profile),
+					profile,
+					retainTokens: takeoverConfigFor(sessionId).retainTokens,
+					...leanSurfaceForId(sessionId) === void 0 ? {} : { surface: leanSurfaceForId(sessionId) }
+				})
+			};
+		}
+	});
+}
 //#endregion
 //#region src/runtime/compact-command.ts
 /** Registered command name (`name !== 'compact'`: the Host owns that one). */
 const COMPACT_COMMAND_NAME = "ctx-compact";
 /** Usage block returned for every unrecognized invocation. */
 const COMPACT_COMMAND_USAGE = [
-	"Usage: /ctx-compact [dry|now|auto|status]",
-	"  dry     plan only: denoise + chunk + expected saving (writes nothing)",
-	"  now     ignore the digest cache and summarize this region live",
-	"  auto    respect the cache (default; equals the host /compact)",
-	"  status  last compaction: route, coverage, saving, fallback reason"
+	"Usage: /ctx-compact [dry|now|auto|status|takeover on|off]",
+	"  dry          plan only: denoise + chunk + expected saving (writes nothing)",
+	"  now          ignore the digest cache and summarize this region live",
+	"  auto         respect the cache (default; equals the host /compact)",
+	"  status       last compaction: route, coverage, saving, fallback reason, band",
+	"  takeover on  take over the global compaction band (same document as the settings page)",
+	"  takeover off hand the trigger back to the Host engine"
 ].join("\n");
 /**
 * Parse the raw argument string.
@@ -609,6 +736,17 @@ const COMPACT_COMMAND_USAGE = [
 function parseCompactCommandArgs(rawInput) {
 	const tokens = rawInput.trim().toLowerCase().split(/\s+/u).filter((token) => token !== "");
 	if (tokens.length === 0) return { op: "auto" };
+	if (tokens.length === 2 && tokens[0] === "takeover") {
+		if (tokens[1] === "on") return {
+			op: "takeover",
+			enabled: true
+		};
+		if (tokens[1] === "off") return {
+			op: "takeover",
+			enabled: false
+		};
+		return;
+	}
 	if (tokens.length > 1) return void 0;
 	const head = tokens[0];
 	if (head === "dry" || head === "now" || head === "auto" || head === "status") return { op: head };
@@ -646,6 +784,39 @@ function dryReport(deps) {
 		`  预算: 单块 ≤${String(deps.config.chunkMaxTokens)} tok, 并发 ${String(deps.config.concurrency)}, 覆盖阈值 ${String(Math.round(deps.config.coverageMin * 100))}%`
 	].join("\n");
 }
+/**
+* The `band:` line for `/ctx-compact status` (task_44 / spec E5).
+*
+* Absolute band: `mode=absolute trigger=… urgent=… retain=…` plus the window
+* facts when they are known. Every other mode names its reason instead of
+* printing watermarks it does not have.
+* @param record - last resolved band, when one has been recorded.
+* @param policy - current takeover policy (fallback when no band is recorded).
+* @param lastRoute - route of the last compaction, when it was a takeover.
+* @returns one line, no trailing newline.
+*/
+function formatBandLine(record, policy, lastRoute) {
+	const suffix = lastRoute === void 0 ? "" : ` · last route=${lastRoute}`;
+	if (record === void 0) return `  band: mode=${policy.enabled ? "unresolved" : "delegate"} reason=${policy.enabled ? "no-decision-yet" : "takeover-off"}${suffix}`;
+	if (record.mode !== "absolute") return `  band: mode=${record.mode} reason=${record.reason}${suffix}`;
+	const parts = [
+		`  band: mode=absolute`,
+		`trigger=${String(record.trigger ?? policy.triggerTokens)}`,
+		`urgent=${String(record.urgent ?? policy.urgentTokens)}`,
+		`retain=${String(record.retain ?? policy.retainTokens)}`
+	];
+	const facts = [];
+	if (record.windowTokens !== void 0) facts.push(`window=${String(record.windowTokens)}`);
+	if (record.reservedOutputTokens !== void 0) facts.push(`output=${String(record.reservedOutputTokens)}`);
+	if (record.pressure !== void 0) facts.push(`pressure=${String(record.pressure)}`);
+	return `${parts.join(" ")}${facts.length === 0 ? "" : ` (${facts.join(", ")})`}${suffix}`;
+}
+/** Routes the takeover records: only these render a `last route=` suffix. */
+const TAKEOVER_ROUTES = /* @__PURE__ */ new Set([
+	"takeover-early",
+	"takeover-urgent",
+	"takeover-deferred"
+]);
 function statusReport$1(deps) {
 	const record = (deps.lastRecorded ?? (() => lastCompactionFor(deps.sessionId)))();
 	const stats = deps.store.stats();
@@ -653,7 +824,8 @@ function statusReport$1(deps) {
 		"ctx-compact status:",
 		`  digest: ${deps.config.enabled ? "on" : "off"} (${deps.config.providerKind}), 覆盖阈值 ${String(Math.round(deps.config.coverageMin * 100))}%`,
 		`  cache: 活跃 ${String(stats.active)} turns / 已归档 ${String(stats.archived)}, 预压 ${String(stats.activeTokens)} tok`,
-		`  force-live pending: ${isDigestForceLive(deps.sessionId) ? "yes" : "no"}`
+		`  force-live pending: ${isDigestForceLive(deps.sessionId) ? "yes" : "no"}`,
+		formatBandLine((deps.lastBand ?? (() => lastBandFor(deps.sessionId)))(), (deps.takeover ?? (() => takeoverConfigFor(deps.sessionId)))(), record !== void 0 && TAKEOVER_ROUTES.has(record.route) ? record.route : void 0)
 	];
 	if (record === void 0) {
 		lines.push("  last compaction: none recorded in this process");
@@ -682,6 +854,15 @@ async function executeCompactCommand(args, deps) {
 			kind: "success",
 			text: statusReport$1(deps)
 		};
+		case "takeover": {
+			const saved = await (deps.saveTakeover?.(args.enabled) ?? false);
+			const head = `ctx-compact takeover: ${args.enabled ? "on" : "off"}`;
+			const effect = args.enabled ? "触发带即刻生效;行 config(是否换我们的引擎)需重启" : "触发带即刻回宿主;行 config 需重启回落";
+			return {
+				kind: "success",
+				text: saved ? `${head} (已写入设置文档;${effect})` : `${head} (本进程已生效;设置文档未写入,请在设置页保存;${effect})`
+			};
+		}
 		case "now":
 		case "auto":
 			setDigestForceLive(deps.sessionId, args.op === "now");
@@ -973,10 +1154,20 @@ function wireSettingsBridge(ctx) {
 		return readEntryDoc(settings) ?? settings?.get?.("context-compression");
 	};
 	const handleGet = (_req, res) => {
+		const doc = readDoc();
+		const lean = (() => {
+			try {
+				const sediment = decodeSedimentSettings(doc?.sediment);
+				return resolveLeanView(sediment, profileForSession(void 0));
+			} catch {
+				return null;
+			}
+		})();
 		jsonResponse$1(res, 200, {
 			ok: true,
-			doc: readDoc() ?? null,
-			generation
+			doc: doc ?? null,
+			generation,
+			lean
 		});
 	};
 	const handlePost = (req, res) => {
@@ -1156,7 +1347,8 @@ const USAGE = [
 	"  mode compact|full",
 	"  session <id|latest|off>",
 	"  flush",
-	"  backfill pause|resume|status"
+	"  backfill pause|resume|status",
+	"  segment [latest|<sessionId>]"
 ].join("\n");
 /** 解析原始参数串；undefined = 无法识别（回 usage）。 */
 function parsePanelCommandArgs(rawInput) {
@@ -1203,6 +1395,15 @@ function parsePanelCommandArgs(rawInput) {
 		op: "backfill",
 		action: rest[0]
 	};
+	if (head === "segment" && rest.length <= 1) {
+		const target = rest[0];
+		if (target === void 0 || target === "latest") return { op: "segment" };
+		if (target.length <= 512) return {
+			op: "segment",
+			sessionId: target
+		};
+		return;
+	}
 	if (head === "verify" && rest.length <= 1) {
 		const target = rest[0];
 		if (target === void 0 || target === "latest") return { op: "verify" };
@@ -1230,7 +1431,8 @@ function formatStatus() {
 		`  mode: ${prefs.mode}`,
 		`  focus session: ${prefs.focusSessionId ?? "off"}`,
 		`  ${persistedLine()}`,
-		`  ${backfillLine()}`
+		`  ${backfillLine()}`,
+		...prefs.focusSessionId === null ? [] : [`  ${formatSegmentCounters(prefs.focusSessionId)}`]
 	].join("\n");
 }
 /** `/ccip` 无会话依赖（与 /ctx-summary 不同：面板偏好是进程级而非会话级）。 */
@@ -1304,6 +1506,17 @@ function executePanelCommand(args) {
 				kind: "success",
 				text: `ccip: ${backfillLine()}`
 			};
+		case "segment": {
+			const target = args.sessionId ?? getDisplayPrefs().focusSessionId ?? getStatsStore()?.recentSessionIds(1)[0]?.sessionId;
+			if (target === void 0) return {
+				kind: "error",
+				text: "ccip: no known session yet (stats store empty)"
+			};
+			return {
+				kind: "success",
+				text: formatSegmentCounters(target)
+			};
+		}
 		case "verify": return {
 			kind: "success",
 			text: args.sessionId === void 0 ? verifySessionSavingsLines().join("\n") : verifySessionSavingsLines({ sessionId: args.sessionId }).join("\n")
@@ -1545,7 +1758,7 @@ var PresetOverlayStore = class {
 		const rows = codec().parse(source, preset.path);
 		const thresholdPercent = this.options.autoCompactThresholdPercent?.();
 		if (thresholdPercent !== void 0 && !Number.isFinite(thresholdPercent)) throw new Error(`context-compression selector: Auto Compact threshold percent must be finite, got ${String(thresholdPercent)}`);
-		const patched = patchedRows(includeNamespace.applyEntryPatches(stripCompressionRows(rows), [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent, this.options.digestEnabled?.() === true) }], (message, ...args) => {
+		const patched = patchedRows(includeNamespace.applyEntryPatches(stripCompressionRows(rows), [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent, this.options.digestEnabled?.() === true, this.options.compactHeadroomTokens?.(), this.options.leanCompactRatio?.()) }], (message, ...args) => {
 			throw new Error(renderPatchWarning(message, args));
 		}));
 		const rendered = codec().render(patched);
@@ -1683,7 +1896,36 @@ function stripCompressionRows(rows) {
 */
 /** Bare specifier of this plugin's compaction engine entry. */
 const DIGEST_COMPACTION_ENTRY = "dsh-context-compression-improved/compaction";
-function canonicalCompressionRows(modules, thresholdPercent, digestEnabled = false) {
+/**
+* Resolved `headroomTokens` for the takeover row. Unreadable or non-finite
+* values fall back to the shipped 20000 instead of blocking composition — the
+* Host validates the setting itself, this seam only has to stay finite because
+* the value joins the content identity.
+*/
+function takeHeadroomTokens(requested) {
+	return typeof requested === "number" && Number.isFinite(requested) && requested >= 0 && requested <= 2e5 ? requested : 2e4;
+}
+/**
+* Canonical stack addressed by ABSOLUTE module paths (the first overlay seam).
+* Exported as a test seam: the takeover row shape is asserted here and in
+* {@link compressionRowsBySpecifier} independently, because the two seams are
+* written at different times (file patch vs. registry definition) and a shared
+* bug in one must not hide the other.
+*/
+/**
+* `retainRatio` written beside the lean threshold ratio (plan
+* cci-breakpoint-hot-compression phase 6, task_58).
+*
+* `retainTokens` is deliberately NOT written here: the host's
+* `resolveCompactSpec` throws when `retainTokens >= thresholdTokens`
+* (`dsh-compaction-basic/lib/index.js:134`), so a fixed 20000 tail would take the
+* whole compaction service down on every window below ~80k (task_55b probe).
+* `retainRatio` is instead validated against `thresholdRatio` at load and 0.2 is
+* always below the lean 0.25 ratio. The runtime tier (`resolveLeanBand`) keeps
+* the tail at the real 20k; the row form only has to stay mountable everywhere.
+*/
+const LEAN_ROW_RETAIN_RATIO = .2;
+function canonicalCompressionRows(modules, thresholdPercent, digestEnabled = false, headroomTokens, leanRatio) {
 	return [{
 		id: "compaction",
 		name: "cordis:group",
@@ -1696,7 +1938,13 @@ function canonicalCompressionRows(modules, thresholdPercent, digestEnabled = fal
 			{
 				id: "compaction-basic",
 				name: digestEnabled ? DIGEST_COMPACTION_ENTRY : modules.compactionBasic,
-				...thresholdPercent === void 0 ? {} : { config: {
+				...digestEnabled ? { config: {
+					...leanRatio === void 0 ? thresholdPercent === void 0 ? {} : { thresholdRatio: thresholdPercent / 100 } : {
+						thresholdRatio: leanRatio,
+						retainRatio: LEAN_ROW_RETAIN_RATIO
+					},
+					headroomTokens: takeHeadroomTokens(headroomTokens)
+				} } : thresholdPercent === void 0 ? {} : { config: {
 					thresholdRatio: thresholdPercent / 100,
 					retainRatio: .16
 				} }
@@ -1744,7 +1992,7 @@ function injectCompressionRows(definition, options, excluded) {
 	if (!Array.isArray(plugins)) return;
 	try {
 		const thresholdPercent = options.autoCompactThresholdPercent?.();
-		definition.plugins = patchedRows(includeNamespace.applyEntryPatches(stripCompressionRows(plugins), [{ insert: compressionRowsBySpecifier(thresholdPercent, options.digestEnabled?.() === true) }], (message, ...args) => {
+		definition.plugins = patchedRows(includeNamespace.applyEntryPatches(stripCompressionRows(plugins), [{ insert: compressionRowsBySpecifier(thresholdPercent, options.digestEnabled?.() === true, options.compactHeadroomTokens?.(), options.leanCompactRatio?.()) }], (message, ...args) => {
 			throw new Error(renderPatchWarning(message, args));
 		}));
 	} catch {}
@@ -1757,7 +2005,7 @@ function injectCompressionRows(definition, options, excluded) {
 * {@link resolveCompressionModulePaths} are NOT accepted there (empirically:
 * every injected row reports "never started").
 */
-function compressionRowsBySpecifier(thresholdPercent, digestEnabled = false) {
+function compressionRowsBySpecifier(thresholdPercent, digestEnabled = false, headroomTokens, leanRatio) {
 	return [{
 		id: "compaction",
 		name: "cordis:group",
@@ -1770,7 +2018,13 @@ function compressionRowsBySpecifier(thresholdPercent, digestEnabled = false) {
 			{
 				id: "compaction-basic",
 				name: digestEnabled ? DIGEST_COMPACTION_ENTRY : "@deepseek-ai/dsh-compaction-basic",
-				...thresholdPercent === void 0 ? {} : { config: {
+				...digestEnabled ? { config: {
+					...leanRatio === void 0 ? thresholdPercent === void 0 ? {} : { thresholdRatio: thresholdPercent / 100 } : {
+						thresholdRatio: leanRatio,
+						retainRatio: LEAN_ROW_RETAIN_RATIO
+					},
+					headroomTokens: takeHeadroomTokens(headroomTokens)
+				} } : thresholdPercent === void 0 ? {} : { config: {
 					thresholdRatio: thresholdPercent / 100,
 					retainRatio: .16
 				} }
@@ -2739,15 +2993,21 @@ function apply(ctx, config = {}) {
 		wireSettingsBridge(ctx);
 		if (config.advisorReportRoute === true) registerAdvisorReportRoute(ctx);
 		setGlobalDigestConfig(digestConfigFromSettings(readCompressionDoc(config)?.sediment));
+		setGlobalTakeoverConfig(takeoverConfigFromSettings(readCompressionDoc(config)?.sediment));
+		setGlobalLeanView(resolveLeanView(readCompressionDoc(config)?.sediment, readCompressionDoc(config)?.profile));
+		setGlobalProfile(readCompressionDoc(config)?.profile);
 		registerCompactCommand(ctx);
 		registerDigestCommand(ctx);
+		registerLeanCommand(ctx);
 		if (config.presetOverlay !== true) return;
 		ctx.inject(["agentPresets"], (presetsCtx) => {
 			const installation = decorateAgentPresets(presetsCtx.agentPresets, {
 				modules: resolveCompressionModulePaths(),
 				excludedPresetIds: ["minimal"],
 				autoCompactThresholdPercent: () => resolveAutoCompactThresholdPercent(config, presetsCtx),
-				digestEnabled: () => digestEnabledFromDoc(config, presetsCtx)
+				digestEnabled: () => digestEnabledFromDoc(config, presetsCtx),
+				compactHeadroomTokens: () => compactHeadroomTokensFromDoc(config, presetsCtx),
+				leanCompactRatio: () => leanRowRatioFromDoc(config, presetsCtx)
 			});
 			presetsCtx.effect(() => () => installation.dispose(), "contextCompressionSelector.agentPresets()");
 		});
@@ -2777,6 +3037,46 @@ function digestEnabledFromDoc(config, presetsCtx) {
 		return structuredClone(raw)?.sediment?.digestEnabled === true;
 	} catch {
 		return false;
+	}
+}
+/**
+* Read `sediment.compactHeadroomTokens` at composition time (plan
+* cci-breakpoint-hot-compression phase 4, task_33). An unreadable or
+* out-of-range value falls back to the shipped 20000 rather than blocking
+* preset composition — the Host validates the document itself; this seam only
+* has to hand the row a finite number.
+*/
+function compactHeadroomTokensFromDoc(config, presetsCtx) {
+	const raw = readCompressionDoc(config) ?? (presetsCtx?.get("settings"))?.get?.("context-compression");
+	try {
+		const value = structuredClone(raw)?.sediment?.compactHeadroomTokens;
+		return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 2e5 ? value : void 0;
+	} catch {
+		return;
+	}
+}
+/**
+* Read the lean threshold ratio at composition time (plan
+* cci-breakpoint-hot-compression phase 6, task_58).
+*
+* Returns `undefined` unless the lean tier is active for the resolved profile,
+* which is the switch the row seam keys off. A settings document that cannot be
+* decoded keeps the Host shape: an unreadable section must never silently opt a
+* user into a 0.25 threshold.
+* @param config - the plugin's row config.
+* @param presetsCtx - optional settings service fallback.
+* @returns the ratio when lean is active, `undefined` otherwise.
+*/
+function leanRowRatioFromDoc(config, presetsCtx) {
+	const raw = readCompressionDoc(config) ?? (presetsCtx?.get("settings"))?.get?.("context-compression");
+	try {
+		const record = structuredClone(raw);
+		if (record === void 0 || record === null) return void 0;
+		const sediment = decodeSedimentSettings(record.sediment);
+		if (sediment === void 0 || !leanActive(sediment, record.profile)) return;
+		return resolveLeanView(sediment, record.profile).ratio;
+	} catch {
+		return;
 	}
 }
 function resolveAutoCompactThresholdPercent(config, presetsCtx) {

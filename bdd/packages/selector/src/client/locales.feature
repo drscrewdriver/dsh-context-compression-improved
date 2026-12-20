@@ -2,7 +2,7 @@
 # @bdd-anchor: zh
 # @bdd-anchor: ContextCompressionLocaleKey
 # @bdd-anchor: en
-# @bdd-hash: 0aee0f1b7a9e
+# @bdd-hash: b5642775a594
 
 Feature: client/locales
   作为本仓维护者

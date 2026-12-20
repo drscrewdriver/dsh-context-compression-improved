@@ -165,6 +165,64 @@ export const DENOISE_DEFAULTS = Object.freeze({
   denoiseReasoningTokens: 2_000,
 })
 
+/**
+ * Segment-card defaults (plan cci-breakpoint-hot-compression): concrete so the
+ * parser's per-field fallbacks survive `exactOptionalPropertyTypes` — the
+ * interface's optional fields would otherwise widen each default to
+ * `T | undefined`, which is exactly the drift these constants prevent.
+ */
+export const SEGMENT_DEFAULTS = Object.freeze({
+  segmentPrecompute: true,
+  segmentApplyAt: 'turn-end' as const,
+  segmentTtlMs: 1_800_000,
+  segmentCacheMax: 8,
+  segmentDiskCache: false,
+  segmentMinTokens: 8_000,
+  segmentCacheGate: 'strict' as const,
+  segmentMaxPerTurn: 2,
+  segmentAnchorKinds: Object.freeze(['failure', 'user', 'write', 'stub'] as const),
+})
+
+/**
+ * Global-compaction takeover defaults (plan cci-breakpoint-hot-compression
+ * Phase 4, spec B7). OFF by default: the bands below only matter once
+ * `compactTakeover` is on, and the row config only changes when
+ * `digestEnabled` is on — so this whole block is inert for existing users.
+ */
+export const TAKEOVER_DEFAULTS = Object.freeze({
+  compactTakeover: false,
+  compactTriggerTokens: 350_000,
+  compactUrgentTokens: 400_000,
+  compactUpgradeConfirmed: false,
+  compactRetainTokens: 20_000,
+  compactHeadroomTokens: 20_000,
+  compactThresholdPercent: null as number | null,
+  compactBoundarySnap: 'natural' as const,
+  compactEarlyRequiresCoverage: true,
+  takeoverThrottleMs: 15_000,
+  takeoverMaxPerTurn: 2,
+})
+
+/**
+ * Lean equivalent-tier defaults (plan cci-breakpoint-hot-compression Phase 6,
+ * spec §五 F7). `auto` keeps the tier dormant outside the `savings` profile, so
+ * the shipped behaviour of every other profile is unchanged. The default deny
+ * list holds exactly this plugin's three convenience tools: `retrieve` stays
+ * registered because the compaction chain uses it as the recall fallback.
+ */
+export const LEAN_DEFAULTS = Object.freeze({
+  leanSurface: 'auto' as const,
+  leanPromptFree: true,
+  leanToolDeny: Object.freeze([
+    'context_compression_probe',
+    'context_compression_shallow',
+    'context_compression_discard',
+  ] as const),
+  leanCompactRatio: 0.25,
+  leanCompactImmediate: false,
+  leanNoPtc: true,
+})
+
 /** Off defaults for the sediment gate; mirrored browser-side in profiles.ts DEFAULT_SEDIMENT_SETTINGS. */
 export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   enabled: false,
@@ -182,6 +240,13 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   floorCapTokens: 0,
   noiseProgressNotice: true,
   noiseKeepRecentNotices: 1,
+  // History-injection cleanup (plan cci-breakpoint-hot-compression §三.3). The
+  // runtime snapshot accumulates one user/message per turn, so folding the
+  // older copies is ON by default; the board injection stays raw until the
+  // card's own board anchor ships (folding it early would hide task state).
+  noiseRuntimeContext: true,
+  noiseKeepRecentRuntimeContext: 1,
+  noiseProgressBoard: false,
   // Forward view of the progress board (plan cci-forward-task-reference): ON by
   // default. A host without the board already produces nothing, so the switch
   // only suppresses the read itself, never a behaviour users had before.
@@ -202,16 +267,56 @@ export const DEFAULT_SEDIMENT_SETTINGS: SedimentSettings = {
   denoiseChunkTokens: 8_000,
   denoiseMaxChunks: 4,
   denoiseReasoningTokens: 2_000,
+  // Breakpoint segment cards (plan cci-breakpoint-hot-compression phase 2).
+  // Precompute is ON but apply lands at `turn-end` only: the two bands are
+  // independent, and `off` is the zero-drift switch (no append, no cost).
+  segmentPrecompute: true,
+  segmentApplyAt: 'turn-end',
+  segmentTtlMs: 1_800_000,
+  segmentCacheMax: 8,
+  segmentDiskCache: false,
+  segmentMinTokens: 8_000,
+  segmentCacheGate: 'strict',
+  segmentMaxPerTurn: 2,
+  segmentAnchorKinds: ['failure', 'user', 'write', 'stub'],
+  // Global-compaction takeover (Phase 4): OFF, and every band neutral — the
+  // engine delegates to the Host until `compactTakeover` is turned on.
+  compactTakeover: false,
+  compactTriggerTokens: 350_000,
+  compactUrgentTokens: 400_000,
+  compactUpgradeConfirmed: false,
+  compactRetainTokens: 20_000,
+  compactHeadroomTokens: 20_000,
+  compactThresholdPercent: null,
+  compactBoundarySnap: 'natural',
+  compactEarlyRequiresCoverage: true,
+  takeoverThrottleMs: 15_000,
+  takeoverMaxPerTurn: 2,
+  // Lean equivalent tier (Phase 6): `auto` keeps it dormant outside the savings
+  // profile; the deny list is this plugin's three convenience tools.
+  leanSurface: 'auto',
+  leanPromptFree: true,
+  leanToolDeny: ['context_compression_probe', 'context_compression_shallow', 'context_compression_discard'],
+  leanCompactRatio: 0.25,
+  leanCompactImmediate: false,
+  leanNoPtc: true,
 }
 
 const SEDIMENT_KEYS: ReadonlySet<string> = new Set([
   'enabled', 'mode', 'granularity', 'minClosingTokens', 'rewriteGuardRatio', 'maxTurnSpanTokens', 'extraSignalPatterns',
   'tailRoundsKept', 'floorFraction', 'floorCapTokens', 'noiseProgressNotice', 'noiseKeepRecentNotices',
+  'noiseRuntimeContext', 'noiseKeepRecentRuntimeContext', 'noiseProgressBoard',
   'forwardEnabled',
   'foldMode', 'foldBaseUrl', 'foldBaseUrlKey', 'foldStrataProvider', 'foldStrataModel', 'foldLocal35Provider', 'foldLocal35Model',
   'digestEnabled', 'digestProviderKind', 'digestChunkMaxTokens', 'digestConcurrency', 'digestCoverageMin', 'digestBudgetMs',
   'denoiseEnabled', 'denoiseTailWaitMs', 'denoiseConcurrency', 'denoiseMaxSegmentsPerTurn', 'denoiseProviderKind',
   'denoiseChunkTokens', 'denoiseMaxChunks', 'denoiseReasoningTokens',
+  'segmentPrecompute', 'segmentApplyAt', 'segmentTtlMs', 'segmentCacheMax', 'segmentDiskCache',
+  'segmentMinTokens', 'segmentCacheGate', 'segmentMaxPerTurn', 'segmentAnchorKinds',
+  'compactTakeover', 'compactTriggerTokens', 'compactUrgentTokens', 'compactUpgradeConfirmed',
+  'compactRetainTokens', 'compactHeadroomTokens', 'compactThresholdPercent', 'compactBoundarySnap',
+  'compactEarlyRequiresCoverage', 'takeoverThrottleMs', 'takeoverMaxPerTurn',
+  'leanSurface', 'leanPromptFree', 'leanToolDeny', 'leanCompactRatio', 'leanCompactImmediate', 'leanNoPtc',
 ])
 
 function isSafeSignalPatternSource(entry: unknown): boolean {
@@ -282,6 +387,18 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
   if (value.noiseProgressNotice !== undefined && typeof value.noiseProgressNotice !== 'boolean') {
     throw new TypeError('Context-compression sediment.noiseProgressNotice must be a boolean')
   }
+  if (value.noiseRuntimeContext !== undefined && typeof value.noiseRuntimeContext !== 'boolean') {
+    throw new TypeError('Context-compression sediment.noiseRuntimeContext must be a boolean')
+  }
+  if (value.noiseProgressBoard !== undefined && typeof value.noiseProgressBoard !== 'boolean') {
+    throw new TypeError('Context-compression sediment.noiseProgressBoard must be a boolean')
+  }
+  if (value.noiseKeepRecentRuntimeContext !== undefined
+    && (typeof value.noiseKeepRecentRuntimeContext !== 'number'
+      || !Number.isSafeInteger(value.noiseKeepRecentRuntimeContext)
+      || value.noiseKeepRecentRuntimeContext < 0 || value.noiseKeepRecentRuntimeContext > 3)) {
+    throw new TypeError('Context-compression sediment.noiseKeepRecentRuntimeContext must be an integer in [0, 3]')
+  }
   if (value.forwardEnabled !== undefined && typeof value.forwardEnabled !== 'boolean') {
     throw new TypeError('Context-compression sediment.forwardEnabled must be a boolean')
   }
@@ -342,6 +459,121 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
       throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`)
     }
   }
+  // Breakpoint segment keys (plan cci-breakpoint-hot-compression, task_21).
+  // Every bound names its own key: a rejected document must tell the user which
+  // of nine new keys is wrong, never a generic "bad sediment section".
+  for (const name of ['segmentPrecompute', 'segmentDiskCache'] as const) {
+    const entry = value[name]
+    if (entry !== undefined && typeof entry !== 'boolean') {
+      throw new TypeError(`Context-compression sediment.${name} must be a boolean`)
+    }
+  }
+  if (value.segmentApplyAt !== undefined
+    && value.segmentApplyAt !== 'turn-end' && value.segmentApplyAt !== 'pre-step' && value.segmentApplyAt !== 'off') {
+    throw new TypeError('Context-compression sediment.segmentApplyAt must be "turn-end", "pre-step", or "off"')
+  }
+  if (value.segmentCacheGate !== undefined
+    && value.segmentCacheGate !== 'strict' && value.segmentCacheGate !== 'off') {
+    throw new TypeError('Context-compression sediment.segmentCacheGate must be "strict" or "off"')
+  }
+  const segmentBounds: ReadonlyArray<readonly [string, number, number]> = [
+    ['segmentTtlMs', 60_000, 21_600_000],
+    ['segmentCacheMax', 1, 64],
+    ['segmentMinTokens', 1_000, 100_000],
+    ['segmentMaxPerTurn', 0, 8],
+  ]
+  for (const [name, min, max] of segmentBounds) {
+    const entry = value[name]
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) {
+      throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`)
+    }
+  }
+  if (value.segmentAnchorKinds !== undefined) {
+    const kinds = value.segmentAnchorKinds
+    if (!Array.isArray(kinds)
+      || kinds.some((entry: unknown) => entry !== 'failure' && entry !== 'user' && entry !== 'write' && entry !== 'stub')
+      || new Set(kinds).size !== kinds.length) {
+      throw new TypeError('Context-compression sediment.segmentAnchorKinds must be a duplicate-free subset of ["failure","user","write","stub"]')
+    }
+  }
+  // Global-compaction takeover keys (plan cci-breakpoint-hot-compression
+  // Phase 4, task_32 + task_34). Same discipline as the segment block: every
+  // rejection names its own key, `0` is a legitimate lower bound for the
+  // headroom (it means "no reservation"), and `null` is a value — not an
+  // omission — for the ratio percent.
+  for (const name of ['compactTakeover', 'compactUpgradeConfirmed', 'compactEarlyRequiresCoverage'] as const) {
+    const entry = value[name]
+    if (entry !== undefined && typeof entry !== 'boolean') {
+      throw new TypeError(`Context-compression sediment.${name} must be a boolean`)
+    }
+  }
+  if (value.compactBoundarySnap !== undefined
+    && value.compactBoundarySnap !== 'natural' && value.compactBoundarySnap !== 'round'
+    && value.compactBoundarySnap !== 'off') {
+    throw new TypeError('Context-compression sediment.compactBoundarySnap must be "natural", "round", or "off"')
+  }
+  if (value.compactThresholdPercent !== undefined && value.compactThresholdPercent !== null
+    && (typeof value.compactThresholdPercent !== 'number'
+      || !Number.isSafeInteger(value.compactThresholdPercent)
+      || value.compactThresholdPercent < 20 || value.compactThresholdPercent > 90)) {
+    throw new TypeError('Context-compression sediment.compactThresholdPercent must be null or an integer in [20, 90]')
+  }
+  const takeoverBounds: ReadonlyArray<readonly [string, number, number]> = [
+    ['compactTriggerTokens', 300_000, 400_000],
+    ['compactUrgentTokens', 400_000, 500_000],
+    ['compactRetainTokens', 2_000, 200_000],
+    ['compactHeadroomTokens', 0, 200_000],
+    ['takeoverThrottleMs', 5_000, 120_000],
+    ['takeoverMaxPerTurn', 1, 4],
+  ]
+  for (const [name, min, max] of takeoverBounds) {
+    const entry = value[name]
+    if (entry !== undefined
+      && (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < min || entry > max)) {
+      throw new TypeError(`Context-compression sediment.${name} must be an integer in [${min}, ${max}]`)
+    }
+  }
+  const takeTrigger = (value.compactTriggerTokens as number | undefined) ?? TAKEOVER_DEFAULTS.compactTriggerTokens
+  const takeUrgent = (value.compactUrgentTokens as number | undefined) ?? TAKEOVER_DEFAULTS.compactUrgentTokens
+  const takeConfirmed = (value.compactUpgradeConfirmed as boolean | undefined) ?? TAKEOVER_DEFAULTS.compactUpgradeConfirmed
+  if (takeUrgent <= takeTrigger) {
+    throw new TypeError('Context-compression sediment.compactUrgentTokens must be greater than sediment.compactTriggerTokens')
+  }
+  if (takeUrgent > 400_000 && !takeConfirmed) {
+    throw new TypeError('Context-compression sediment.compactUrgentTokens above 400000 requires sediment.compactUpgradeConfirmed')
+  }
+  // Lean equivalent tier (plan cci-breakpoint-hot-compression Phase 6, spec F7).
+  // Every rejection names its own key: the GUI shows the thrown message verbatim
+  // and the settings document is written path-addressed, so a generic "invalid
+  // sediment" would tell the user nothing about which knob to fix.
+  if (value.leanSurface !== undefined
+    && value.leanSurface !== 'auto' && value.leanSurface !== 'on' && value.leanSurface !== 'off') {
+    throw new TypeError('Context-compression sediment.leanSurface must be "auto", "on", or "off"')
+  }
+  for (const name of ['leanPromptFree', 'leanCompactImmediate', 'leanNoPtc'] as const) {
+    const entry = value[name]
+    if (entry !== undefined && typeof entry !== 'boolean') {
+      throw new TypeError(`Context-compression sediment.${name} must be a boolean`)
+    }
+  }
+  if (value.leanCompactRatio !== undefined
+    && (typeof value.leanCompactRatio !== 'number' || !Number.isFinite(value.leanCompactRatio)
+      || value.leanCompactRatio < 0.15 || value.leanCompactRatio > 0.40)) {
+    throw new TypeError('Context-compression sediment.leanCompactRatio must be a number in [0.15, 0.40]')
+  }
+  if (value.leanToolDeny !== undefined) {
+    const list = value.leanToolDeny
+    if (!Array.isArray(list)) {
+      throw new TypeError('Context-compression sediment.leanToolDeny must be an array of tool names')
+    }
+    if (list.length > 16) {
+      throw new TypeError('Context-compression sediment.leanToolDeny allows at most 16 tool names')
+    }
+    if (list.some(entry => typeof entry !== 'string' || entry.trim() === '')) {
+      throw new TypeError('Context-compression sediment.leanToolDeny entries must be non-empty strings')
+    }
+  }
   return {
     enabled: value.enabled as boolean | undefined ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
     // D2: an explicit value wins; a configured fold route implies llm-first so
@@ -357,6 +589,9 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
     floorCapTokens: value.floorCapTokens as number | undefined ?? 0,
     noiseProgressNotice: value.noiseProgressNotice as boolean | undefined ?? true,
     noiseKeepRecentNotices: value.noiseKeepRecentNotices as number | undefined ?? 1,
+    noiseRuntimeContext: value.noiseRuntimeContext as boolean | undefined ?? true,
+    noiseKeepRecentRuntimeContext: value.noiseKeepRecentRuntimeContext as number | undefined ?? 1,
+    noiseProgressBoard: value.noiseProgressBoard as boolean | undefined ?? false,
     forwardEnabled: value.forwardEnabled as boolean | undefined ?? true,
     ...value.extraSignalPatterns === undefined
       ? {}
@@ -385,6 +620,45 @@ function parseSedimentSettings(value: unknown): SedimentSettings {
     denoiseMaxChunks: value.denoiseMaxChunks as number | undefined ?? DENOISE_DEFAULTS.denoiseMaxChunks,
     denoiseReasoningTokens: value.denoiseReasoningTokens as number | undefined
       ?? DENOISE_DEFAULTS.denoiseReasoningTokens,
+    segmentPrecompute: value.segmentPrecompute as boolean | undefined ?? SEGMENT_DEFAULTS.segmentPrecompute,
+    segmentApplyAt: value.segmentApplyAt as 'turn-end' | 'pre-step' | 'off' | undefined
+      ?? SEGMENT_DEFAULTS.segmentApplyAt,
+    segmentTtlMs: value.segmentTtlMs as number | undefined ?? SEGMENT_DEFAULTS.segmentTtlMs,
+    segmentCacheMax: value.segmentCacheMax as number | undefined ?? SEGMENT_DEFAULTS.segmentCacheMax,
+    segmentDiskCache: value.segmentDiskCache as boolean | undefined ?? SEGMENT_DEFAULTS.segmentDiskCache,
+    segmentMinTokens: value.segmentMinTokens as number | undefined ?? SEGMENT_DEFAULTS.segmentMinTokens,
+    segmentCacheGate: value.segmentCacheGate as 'strict' | 'off' | undefined ?? SEGMENT_DEFAULTS.segmentCacheGate,
+    segmentMaxPerTurn: value.segmentMaxPerTurn as number | undefined ?? SEGMENT_DEFAULTS.segmentMaxPerTurn,
+    segmentAnchorKinds: value.segmentAnchorKinds === undefined
+      ? [...SEGMENT_DEFAULTS.segmentAnchorKinds]
+      : [...value.segmentAnchorKinds as Array<'failure' | 'user' | 'write' | 'stub'>],
+    compactTakeover: value.compactTakeover as boolean | undefined ?? TAKEOVER_DEFAULTS.compactTakeover,
+    compactTriggerTokens: value.compactTriggerTokens as number | undefined ?? TAKEOVER_DEFAULTS.compactTriggerTokens,
+    compactUrgentTokens: value.compactUrgentTokens as number | undefined ?? TAKEOVER_DEFAULTS.compactUrgentTokens,
+    compactUpgradeConfirmed: value.compactUpgradeConfirmed as boolean | undefined
+      ?? TAKEOVER_DEFAULTS.compactUpgradeConfirmed,
+    compactRetainTokens: value.compactRetainTokens as number | undefined ?? TAKEOVER_DEFAULTS.compactRetainTokens,
+    compactHeadroomTokens: value.compactHeadroomTokens as number | undefined
+      ?? TAKEOVER_DEFAULTS.compactHeadroomTokens,
+    compactThresholdPercent: value.compactThresholdPercent === undefined
+      ? TAKEOVER_DEFAULTS.compactThresholdPercent
+      : value.compactThresholdPercent as number | null,
+    compactBoundarySnap: value.compactBoundarySnap as 'natural' | 'round' | 'off' | undefined
+      ?? TAKEOVER_DEFAULTS.compactBoundarySnap,
+    compactEarlyRequiresCoverage: value.compactEarlyRequiresCoverage as boolean | undefined
+      ?? TAKEOVER_DEFAULTS.compactEarlyRequiresCoverage,
+    takeoverThrottleMs: value.takeoverThrottleMs as number | undefined ?? TAKEOVER_DEFAULTS.takeoverThrottleMs,
+    takeoverMaxPerTurn: value.takeoverMaxPerTurn as number | undefined ?? TAKEOVER_DEFAULTS.takeoverMaxPerTurn,
+    leanSurface: value.leanSurface as 'auto' | 'on' | 'off' | undefined ?? LEAN_DEFAULTS.leanSurface,
+    leanPromptFree: value.leanPromptFree as boolean | undefined ?? LEAN_DEFAULTS.leanPromptFree,
+    // A fresh array each parse: the frozen default must never leak into a
+    // mutable settings document (a caller push would poison every later parse).
+    leanToolDeny: value.leanToolDeny === undefined
+      ? [...LEAN_DEFAULTS.leanToolDeny]
+      : [...value.leanToolDeny as string[]],
+    leanCompactRatio: value.leanCompactRatio as number | undefined ?? LEAN_DEFAULTS.leanCompactRatio,
+    leanCompactImmediate: value.leanCompactImmediate as boolean | undefined ?? LEAN_DEFAULTS.leanCompactImmediate,
+    leanNoPtc: value.leanNoPtc as boolean | undefined ?? LEAN_DEFAULTS.leanNoPtc,
   }
 }
 

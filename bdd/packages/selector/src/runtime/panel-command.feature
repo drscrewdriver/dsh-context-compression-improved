@@ -4,7 +4,7 @@
 # @bdd-anchor: parsePanelCommandArgs
 # @bdd-anchor: executePanelCommand
 # @bdd-anchor: registerPanelCommand
-# @bdd-hash: 47b27b54b215
+# @bdd-hash: 41780134044c
 
 Feature: runtime/panel-command
   作为本仓维护者

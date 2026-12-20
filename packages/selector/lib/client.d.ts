@@ -1,3 +1,4 @@
+import { C as SedimentSettingsPatch } from "./types.js";
 import { i as PresetOptionsSettings, n as ContextCompressionSettings, r as CustomCompressionPolicy, t as CompressionProfile } from "./profiles.js";
 import { Context } from "@deepseek-ai/cordis";
 import "@deepseek-ai/dsh-settings/types";
@@ -185,6 +186,34 @@ declare const zh: {
   'group.advanced': string;
   'group.collapse': string;
   'group.expand': string;
+  'group.takeover': string;
+  'takeover.title': string;
+  'takeover.description': string;
+  'takeover.digestLabel': string;
+  'takeover.digestHint': string;
+  'takeover.switchLabel': string;
+  'takeover.dangerConfirm': string;
+  'takeover.switchHint': string;
+  'takeover.triggerLabel': string;
+  'takeover.urgentLabel': string;
+  'takeover.upgradeLabel': string;
+  'takeover.upgradeDanger': string;
+  'takeover.upgradeRequired': string;
+  'takeover.urgentAboveTrigger': string;
+  'takeover.retainLabel': string;
+  'takeover.headroomLabel': string;
+  'takeover.ratioLabel': string;
+  'takeover.ratioFollow': string;
+  'takeover.snapLabel': string;
+  'takeover.snap.natural': string;
+  'takeover.snap.round': string;
+  'takeover.snap.off': string;
+  'takeover.coverageLabel': string;
+  'takeover.coverageHint': string;
+  'takeover.throttleLabel': string;
+  'takeover.maxPerTurnLabel': string;
+  'takeover.restartHint': string;
+  'takeover.notSidecar': string;
   'profileGroup.main': string;
   'profileGroup.advanced': string;
   'profileGroup.experimental': string;
@@ -237,6 +266,52 @@ declare const zh: {
   'intentRetired.description': string;
   'intentRetired.goRouting': string;
   'intentRetired.dismiss': string;
+  'group.lean': string;
+  'lean.title': string;
+  'lean.description': string;
+  'lean.surfaceLabel': string;
+  'lean.surface.auto': string;
+  'lean.surface.on': string;
+  'lean.surface.off': string;
+  'lean.surfaceHint': string;
+  'lean.ratioLabel': string;
+  'lean.promptFreeLabel': string;
+  'lean.promptFreeHint': string;
+  'lean.immediateLabel': string;
+  'lean.immediateHint': string;
+  'lean.noPtcLabel': string;
+  'lean.noPtcHint': string;
+  'lean.denyLabel': string;
+  'lean.denyHint': string;
+  'lean.restartHint': string;
+  'group.segment': string;
+  'segment.title': string;
+  'segment.description': string;
+  'segment.precomputeLabel': string;
+  'segment.precomputeHint': string;
+  'segment.applyAtLabel': string;
+  'segment.applyAt.turn-end': string;
+  'segment.applyAt.pre-step': string;
+  'segment.applyAt.off': string;
+  'segment.applyAtHint': string;
+  'segment.minTokensLabel': string;
+  'segment.maxPerTurnLabel': string;
+  'segment.ttlLabel': string;
+  'segment.cacheMaxLabel': string;
+  'segment.diskCacheLabel': string;
+  'segment.diskCacheHint': string;
+  'segment.gateLabel': string;
+  'segment.gate.strict': string;
+  'segment.gate.off': string;
+  'segment.gateHint': string;
+  'segment.restartHint': string;
+  'segment.notSidecar': string;
+  'lean.notSidecar': string;
+  'lean.masked': string;
+  'lean.unmaskable': string;
+  'lean.unknown': string;
+  'lean.pending': string;
+  'lean.maskUnavailable': string;
 };
 /** Locale keys that every context-compression selector dictionary must provide. */
 type ContextCompressionLocaleKey = keyof typeof zh;
@@ -283,6 +358,13 @@ interface CompressionSelectorInjected {
   saveAutoCompact: (thresholdPercent: number) => Promise<void>;
   saveCodeSkeleton: (enabled: boolean) => Promise<void>;
   saveSediment: (enabled: boolean) => Promise<void>;
+  /**
+   * Patch of `sediment` members written in ONE transaction (plan
+   * cci-breakpoint-hot-compression phase 4, group F): the digest master switch
+   * plus the eleven takeover keys share this path so a half-written band can
+   * never exist.
+   */
+  saveSedimentPatch: (patch: SedimentSettingsPatch) => Promise<void>;
   saveSedimentMode: (mode: 'mechanical' | 'llm-first') => Promise<void>;
   /** `sediment.forwardEnabled`: read the progress board's forward view. */
   saveForward: (enabled: boolean) => Promise<void>;

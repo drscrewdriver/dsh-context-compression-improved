@@ -114,7 +114,10 @@ describe('settings-seat contract (settings.section + input-bar session view bind
     expect((options['label'] as () => string)()).toBe('nav')
     expect(typeof options['inject']).toBe('function')
     const face = (options['inject'] as () => Record<string, unknown>)()
-    expect(Object.keys(face).sort()).toEqual(['hooks', 'saveAutoCompact', 'saveCodeSkeleton', 'saveCustom', 'saveForward', 'savePtcCustom', 'saveSedimentMode', 'saveMonitorPanel', 'savePresetOptions', 'saveSediment', 'select', 'resetCustom', 'resetPtcCustom'].sort())
+    // `saveSedimentPatch` is group F's single-transaction write path (plan
+    // cci-breakpoint-hot-compression phase 4): digest + the eleven takeover
+    // keys travel together, and no sibling sediment knob is reachable here.
+    expect(Object.keys(face).sort()).toEqual(['hooks', 'saveAutoCompact', 'saveCodeSkeleton', 'saveCustom', 'saveForward', 'savePtcCustom', 'saveSedimentMode', 'saveSedimentPatch', 'saveMonitorPanel', 'savePresetOptions', 'saveSediment', 'select', 'resetCustom', 'resetPtcCustom'].sort())
     expect(component).toBe(ContextCompressionSettingsSection)
   })
 

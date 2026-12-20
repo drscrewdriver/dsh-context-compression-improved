@@ -246,15 +246,36 @@ describe('composition row swap', () => {
     expect(JSON.stringify(rows)).not.toContain(DIGEST_COMPACTION_ENTRY)
   })
 
-  it('enabled swaps ONLY the name (id/isolate/config untouched)', () => {
-    const off = compressionRowsBySpecifier(80, false)
+  // D1 (plan cci-breakpoint-hot-compression task_33): with the digest switch on
+  // the row keeps the id/isolate but the config becomes the takeover form —
+  // `retainRatio` must be ABSENT, because a 0.16 ratio beside a 20k headroom
+  // pulls a 1M window's retain up to ~160k and voids the "keep 20k" contract.
+  it('enabled swaps the name and writes ONLY {thresholdRatio, headroomTokens}', () => {
     const on = compressionRowsBySpecifier(80, true)
-    expect(JSON.stringify(off).replace('@deepseek-ai/dsh-compaction-basic', DIGEST_COMPACTION_ENTRY))
-      .toBe(JSON.stringify(on))
     const onRow = (on[0]?.config as Array<Record<string, unknown>>).find(entry => entry.id === 'compaction-basic')
     expect(onRow?.name).toBe(DIGEST_COMPACTION_ENTRY)
     expect(onRow?.id).toBe('compaction-basic')
     expect(on[0]?.isolate).toEqual({ compaction: true, toolResultPruner: true })
+    expect(onRow?.config).toEqual({ thresholdRatio: 0.8, headroomTokens: 20_000 })
+    expect(Object.keys(onRow?.config as Record<string, unknown>).sort()).toEqual(['headroomTokens', 'thresholdRatio'])
+
+    const custom = compressionRowsBySpecifier(70, true, 32_000)
+    const customRow = (custom[0]?.config as Array<Record<string, unknown>>)
+      .find(entry => entry.id === 'compaction-basic')
+    expect(customRow?.config).toEqual({ thresholdRatio: 0.7, headroomTokens: 32_000 })
+  })
+
+  // D2: the OFF branch stays byte-identical to the pre-change Host row, config
+  // included — this is the zero-drift half of the promise.
+  it('disabled keeps the Host config verbatim, retainRatio included', () => {
+    const off = compressionRowsBySpecifier(80, false)
+    const offRow = (off[0]?.config as Array<Record<string, unknown>>).find(entry => entry.id === 'compaction-basic')
+    expect(offRow?.config).toEqual({ thresholdRatio: 0.8, retainRatio: 0.16 })
+    // A headroom value passed while the switch is off must not leak into the row.
+    const ignored = compressionRowsBySpecifier(80, false, 32_000)
+    const ignoredRow = (ignored[0]?.config as Array<Record<string, unknown>>)
+      .find(entry => entry.id === 'compaction-basic')
+    expect(ignoredRow?.config).toEqual({ thresholdRatio: 0.8, retainRatio: 0.16 })
   })
 
   it('the shipped files whitelist never adds a css entry', async () => {

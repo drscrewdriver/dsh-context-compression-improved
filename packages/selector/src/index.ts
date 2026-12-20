@@ -13,7 +13,10 @@ import {
   type AgentDefaultModelLike,
 } from './runtime/monitor.ts'
 import { readDrsSessionIndex } from './runtime/savings-verify.ts'
-import type { ContextCompressionSettings } from './profiles.ts'
+import { decodeSedimentSettings, type ContextCompressionSettings } from './profiles.ts'
+import type { CompressionProfile } from './runtime/types.ts'
+import { leanActive, resolveLeanView, setGlobalLeanView } from './runtime/lean/active.ts'
+import { registerLeanCommand } from './runtime/lean-command.ts'
 import {
   CONTEXT_COMPRESSION_SETTINGS_NAMESPACE,
   DEFAULT_CONTEXT_COMPRESSION_SETTINGS,
@@ -22,7 +25,13 @@ import {
 import { getAdvisorState } from './runtime/tokenpilot/advisor-state.ts'
 import { registerCompactCommand } from './runtime/compact-command.ts'
 import { registerDigestCommand } from './runtime/digest-command.ts'
-import { digestConfigFromSettings, setGlobalDigestConfig } from './runtime/digest/runtime.ts'
+import {
+  digestConfigFromSettings,
+  setGlobalProfile,
+  setGlobalDigestConfig,
+  setGlobalTakeoverConfig,
+  takeoverConfigFromSettings,
+} from './runtime/digest/runtime.ts'
 import { wireSettingsBridge } from './settings-bridge.ts'
 import { closeStatsStore, ensureStatsStore, getStatsStore, statsPersistenceState } from './runtime/stats-db.ts'
 import { cancelPendingUsageFlushes, getStatsActiveSessionId } from './runtime/stats-sync.ts'
@@ -984,8 +993,18 @@ export function apply(ctx: Context, config: Config = {}): void {
     // knobs process-wide (the engine entry and both commands read them) and mount
     // the two command surfaces. All of it is inert while `digestEnabled` is off.
     setGlobalDigestConfig(digestConfigFromSettings(readCompressionDoc(config)?.sediment))
+    // Takeover policy (Phase 4): OFF unless `compactTakeover` is on, so the
+    // engine keeps delegating to the Host until a user opts in. The engine and
+    // `/ctx-compact status` read it from this registry, never from a closure.
+    setGlobalTakeoverConfig(takeoverConfigFromSettings(readCompressionDoc(config)?.sediment))
+    // Lean tier (plan F2): the runtime ratio band is OFF unless the savings tier
+    // applies to this document; the engine and `/ctx-lean status` read it here.
+    setGlobalLeanView(resolveLeanView(readCompressionDoc(config)?.sediment, readCompressionDoc(config)?.profile))
+    setGlobalProfile(readCompressionDoc(config)?.profile as CompressionProfile | undefined)
     registerCompactCommand(ctx)
     registerDigestCommand(ctx)
+    // Lean tier entry (plan F6): the savings tier is read-only observable here.
+    registerLeanCommand(ctx)
 
     if (config.presetOverlay !== true) return
 
@@ -999,6 +1018,14 @@ export function apply(ctx: Context, config: Config = {}): void {
           // Same seam, same read: the compaction row's `name` only moves to this
           // plugin's engine while the digest master switch is on.
           digestEnabled: () => digestEnabledFromDoc(config, presetsCtx),
+          // The takeover headroom joins the same generation for the same reason
+          // the threshold does: one composition can never split the row's
+          // `headroomTokens` across two reads (task_33).
+          compactHeadroomTokens: () => compactHeadroomTokensFromDoc(config, presetsCtx),
+          // Lean tier (phase 6, task_58): the ratio only enters the row while the
+          // tier is genuinely active for the resolved profile, so a `balanced`
+          // user's composition stays byte-identical.
+          leanCompactRatio: () => leanRowRatioFromDoc(config, presetsCtx),
         },
       )
       presetsCtx.effect(() => () => installation.dispose(), 'contextCompressionSelector.agentPresets()')
@@ -1036,6 +1063,57 @@ function digestEnabledFromDoc(config: Config | undefined, presetsCtx?: Context):
   }
 }
 
+/**
+ * Read `sediment.compactHeadroomTokens` at composition time (plan
+ * cci-breakpoint-hot-compression phase 4, task_33). An unreadable or
+ * out-of-range value falls back to the shipped 20000 rather than blocking
+ * preset composition — the Host validates the document itself; this seam only
+ * has to hand the row a finite number.
+ */
+function compactHeadroomTokensFromDoc(config: Config | undefined, presetsCtx?: Context): number | undefined {
+  const raw = readCompressionDoc(config)
+    ?? (presetsCtx?.get('settings') as { get?: (ns: never) => unknown } | undefined)
+      ?.get?.(CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as never)
+  try {
+    const record = structuredClone(raw) as { sediment?: { compactHeadroomTokens?: unknown } } | undefined
+    const value = record?.sediment?.compactHeadroomTokens
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 200_000
+      ? value
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Read the lean threshold ratio at composition time (plan
+ * cci-breakpoint-hot-compression phase 6, task_58).
+ *
+ * Returns `undefined` unless the lean tier is active for the resolved profile,
+ * which is the switch the row seam keys off. A settings document that cannot be
+ * decoded keeps the Host shape: an unreadable section must never silently opt a
+ * user into a 0.25 threshold.
+ * @param config - the plugin's row config.
+ * @param presetsCtx - optional settings service fallback.
+ * @returns the ratio when lean is active, `undefined` otherwise.
+ */
+function leanRowRatioFromDoc(config: Config | undefined, presetsCtx?: Context): number | undefined {
+  const raw = readCompressionDoc(config)
+    ?? (presetsCtx?.get('settings') as { get?: (ns: never) => unknown } | undefined)
+      ?.get?.(CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as never)
+  try {
+    const record = structuredClone(raw) as { profile?: unknown, sediment?: unknown } | undefined
+    if (record === undefined || record === null) return undefined
+    const sediment = decodeSedimentSettings(record.sediment)
+    if (sediment === undefined || !leanActive(sediment, record.profile as CompressionProfile | undefined)) {
+      return undefined
+    }
+    return resolveLeanView(sediment, record.profile as CompressionProfile | undefined).ratio
+  } catch {
+    return undefined
+  }
+}
+
 function resolveAutoCompactThresholdPercent(config: Config | undefined, presetsCtx?: Context): number {
   // 0.1.7: the volatile entry field is authoritative; the legacy per-namespace
   // read stays as a fallback so a host that still serves the old service shape
@@ -1052,5 +1130,3 @@ function resolveAutoCompactThresholdPercent(config: Config | undefined, presetsC
     return 80
   }
 }
-
-

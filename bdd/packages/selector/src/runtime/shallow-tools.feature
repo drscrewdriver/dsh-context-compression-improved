@@ -4,8 +4,8 @@
 # @bdd-anchor: liveShallowFor
 # @bdd-anchor: buildShallowView
 # @bdd-anchor: parseReadCoverage
-# @bdd-anchor: installShallowTools
-# @bdd-hash: 99c7c0997fb1
+# @bdd-anchor: ShallowInstallOptions
+# @bdd-hash: d816115ba19d
 
 Feature: runtime/shallow-tools
   作为本仓维护者
@@ -14,7 +14,7 @@ Feature: runtime/shallow-tools
 
   Scenario: 【现状】runtime/shallow-tools 的导出面与锚点一致
     Given 源码文件 "packages/selector/src/runtime/shallow-tools.ts" 存在于当前工作树
-    And 其导出面包含 `ShallowEntry`、`shallowRegistryFor`、`liveShallowFor`、`buildShallowView`、`parseReadCoverage`、`installShallowTools`
+    And 其导出面包含 `ShallowEntry`、`shallowRegistryFor`、`liveShallowFor`、`buildShallowView`、`parseReadCoverage`、`ShallowInstallOptions`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/packages/selector/src/runtime/shallow-tools.feature 的锚点与源码导出一一对应
 

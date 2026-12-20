@@ -75,6 +75,54 @@ const DIGEST_FALLBACKS = Object.freeze({
 	digestCoverageMin: .6,
 	digestBudgetMs: 2e4
 });
+/** Concrete (non-optional) segment-card defaults for the browser mirror. */
+const SEGMENT_FALLBACKS = Object.freeze({
+	segmentPrecompute: true,
+	segmentApplyAt: "turn-end",
+	segmentTtlMs: 18e5,
+	segmentCacheMax: 8,
+	segmentDiskCache: false,
+	segmentMinTokens: 8e3,
+	segmentCacheGate: "strict",
+	segmentMaxPerTurn: 2,
+	segmentAnchorKinds: Object.freeze([
+		"failure",
+		"user",
+		"write",
+		"stub"
+	])
+});
+/** Concrete (non-optional) takeover defaults for the browser mirror. */
+const TAKEOVER_FALLBACKS = Object.freeze({
+	compactTakeover: false,
+	compactTriggerTokens: 35e4,
+	compactUrgentTokens: 4e5,
+	compactUpgradeConfirmed: false,
+	compactRetainTokens: 2e4,
+	compactHeadroomTokens: 2e4,
+	compactThresholdPercent: null,
+	compactBoundarySnap: "natural",
+	compactEarlyRequiresCoverage: true,
+	takeoverThrottleMs: 15e3,
+	takeoverMaxPerTurn: 2
+});
+/**
+* Concrete (non-optional) lean defaults for the browser mirror. `auto` means the
+* tier follows the `savings` profile, so mirroring the shipped defaults cannot
+* light it up for anyone else.
+*/
+const LEAN_FALLBACKS = Object.freeze({
+	leanSurface: "auto",
+	leanPromptFree: true,
+	leanToolDeny: Object.freeze([
+		"context_compression_probe",
+		"context_compression_shallow",
+		"context_compression_discard"
+	]),
+	leanCompactRatio: .25,
+	leanCompactImmediate: false,
+	leanNoPtc: true
+});
 /** Concrete (non-optional) denoise defaults for the browser mirror. */
 const DENOISE_FALLBACKS = Object.freeze({
 	denoiseEnabled: false,
@@ -99,6 +147,9 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	floorCapTokens: 0,
 	noiseProgressNotice: true,
 	noiseKeepRecentNotices: 1,
+	noiseRuntimeContext: true,
+	noiseKeepRecentRuntimeContext: 1,
+	noiseProgressBoard: false,
 	forwardEnabled: true,
 	digestEnabled: false,
 	digestProviderKind: "aux",
@@ -113,7 +164,42 @@ const DEFAULT_SEDIMENT_SETTINGS = {
 	denoiseProviderKind: "aux",
 	denoiseChunkTokens: 8e3,
 	denoiseMaxChunks: 4,
-	denoiseReasoningTokens: 2e3
+	denoiseReasoningTokens: 2e3,
+	segmentPrecompute: true,
+	segmentApplyAt: "turn-end",
+	segmentTtlMs: 18e5,
+	segmentCacheMax: 8,
+	segmentDiskCache: false,
+	segmentMinTokens: 8e3,
+	segmentCacheGate: "strict",
+	segmentMaxPerTurn: 2,
+	segmentAnchorKinds: [
+		"failure",
+		"user",
+		"write",
+		"stub"
+	],
+	compactTakeover: false,
+	compactTriggerTokens: 35e4,
+	compactUrgentTokens: 4e5,
+	compactUpgradeConfirmed: false,
+	compactRetainTokens: 2e4,
+	compactHeadroomTokens: 2e4,
+	compactThresholdPercent: null,
+	compactBoundarySnap: "natural",
+	compactEarlyRequiresCoverage: true,
+	takeoverThrottleMs: 15e3,
+	takeoverMaxPerTurn: 2,
+	leanSurface: "auto",
+	leanPromptFree: true,
+	leanToolDeny: [
+		"context_compression_probe",
+		"context_compression_shallow",
+		"context_compression_discard"
+	],
+	leanCompactRatio: .25,
+	leanCompactImmediate: false,
+	leanNoPtc: true
 };
 /**
 * Browser-safe mirror of the runtime sediment section (absent inherits the off
@@ -135,6 +221,9 @@ function decodeSedimentSettings(value) {
 		"floorCapTokens",
 		"noiseProgressNotice",
 		"noiseKeepRecentNotices",
+		"noiseRuntimeContext",
+		"noiseKeepRecentRuntimeContext",
+		"noiseProgressBoard",
 		"forwardEnabled",
 		"mode",
 		"foldMode",
@@ -157,7 +246,33 @@ function decodeSedimentSettings(value) {
 		"denoiseProviderKind",
 		"denoiseChunkTokens",
 		"denoiseMaxChunks",
-		"denoiseReasoningTokens"
+		"denoiseReasoningTokens",
+		"segmentPrecompute",
+		"segmentApplyAt",
+		"segmentTtlMs",
+		"segmentCacheMax",
+		"segmentDiskCache",
+		"segmentMinTokens",
+		"segmentCacheGate",
+		"segmentMaxPerTurn",
+		"segmentAnchorKinds",
+		"compactTakeover",
+		"compactTriggerTokens",
+		"compactUrgentTokens",
+		"compactUpgradeConfirmed",
+		"compactRetainTokens",
+		"compactHeadroomTokens",
+		"compactThresholdPercent",
+		"compactBoundarySnap",
+		"compactEarlyRequiresCoverage",
+		"takeoverThrottleMs",
+		"takeoverMaxPerTurn",
+		"leanSurface",
+		"leanPromptFree",
+		"leanToolDeny",
+		"leanCompactRatio",
+		"leanCompactImmediate",
+		"leanNoPtc"
 	]);
 	if (Object.keys(value).some((key) => !allowed.has(key))) return void 0;
 	if (value.enabled !== void 0 && typeof value.enabled !== "boolean") return void 0;
@@ -193,13 +308,19 @@ function decodeSedimentSettings(value) {
 	if (value.extraSignalPatterns !== void 0) {
 		if (!Array.isArray(value.extraSignalPatterns) || value.extraSignalPatterns.some((entry) => typeof entry !== "string" || !isSafeSignalPattern(entry))) return void 0;
 	}
-	for (const key of ["tailRoundsKept", "noiseKeepRecentNotices"]) {
+	for (const key of [
+		"tailRoundsKept",
+		"noiseKeepRecentNotices",
+		"noiseKeepRecentRuntimeContext"
+	]) {
 		const entry = value[key];
 		if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < 0 || entry > 3)) return void 0;
 	}
 	if (value.floorFraction !== void 0 && (typeof value.floorFraction !== "number" || !Number.isFinite(value.floorFraction) || value.floorFraction < 0 || value.floorFraction > 1)) return void 0;
 	if (value.floorCapTokens !== void 0 && (typeof value.floorCapTokens !== "number" || !Number.isSafeInteger(value.floorCapTokens) || value.floorCapTokens < 0)) return void 0;
 	if (value.noiseProgressNotice !== void 0 && typeof value.noiseProgressNotice !== "boolean") return void 0;
+	if (value.noiseRuntimeContext !== void 0 && typeof value.noiseRuntimeContext !== "boolean") return void 0;
+	if (value.noiseProgressBoard !== void 0 && typeof value.noiseProgressBoard !== "boolean") return void 0;
 	if (value.forwardEnabled !== void 0 && typeof value.forwardEnabled !== "boolean") return void 0;
 	if (value.digestEnabled !== void 0 && typeof value.digestEnabled !== "boolean") return void 0;
 	if (value.digestProviderKind !== void 0 && value.digestProviderKind !== "aux" && value.digestProviderKind !== "main") return void 0;
@@ -255,6 +376,92 @@ function decodeSedimentSettings(value) {
 			8e3
 		]
 	]) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) return void 0;
+	if (value.segmentPrecompute !== void 0 && typeof value.segmentPrecompute !== "boolean") return void 0;
+	if (value.segmentDiskCache !== void 0 && typeof value.segmentDiskCache !== "boolean") return void 0;
+	if (value.segmentApplyAt !== void 0 && value.segmentApplyAt !== "turn-end" && value.segmentApplyAt !== "pre-step" && value.segmentApplyAt !== "off") return;
+	if (value.segmentCacheGate !== void 0 && value.segmentCacheGate !== "strict" && value.segmentCacheGate !== "off") return void 0;
+	for (const [entry, min, max] of [
+		[
+			value.segmentTtlMs,
+			6e4,
+			216e5
+		],
+		[
+			value.segmentCacheMax,
+			1,
+			64
+		],
+		[
+			value.segmentMinTokens,
+			1e3,
+			1e5
+		],
+		[
+			value.segmentMaxPerTurn,
+			0,
+			8
+		]
+	]) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) return void 0;
+	if (value.segmentAnchorKinds !== void 0) {
+		const kinds = value.segmentAnchorKinds;
+		if (!Array.isArray(kinds) || kinds.some((entry) => entry !== "failure" && entry !== "user" && entry !== "write" && entry !== "stub") || new Set(kinds).size !== kinds.length) return void 0;
+	}
+	if (value.compactTakeover !== void 0 && typeof value.compactTakeover !== "boolean") return void 0;
+	if (value.compactUpgradeConfirmed !== void 0 && typeof value.compactUpgradeConfirmed !== "boolean") return void 0;
+	if (value.compactEarlyRequiresCoverage !== void 0 && typeof value.compactEarlyRequiresCoverage !== "boolean") return;
+	if (value.compactBoundarySnap !== void 0 && value.compactBoundarySnap !== "natural" && value.compactBoundarySnap !== "round" && value.compactBoundarySnap !== "off") return void 0;
+	if (value.compactThresholdPercent !== void 0 && value.compactThresholdPercent !== null && (typeof value.compactThresholdPercent !== "number" || !Number.isSafeInteger(value.compactThresholdPercent) || value.compactThresholdPercent < 20 || value.compactThresholdPercent > 90)) return void 0;
+	for (const [entry, min, max] of [
+		[
+			value.compactTriggerTokens,
+			3e5,
+			4e5
+		],
+		[
+			value.compactUrgentTokens,
+			4e5,
+			5e5
+		],
+		[
+			value.compactRetainTokens,
+			2e3,
+			2e5
+		],
+		[
+			value.compactHeadroomTokens,
+			0,
+			2e5
+		],
+		[
+			value.takeoverThrottleMs,
+			5e3,
+			12e4
+		],
+		[
+			value.takeoverMaxPerTurn,
+			1,
+			4
+		]
+	]) if (entry !== void 0 && (typeof entry !== "number" || !Number.isSafeInteger(entry) || entry < min || entry > max)) return void 0;
+	{
+		const trigger = value.compactTriggerTokens ?? TAKEOVER_FALLBACKS.compactTriggerTokens;
+		const urgent = value.compactUrgentTokens ?? TAKEOVER_FALLBACKS.compactUrgentTokens;
+		const confirmed = value.compactUpgradeConfirmed ?? TAKEOVER_FALLBACKS.compactUpgradeConfirmed;
+		if (urgent <= trigger) return void 0;
+		if (urgent > 4e5 && !confirmed) return void 0;
+	}
+	if (value.leanSurface !== void 0 && value.leanSurface !== "auto" && value.leanSurface !== "on" && value.leanSurface !== "off") return void 0;
+	for (const key of [
+		"leanPromptFree",
+		"leanCompactImmediate",
+		"leanNoPtc"
+	]) if (value[key] !== void 0 && typeof value[key] !== "boolean") return void 0;
+	if (value.leanCompactRatio !== void 0 && (typeof value.leanCompactRatio !== "number" || !Number.isFinite(value.leanCompactRatio) || value.leanCompactRatio < .15 || value.leanCompactRatio > .4)) return void 0;
+	if (value.leanToolDeny !== void 0) {
+		const deny = value.leanToolDeny;
+		if (!Array.isArray(deny) || deny.length > 16) return void 0;
+		if (deny.some((entry) => typeof entry !== "string" || entry.trim() === "")) return void 0;
+	}
 	return {
 		enabled: value.enabled ?? DEFAULT_SEDIMENT_SETTINGS.enabled,
 		granularity: value.granularity ?? DEFAULT_SEDIMENT_SETTINGS.granularity,
@@ -266,6 +473,9 @@ function decodeSedimentSettings(value) {
 		floorCapTokens: value.floorCapTokens ?? 0,
 		noiseProgressNotice: value.noiseProgressNotice ?? true,
 		noiseKeepRecentNotices: value.noiseKeepRecentNotices ?? 1,
+		noiseRuntimeContext: value.noiseRuntimeContext ?? true,
+		noiseKeepRecentRuntimeContext: value.noiseKeepRecentRuntimeContext ?? 1,
+		noiseProgressBoard: value.noiseProgressBoard ?? false,
 		forwardEnabled: value.forwardEnabled ?? true,
 		...value.extraSignalPatterns === void 0 ? {} : { extraSignalPatterns: [...value.extraSignalPatterns] },
 		mode: value.mode ?? ((value.foldMode ?? "") === "" ? "mechanical" : "llm-first"),
@@ -289,7 +499,33 @@ function decodeSedimentSettings(value) {
 		denoiseProviderKind: value.denoiseProviderKind ?? DENOISE_FALLBACKS.denoiseProviderKind,
 		denoiseChunkTokens: value.denoiseChunkTokens ?? DENOISE_FALLBACKS.denoiseChunkTokens,
 		denoiseMaxChunks: value.denoiseMaxChunks ?? DENOISE_FALLBACKS.denoiseMaxChunks,
-		denoiseReasoningTokens: value.denoiseReasoningTokens ?? DENOISE_FALLBACKS.denoiseReasoningTokens
+		denoiseReasoningTokens: value.denoiseReasoningTokens ?? DENOISE_FALLBACKS.denoiseReasoningTokens,
+		segmentPrecompute: value.segmentPrecompute ?? SEGMENT_FALLBACKS.segmentPrecompute,
+		segmentApplyAt: value.segmentApplyAt ?? SEGMENT_FALLBACKS.segmentApplyAt,
+		segmentTtlMs: value.segmentTtlMs ?? SEGMENT_FALLBACKS.segmentTtlMs,
+		segmentCacheMax: value.segmentCacheMax ?? SEGMENT_FALLBACKS.segmentCacheMax,
+		segmentDiskCache: value.segmentDiskCache ?? SEGMENT_FALLBACKS.segmentDiskCache,
+		segmentMinTokens: value.segmentMinTokens ?? SEGMENT_FALLBACKS.segmentMinTokens,
+		segmentCacheGate: value.segmentCacheGate ?? SEGMENT_FALLBACKS.segmentCacheGate,
+		segmentMaxPerTurn: value.segmentMaxPerTurn ?? SEGMENT_FALLBACKS.segmentMaxPerTurn,
+		segmentAnchorKinds: value.segmentAnchorKinds === void 0 ? [...SEGMENT_FALLBACKS.segmentAnchorKinds] : [...value.segmentAnchorKinds],
+		compactTakeover: value.compactTakeover ?? TAKEOVER_FALLBACKS.compactTakeover,
+		compactTriggerTokens: value.compactTriggerTokens ?? TAKEOVER_FALLBACKS.compactTriggerTokens,
+		compactUrgentTokens: value.compactUrgentTokens ?? TAKEOVER_FALLBACKS.compactUrgentTokens,
+		compactUpgradeConfirmed: value.compactUpgradeConfirmed ?? TAKEOVER_FALLBACKS.compactUpgradeConfirmed,
+		compactRetainTokens: value.compactRetainTokens ?? TAKEOVER_FALLBACKS.compactRetainTokens,
+		compactHeadroomTokens: value.compactHeadroomTokens ?? TAKEOVER_FALLBACKS.compactHeadroomTokens,
+		compactThresholdPercent: value.compactThresholdPercent === void 0 ? TAKEOVER_FALLBACKS.compactThresholdPercent : value.compactThresholdPercent,
+		compactBoundarySnap: value.compactBoundarySnap ?? TAKEOVER_FALLBACKS.compactBoundarySnap,
+		compactEarlyRequiresCoverage: value.compactEarlyRequiresCoverage ?? TAKEOVER_FALLBACKS.compactEarlyRequiresCoverage,
+		takeoverThrottleMs: value.takeoverThrottleMs ?? TAKEOVER_FALLBACKS.takeoverThrottleMs,
+		takeoverMaxPerTurn: value.takeoverMaxPerTurn ?? TAKEOVER_FALLBACKS.takeoverMaxPerTurn,
+		leanSurface: value.leanSurface ?? LEAN_FALLBACKS.leanSurface,
+		leanPromptFree: value.leanPromptFree ?? LEAN_FALLBACKS.leanPromptFree,
+		leanToolDeny: value.leanToolDeny === void 0 ? [...LEAN_FALLBACKS.leanToolDeny] : [...value.leanToolDeny],
+		leanCompactRatio: value.leanCompactRatio ?? LEAN_FALLBACKS.leanCompactRatio,
+		leanCompactImmediate: value.leanCompactImmediate ?? LEAN_FALLBACKS.leanCompactImmediate,
+		leanNoPtc: value.leanNoPtc ?? LEAN_FALLBACKS.leanNoPtc
 	};
 }
 /**
@@ -582,4 +818,4 @@ function hasExactKeys(value, expected) {
 	return keys.length === expected.length && keys.every((key) => expected.includes(key));
 }
 //#endregion
-export { canonicalizeCustomPolicy as a, decodeMonitorPanelSettings as c, isCustomCompressionPolicy as d, isPlainRecord as f, DEFAULT_PTC_COMPRESSION_POLICY as i, decodePresetOptionsSettings as l, COMPRESSION_PROFILES as n, decodeAutoCompactSettings as o, migrateLegacyIntentSummary as p, DEFAULT_CUSTOM_COMPRESSION_POLICY as r, decodeCodeSkeletonSettings as s, AUTO_COMPACT_THRESHOLD_LIMITS as t, decodeSedimentSettings as u };
+export { LEAN_FALLBACKS as a, canonicalizeCustomPolicy as c, decodeMonitorPanelSettings as d, decodePresetOptionsSettings as f, migrateLegacyIntentSummary as g, isPlainRecord as h, DEFAULT_PTC_COMPRESSION_POLICY as i, decodeAutoCompactSettings as l, isCustomCompressionPolicy as m, COMPRESSION_PROFILES as n, SEGMENT_FALLBACKS as o, decodeSedimentSettings as p, DEFAULT_CUSTOM_COMPRESSION_POLICY as r, TAKEOVER_FALLBACKS as s, AUTO_COMPACT_THRESHOLD_LIMITS as t, decodeCodeSkeletonSettings as u };

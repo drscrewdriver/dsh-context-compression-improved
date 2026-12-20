@@ -8,6 +8,7 @@
  * @module runtime/digest/ingest
  */
 import { pathFromArgs } from '../turn-tail/delta.ts'
+import { historyInjectionClass } from '../turn-tail/noise.ts'
 import type { DigestMessage } from './types.ts'
 
 /** The minimal event face this module reads (loose on purpose: no Session import). */
@@ -144,6 +145,10 @@ export function collectTurnMessages(events: readonly DigestEvent[], turn: number
   const slice = sliceTurnEvents(events, turn)
   const calls = callIndex(events)
   const out: DigestMessage[] = []
+  // Parallel to `out`: the original event seq and the history-injection class,
+  // so the folding pass below can label a run without re-reading the log.
+  const eventSeqs: number[] = []
+  const injectionClasses: ('runtime-context' | 'progress-board' | undefined)[] = []
   for (const event of slice) {
     const data = dataOf(event)
     if (data === undefined) continue
@@ -177,6 +182,68 @@ export function collectTurnMessages(events: readonly DigestEvent[], turn: number
       ...(path === undefined ? {} : { path }),
       ...(reasoning === '' ? {} : { reasoning }),
     })
+    eventSeqs.push(typeof event.seq === 'number' ? event.seq : 0)
+    injectionClasses.push(event.type === 'user/message'
+      ? historyInjectionClass(data.source as Parameters<typeof historyInjectionClass>[0])
+      : undefined)
+  }
+  return foldHistoryInjections(out, eventSeqs, injectionClasses)
+}
+
+/**
+ * Fold the older copies of the accumulating history-injection channel.
+ *
+ * The `runtime-context` snapshot re-lands as a fresh user/message every turn.
+ * Ingested verbatim, every copy would enter the digest as another "thing the
+ * user said" — the digest would summarise a board that only ever grows. Only
+ * the newest snapshot is kept verbatim; older copies collapse into one
+ * `[noise: runtime-context seq a-b]` locator, merged over contiguous runs so a
+ * long session yields a handful of lines instead of one per turn.
+ *
+ * The class comes from {@link historyInjectionClass} — the same judge the
+ * turn-tail noise rules use — so the two seams can never disagree about what
+ * counts as injected (spec §三.4).
+ * @param messages - the turn's projected messages, surface order.
+ * @param eventSeqs - each message's original event seq (same indices).
+ * @param classes - each message's injection class, if any.
+ * @returns the same list with folded texts replaced (never reordered).
+ */
+export function foldHistoryInjections(
+  messages: readonly DigestMessage[],
+  eventSeqs: readonly number[],
+  classes: readonly ('runtime-context' | 'progress-board' | undefined)[],
+): DigestMessage[] {
+  const indices: number[] = []
+  for (let index = 0; index < messages.length; index += 1) {
+    if (classes[index] === 'runtime-context') indices.push(index)
+  }
+  if (indices.length <= 1) return [...messages]
+  const folded = indices.slice(0, -1)
+  const seqs = folded.map(index => eventSeqs[index] ?? 0).sort((a, b) => a - b)
+  const out = [...messages]
+  for (const run of contiguousSeqRuns(seqs)) {
+    const first = run[0] ?? 0
+    const last = run[run.length - 1] ?? first
+    const label = `[noise: runtime-context seq ${first}-${last}]`
+    for (const index of folded) {
+      const seq = eventSeqs[index] ?? 0
+      if (seq < first || seq > last) continue
+      const message = out[index]
+      if (message === undefined) continue
+      out[index] = { ...message, text: label }
+    }
   }
   return out
+}
+
+/** Merge an ascending seq list into contiguous runs (noise-plan shape). */
+function contiguousSeqRuns(seqs: readonly number[]): number[][] {
+  const runs: number[][] = []
+  for (const seq of seqs) {
+    const last = runs[runs.length - 1]
+    const previous = last?.[last.length - 1]
+    if (last !== undefined && previous !== undefined && seq === previous + 1) last.push(seq)
+    else runs.push([seq])
+  }
+  return runs
 }

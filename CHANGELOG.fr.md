@@ -1,8 +1,14 @@
 # Journal des modifications
 
+## [Non publié]
+
 > [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
 
 Tous les changements notables sont consignés dans ce fichier. Le projet suit le versionnement sémantique après `0.1.0`.
+## 0.27.1 — 2026-12-20
+
+- Nouvelles fonctions « reprise de la compaction globale » et « niveau lean » : reprise du déclencheur global de compaction (bandes par défaut 350000 / 400000 / rétention 20000, `compactTakeover=false` désactivé par défaut) ; le niveau lean compacte plus tôt au ratio 0.25, rogne la surface d'outils et met les prompts à zéro (`leanSurface='auto'` seulement en profil économie). Toute nouvelle configuration est désactivée par défaut ou ne change pas le comportement — **sans breaking**.
+
 
 ## 0.21.0-rc.2 - 2026-12-04 (Préversion)
 

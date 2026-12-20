@@ -1,12 +1,14 @@
-import { $ as flattenPlainText, Ct as setSedimentObservation, D as recordScore, Dt as resolveOfficialDeepSeekPrice, E as recordRecertified, Et as priceOfficialDeepSeekUsage, H as scheduleUsageFlush, I as claimFromLand, L as claimOffset, Ot as getSavingsLedger, Q as dedupePlaceholder, S as atomicUnits, St as observeContextUsage, T as invalidateOnTaskChange, Tt as decimalRateNanoUnits, U as setStatsLivePathBusy, V as reclaimFromTailTrim, X as DedupeTable, Y as projectSessionSavings, Z as dedupeHash, _ as supersededReadRule, _t as deepSeekV4TokenizerForModel, at as onlyTextBlock, b as foldTier, c as buildDigestAsk, ct as recoveryMarker, d as releaseSessionDigests, dt as unavailableCount, et as measureForCompaction, f as scheduleTurnDigest, ft as CAPACITY_PRESSURE_RATIO, g as progressNoticeRule, h as collectNoise, i as countSedimentCuts, it as nativePruneContent, j as kickStatsBackfillOnDispose, lt as sameProviderMeasurementKey, mt as countExactCanonicalTextFields, nt as countToolContent, ot as onlyTextBlocks, p as dedupeSameTurn, pt as countOmittedLines, r as appendCut, rt as emptyResult, s as sampleIntegralBoundary, st as pressureCost, t as appendTurnTailDecision, tt as officialRequestUsage, ut as summarize, v as FoldRouter, w as getAdvisorState, wt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, x as SideChannel, y as buildFoldPrompt, z as flushUsageOnDispose } from "./turntail-index.js";
-import { n as viewToolResult, o as eventBySeq, s as sessionEvents, t as compressionMessageSource } from "./tool-result.js";
-import { n as PTC_BINDING_NOTE, r as RUNTIME_TOOL_NAMES } from "./tool-names.js";
-import { $ as PRUNE_MARKER, A as evaluateDiscardGuard, B as linePool, C as visibleTextOf, D as skeletonFromRead, E as manifestFromCall, F as looksLikeDocument, H as buildTurnCard, I as normalizeTerminalText, J as AUTO_COMPACT_THRESHOLD_LIMITS, L as reduceFreshToolResult, M as renderCheckpointLine, N as shallowFingerprint, O as buildShallowFooter, P as historicalPlaceholder, R as verifyReduction, S as richBlockFactsOf, T as isWriteToolName, U as estimateTokens, V as mergeExtraPatterns, W as renderTurnCard, X as ContextCompressionSettingsSchema, Y as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, Z as DEFAULTS, a as isDigestPaused, at as parseContextCompressionSettings, c as noteSessionSediment, ct as CustomCompressionPolicySchema, dt as assertNever, et as charsForTokens, ft as deepFreeze, g as collectTurnMessages, it as isValidAutoCompactThresholdPercent, j as normalizeToolPath, k as classifyShallowSample, lt as DEFAULT_CUSTOM_COMPRESSION_POLICY, nt as codePointLength, ot as resolveConfig, pt as COMPRESSION_PROFILES, q as estimateTextTokens, r as digestConfigFromSettings, rt as isCompressionProfile, s as noteSessionDigestConfig, st as resolvePolicy, tt as charsToTokens, u as releaseSessionDigestConfig, ut as resolveCustomPolicy, v as computeTurnDelta, y as hasRichContentBlocks, z as blockFailureVerdict } from "./store.js";
+import { $ as DedupeTable, A as SideChannel, At as resolveOfficialDeepSeekPrice, B as claimOffset, C as dedupeSameTurn, D as FoldRouter, Dt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, Et as setSedimentObservation, G as scheduleUsageFlush, H as flushUsageOnDispose, K as setStatsLivePathBusy, O as buildFoldPrompt, Ot as decimalRateNanoUnits, P as kickStatsBackfillOnDispose, Q as projectSessionSavings, S as scheduleTurnDigest, T as atomicUnits, Tt as observeContextUsage, W as reclaimFromTailTrim, _ as releaseLeanSurface, _t as countExactCanonicalTextFields, at as countToolContent, bt as deepSeekV4TokenizerForModel, ct as onlyTextBlock, d as getAdvisorState, dt as recoveryMarker, et as dedupeHash, f as invalidateOnTaskChange, ft as sameProviderMeasurementKey, gt as countOmittedLines, h as installLeanSurface, ht as CAPACITY_PRESSURE_RATIO, i as countSedimentCuts, it as officialRequestUsage, jt as getSavingsLedger, k as foldTier, kt as priceOfficialDeepSeekUsage, lt as onlyTextBlocks, m as recordScore, mt as unavailableCount, nt as flattenPlainText, o as bumpSegmentCounter, ot as emptyResult, p as recordRecertified, pt as summarize, r as appendCut, rt as measureForCompaction, s as clearSegmentCounters, st as nativePruneContent, t as appendTurnTailDecision, tt as dedupePlaceholder, u as sampleIntegralBoundary, ut as pressureCost, v as buildDigestAsk, x as releaseSessionDigests, z as claimFromLand } from "./turntail-index.js";
+import { c as RUNTIME_TOOL_NAMES, d as sessionEvents, l as withPtcNote, n as viewToolResult, s as PTC_BINDING_NOTE, t as compressionMessageSource, u as eventBySeq } from "./tool-result.js";
+import { $ as shallowFingerprint, A as collectTurnMessages, At as resolveConfig, B as hasRichContentBlocks, Dt as isCompressionProfile, Et as codePointLength, Ft as assertNever, G as isWriteToolName, I as projectNoiseEvents, It as deepFreeze, J as buildShallowFooter, Lt as COMPRESSION_PROFILES, Mt as CustomCompressionPolicySchema, N as collectNoise, Nt as DEFAULT_CUSTOM_COMPRESSION_POLICY, O as takeoverConfigFromSettings, Ot as isValidAutoCompactThresholdPercent, Pt as resolveCustomPolicy, Q as renderCheckpointLine, R as supersededReadRule, St as PRUNE_MARKER, Tt as charsToTokens, U as visibleTextOf, V as richBlockFactsOf, X as evaluateDiscardGuard, Y as classifyShallowSample, Z as normalizeToolPath, _t as AUTO_COMPACT_THRESHOLD_LIMITS, bt as DEFAULTS, c as isDigestPaused, ct as buildTurnCard, d as noteSessionDigestConfig, et as historicalPlaceholder, f as noteSessionSediment, ht as resolveLeanView, it as verifyReduction, jt as resolvePolicy, kt as parseContextCompressionSettings, lt as estimateTokens, mt as releaseSessionLeanView, nt as normalizeTerminalText, o as digestConfigFromSettings, p as noteSessionTakeoverConfig, pt as noteSessionLeanView, q as skeletonFromRead, r as estimateTextTokens, rt as reduceFreshToolResult, st as mergeExtraPatterns, tt as looksLikeDocument, v as releaseSessionDigestConfig, vt as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, wt as charsForTokens, y as releaseSessionTakeoverConfig, yt as ContextCompressionSettingsSchema, z as computeTurnDelta } from "./types.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
+import { _ as triageSpanBlocks, a as landTurnTail, c as resolveTurnTailMode, d as turnCardHead, f as passesRewriteGuard, g as planTurnSpan, h as publishTextOverSpan, i as planBreakpoints, l as turnTailExecutorActive, m as publishSettledCard, n as sanitizeAuditMessage, o as planAndPublishTurnTail, p as projectSurfaceEvent, s as planTurnTail, t as emitCompressionAudit, u as buildTurnTailCard } from "./audit.js";
 import { n as resolveFoldChannel } from "./fold-route.js";
 import z from "@deepseek-ai/schemastery";
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path, { join, relative, sep } from "node:path";
+import { homedir } from "node:os";
+import path, { dirname, join, relative, sep } from "node:path";
 import * as dshSessionNamespace from "@deepseek-ai/dsh-session";
 import fs, { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { Service } from "@deepseek-ai/cordis";
@@ -157,19 +159,21 @@ const OUTPUT = {
 *
 * @param ctx Plugin context providing the tool registry and system prompt.
 * @param config Optional response, scan, and query bounds.
+* @param options Lean-tier install switches (prompt-free / PTC note).
 */
-function installContextCompressionRetrieve(ctx, config = {}) {
+function installContextCompressionRetrieve(ctx, config = {}, options = {}) {
 	const maxChars = resolvePositiveInteger("maxChars", config.maxChars, DEFAULT_MAX_CHARS);
 	const maxScanChars = resolvePositiveInteger("maxScanChars", config.maxScanChars, DEFAULT_MAX_SCAN_CHARS);
 	const maxQueryChars = resolvePositiveInteger("maxQueryChars", config.maxQueryChars, DEFAULT_MAX_QUERY_CHARS);
-	ctx.systemPrompt.section({
+	if (options.promptFree !== true) ctx.systemPrompt.section({
 		name: "tool:context-compression-retrieve",
 		order: 114,
 		text: PROMPT
 	});
+	const ptcNote = options.ptcNote ?? options.promptFree !== true;
 	ctx.tools.register(defineTool({
 		name: RUNTIME_TOOL_NAMES.RETRIEVE,
-		description: `Recover exact content from one compacted tool result or TailTrim group using its current-session session:// reference. ${PTC_BINDING_NOTE}`,
+		description: withPtcNote("Recover exact content from one compacted tool result or TailTrim group using its current-session session:// reference.", ptcNote),
 		parameters: {
 			ref: {
 				type: "string",
@@ -1025,8 +1029,12 @@ function parseReadCoverage(argsJson) {
 /**
 * Register probe/shallow/discard. Reachability and the pairing registry are
 * in-process truth; every tool call stays inside the caller's own session.
+*
+* @param ctx plugin context owning the tool registry and system prompt.
+* @param options lean-tier install switches (prompt-free / PTC note).
 */
-function installShallowTools(ctx) {
+function installShallowTools(ctx, options = {}) {
+	const ptcNote = options.ptcNote ?? options.promptFree !== true;
 	const OUTPUT = {
 		schema: { type: "string" },
 		render: (_args, value) => [{
@@ -1034,14 +1042,14 @@ function installShallowTools(ctx) {
 			text: value
 		}]
 	};
-	ctx.systemPrompt.section({
+	if (options.promptFree !== true) ctx.systemPrompt.section({
 		name: "tool:context-compression-shallow",
 		order: 115,
-		text: `Before reading a large unknown file, call ${RUNTIME_TOOL_NAMES.PROBE} with its path to pick the right shallow view, then ${RUNTIME_TOOL_NAMES.SHALLOW} to get the map (declaration/outline/keys + checkpoint line) instead of the full body. After a full read supersedes a live map, or a map's body is no longer needed, ${RUNTIME_TOOL_NAMES.DISCARD} frees it — the checkpoint line always remains and ${RUNTIME_TOOL_NAMES.RETRIEVE} can still recover the body. Never reconstitute discarded output from memory or guesswork; use the ref. ` + PTC_BINDING_NOTE
+		text: withPtcNote(`Before reading a large unknown file, call ${RUNTIME_TOOL_NAMES.PROBE} with its path to pick the right shallow view, then ${RUNTIME_TOOL_NAMES.SHALLOW} to get the map (declaration/outline/keys + checkpoint line) instead of the full body. After a full read supersedes a live map, or a map's body is no longer needed, ${RUNTIME_TOOL_NAMES.DISCARD} frees it — the checkpoint line always remains and ${RUNTIME_TOOL_NAMES.RETRIEVE} can still recover the body. Never reconstitute discarded output from memory or guesswork; use the ref.`, ptcNote)
 	});
 	ctx.tools.register(defineTool({
 		name: RUNTIME_TOOL_NAMES.PROBE,
-		description: `Read at most the first ${PROBE_SAMPLE_BYTES} bytes of a file and return the recommended shallow view method with reasons. ${PTC_BINDING_NOTE}`,
+		description: withPtcNote(`Read at most the first ${PROBE_SAMPLE_BYTES} bytes of a file and return the recommended shallow view method with reasons.`, ptcNote),
 		parameters: { path: {
 			type: "string",
 			required: true,
@@ -1064,7 +1072,7 @@ function installShallowTools(ctx) {
 	}));
 	ctx.tools.register(defineTool({
 		name: RUNTIME_TOOL_NAMES.SHALLOW,
-		description: "Return a shallow view (declaration skeleton / JSON keys / outline / csv header + head/tail) of a file plus its permanent checkpoint line. Cheaper than a full read; pairs with discard and retrieve. " + PTC_BINDING_NOTE,
+		description: withPtcNote("Return a shallow view (declaration skeleton / JSON keys / outline / csv header + head/tail) of a file plus its permanent checkpoint line. Cheaper than a full read; pairs with discard and retrieve.", ptcNote),
 		parameters: {
 			path: {
 				type: "string",
@@ -1100,7 +1108,7 @@ function installShallowTools(ctx) {
 	}));
 	ctx.tools.register(defineTool({
 		name: RUNTIME_TOOL_NAMES.DISCARD,
-		description: "Free one side of a shallow/full read pair from the context: the live shallow map (only when a covering full read spans it) or a full read whose map suffices. The checkpoint line always remains; retrieve can recover bodies by ref. " + PTC_BINDING_NOTE,
+		description: withPtcNote("Free one side of a shallow/full read pair from the context: the live shallow map (only when a covering full read spans it) or a full read whose map suffices. The checkpoint line always remains; retrieve can recover bodies by ref.", ptcNote),
 		parameters: {
 			ref: {
 				type: "string",
@@ -1199,350 +1207,6 @@ function findCallArgs(events, callId) {
 			}
 		}
 	}
-}
-//#endregion
-//#region src/runtime/sediment-span.ts
-/** Close tool rounds over the projected events (open-stack, same shape as the replay harness). */
-function closeRounds(events) {
-	const rounds = [];
-	let open = 0;
-	let start = -1;
-	for (const event of events) {
-		const calls = event.type === "assistant/message" ? event.toolCalls ?? 0 : 0;
-		if (calls > 0) {
-			if (open === 0) start = events.indexOf(event);
-			open += calls;
-			continue;
-		}
-		if (event.type !== "tool/result") continue;
-		if (open <= 0) continue;
-		open -= 1;
-		if (open === 0 && start >= 0) {
-			rounds.push({
-				start,
-				end: events.indexOf(event)
-			});
-			start = -1;
-		}
-	}
-	return rounds;
-}
-/** Plan the replacement span for one turn's projected events. */
-function planTurnSpan(events, options = {}) {
-	const tailRoundsKept = options.tailRoundsKept ?? 1;
-	const completed = events.find((event) => event.type === "turn/end")?.reasonKind === "completed";
-	const body = events.filter((event) => event.type !== "turn/end");
-	const keptSeqs = body.filter((event) => event.type === "user/message").map((event) => event.seq);
-	const rounds = closeRounds(body);
-	const lastRoundEnd = rounds.length > 0 ? rounds[rounds.length - 1].end : -1;
-	let closingText = "";
-	let closingIndex = -1;
-	for (let index = body.length - 1; index > lastRoundEnd; index -= 1) {
-		const event = body[index];
-		if (event === void 0) continue;
-		if (event.type === "assistant/message" && (event.toolCalls ?? 0) === 0 && event.text.trim() !== "") {
-			closingText = event.text.trim();
-			closingIndex = index;
-			keptSeqs.push(event.seq);
-			break;
-		}
-	}
-	const keptRounds = tailRoundsKept > 0 ? rounds.slice(Math.max(0, rounds.length - tailRoundsKept)) : [];
-	for (const round of keptRounds) for (let index = round.start; index <= round.end; index += 1) {
-		const event = body[index];
-		if (event !== void 0) keptSeqs.push(event.seq);
-	}
-	const firstIndex = body.findIndex((event) => event.type === "assistant/message" || event.type === "tool/result");
-	const keptStartIndex = keptRounds.length > 0 ? keptRounds[0].start : closingIndex >= 0 ? closingIndex : body.length;
-	const spanEndIndex = Math.max(firstIndex, keptStartIndex) - 1;
-	const replaceable = firstIndex >= 0 && spanEndIndex >= firstIndex;
-	const blocks = replaceable ? body.slice(firstIndex, spanEndIndex + 1) : [];
-	return {
-		completed,
-		startSeq: replaceable ? blocks[0].seq : null,
-		endSeq: replaceable ? blocks[blocks.length - 1].seq : null,
-		blocks,
-		closingText,
-		keptSeqs
-	};
-}
-/** Triage every block of a planned span into the frozen TriageResult shape. */
-function triageSpanBlocks(plan, rules) {
-	return plan.blocks.map((event) => {
-		const sourceTokens = estimateTokens(event.text);
-		if (event.type === "tool/result") {
-			const verdict = blockFailureVerdict(event.text, event.isError === true);
-			const poolLines = linePool(event.text, {
-				seq: event.seq,
-				role: "tool",
-				hardFailure: verdict.hard,
-				extraPatterns: rules
-			});
-			const mask = manifestFromCall(event.toolName ?? "", event.argsJson ?? "", event.text, event.seq) ?? (event.toolName !== void 0 && /^(read|read_file|view)$/i.test(event.toolName) ? skeletonFromRead(event.text, event.seq) : null);
-			const residualNarrative = poolLines.length === 0 && mask === null && event.text.trim() !== "" ? [{
-				seq: event.seq,
-				role: "tool",
-				tokens: sourceTokens,
-				text: event.text
-			}] : [];
-			return {
-				poolLines,
-				...mask === null ? {} : { mask },
-				residualNarrative,
-				sourceTokens
-			};
-		}
-		const verdict = blockFailureVerdict(event.text, false);
-		const poolLines = linePool(event.text, {
-			seq: event.seq,
-			role: "assistant",
-			hardFailure: verdict.hard,
-			extraPatterns: rules
-		});
-		return {
-			poolLines,
-			residualNarrative: poolLines.length === 0 ? [{
-				seq: event.seq,
-				role: "assistant",
-				tokens: sourceTokens,
-				text: event.text
-			}] : [],
-			sourceTokens
-		};
-	});
-}
-//#endregion
-//#region src/runtime/sediment-publish.ts
-/**
-* Sediment publication (plan cci-sedimentation-triage, Phase 3, T3.5/T3.6).
-*
-* The commit transaction mirrors the proven TailTrim publication shape
-* (pruner.ts L2386-2406): a `compaction/prune` manifest event, then ONE
-* `user/message` replacement carrying `surfaceOp: replace` and
-* `sourceEventSeqs`, through the generation-gated message builder so 0.1.x
-* and 0.2.x hosts accept the same code path. The shortening proof (M7) runs
-* BEFORE any append — a card that does not shrink the span is refused, and
-* nothing half-committed can exist.
-*
-* The session is injected as a minimal interface so the transaction is
-* unit-testable without a host; the wiring site passes the real session.
-*/
-/** True when the event snapshot currently ends inside an open turn. */
-function openTurnOf(events) {
-	let open = false;
-	for (const raw of events) {
-		if (raw === null || typeof raw !== "object") continue;
-		const type = raw.type;
-		if (type === "turn/start") open = true;
-		else if (type === "turn/end") open = false;
-	}
-	return open;
-}
-/**
-* Classify the span a `user/message` replacement would shadow (#17 guard).
-* Calls and results are both restricted to the span's seqs: a call outside
-* the span whose result is inside is an orphan; a call inside whose result is
-* outside is a split. A missing/unreadable snapshot classifies as `plain`
-* (legacy behaviour; a real Session always has `snapshotEvents()`).
-*/
-function classifySpan(events, seqs) {
-	const inSpan = new Set(seqs);
-	const calls = /* @__PURE__ */ new Set();
-	const results = [];
-	let nonToolEvents = 0;
-	let spanEvents = 0;
-	for (const raw of events) {
-		if (raw === null || typeof raw !== "object") continue;
-		const event = raw;
-		const seq = Number(event.seq);
-		if (!Number.isFinite(seq) || !inSpan.has(seq)) continue;
-		spanEvents += 1;
-		if (event.type === "tool/result") {
-			const callId = event.data?.message?.toolCallId;
-			results.push({
-				seq,
-				callId: typeof callId === "string" ? callId : void 0
-			});
-			continue;
-		}
-		nonToolEvents += 1;
-		if (event.type !== "assistant/message") continue;
-		const content = event.data?.message?.content;
-		if (!Array.isArray(content)) continue;
-		for (const block of content) {
-			if (block === null || typeof block !== "object") continue;
-			const record = block;
-			if (record.type === "tool-call" && typeof record.id === "string") calls.add(record.id);
-		}
-	}
-	if (spanEvents === 0) return "plain";
-	const resultIds = /* @__PURE__ */ new Set();
-	for (const result of results) if (result.callId !== void 0) resultIds.add(result.callId);
-	for (const id of calls) if (!resultIds.has(id)) return "split";
-	if (!results.some((result) => result.callId === void 0 || !calls.has(result.callId))) return "plain";
-	return nonToolEvents > 0 ? "mixed" : "orphan-results";
-}
-/** Commit one card over the span. Never throws; every failure is a reason code. */
-function publishSettledCard(session, draft, span) {
-	if (draft.retainedTokens >= draft.sourceTokens) return {
-		ok: false,
-		reason: `shortening-proof-failed:${draft.retainedTokens}>=${draft.sourceTokens}`
-	};
-	return publishTextOverSpan(session, renderTurnCard(draft), draft.sourceTokens, span);
-}
-/**
-* Commit one ALREADY RENDERED replacement body over the span (plan
-* turntail-fix): the turn-tail card and every noise stub share this one
-* transaction so all four knife families publish identically. Never throws.
-*/
-function publishTextOverSpan(session, text, sourceTokens, span) {
-	if (span.shadowedSeqs.length === 0) return {
-		ok: false,
-		reason: "empty-span"
-	};
-	const events = sessionEvents(session);
-	if (events.length > 0) {
-		const shape = classifySpan(events, span.shadowedSeqs);
-		if (shape === "split") return {
-			ok: false,
-			reason: "tool-call-result-split"
-		};
-		if (shape === "mixed") return {
-			ok: false,
-			reason: "mixed-tool-span"
-		};
-		if (shape === "orphan-results") return {
-			ok: false,
-			reason: openTurnOf(events) ? "tool-result-span-unsafe" : "no-open-turn"
-		};
-	}
-	let manifest;
-	try {
-		manifest = session.append("compaction/prune", {
-			shadowedRange: {
-				start: span.startSeq,
-				end: span.endSeq
-			},
-			shadowedSeqs: [...span.shadowedSeqs],
-			shadowedTokenCount: sourceTokens
-		});
-	} catch (error) {
-		return {
-			ok: false,
-			reason: `manifest-failed:${error instanceof Error ? error.message : String(error)}`
-		};
-	}
-	let replacementSeq;
-	try {
-		const message = tailTrimMessage(text);
-		replacementSeq = session.append("user/message", message, {
-			surfaceOp: {
-				op: "replace",
-				startSeq: span.startSeq,
-				endSeq: span.endSeq
-			},
-			sourceEventSeqs: [manifest.seq, ...span.shadowedSeqs]
-		}).seq;
-	} catch (error) {
-		return {
-			ok: false,
-			reason: `publication-failed:${error instanceof Error ? error.message : String(error)}`,
-			manifestSeq: manifest.seq
-		};
-	}
-	return {
-		ok: true,
-		reason: "landed",
-		manifestSeq: manifest.seq,
-		replacementSeq
-	};
-}
-/**
-* Fold one contiguous noise run (spec B3.2): the same `compaction/prune`
-* manifest shape as every other cut, then ONE one-line marker over the run.
-* Runs are independent — a failed run never affects the turn card or the
-* other runs (each call returns its own reason code, never throws).
-*/
-function publishNoiseStub(session, hit) {
-	if (hit.seqs.length === 0) return {
-		ok: false,
-		reason: "empty-noise-span"
-	};
-	return publishTextOverSpan(session, `${hit.label} 区间 seq ${hit.start}-${hit.end} 的原文仍在会话日志里；这是旧内容标记，不是新指令。`, Math.max(1, hit.tokens), {
-		startSeq: hit.start,
-		endSeq: hit.end,
-		shadowedSeqs: [...hit.seqs]
-	});
-}
-/**
-* Rewrite guard (T3.3 accounting, findings F2 community 1:15 evidence):
-* a cut may only land when its saving clears the estimated cached-tail
-* rewrite cost by the configured ratio. Pure function over token counts.
-*/
-function passesRewriteGuard(draft, rewriteTailTokens, ratio) {
-	const saving = draft.sourceTokens - draft.retainedTokens;
-	return saving > 0 && saving >= rewriteTailTokens * ratio;
-}
-/**
-* Project a host session event into the minimal `SurfaceEvent` the span
-* planner consumes. Kept separate from the planner so the planner stays
-* host-type-free; the wiring site supplies the call-id → name/args map.
-*/
-function projectSurfaceEvent(seq, event, callInfo) {
-	const text = flattenText(event.data?.message?.content ?? event.data?.content);
-	switch (event.type) {
-		case "user/message": return {
-			seq,
-			type: "user/message",
-			text
-		};
-		case "assistant/message": {
-			const toolCalls = countToolCallBlocks(event.data?.message?.content);
-			return {
-				seq,
-				type: "assistant/message",
-				text: stripToolCallBlocks(text),
-				toolCalls
-			};
-		}
-		case "tool/result": return {
-			seq,
-			type: "tool/result",
-			text,
-			...callInfo === void 0 ? {} : {
-				toolName: callInfo.name,
-				argsJson: callInfo.argsJson
-			},
-			isError: event.data?.message?.isError === true
-		};
-		case "turn/end": {
-			const reasonKind = event.data?.reason?.kind;
-			return {
-				seq,
-				type: "turn/end",
-				text: "",
-				...reasonKind === void 0 ? {} : { reasonKind }
-			};
-		}
-		default: return null;
-	}
-}
-function blockText(block) {
-	if (block === null || typeof block !== "object") return "";
-	const record = block;
-	return typeof record.text === "string" ? record.text : "";
-}
-function flattenText(content) {
-	if (typeof content === "string") return content;
-	if (Array.isArray(content)) return content.map(blockText).filter((entry) => entry !== "").join("\n");
-	return "";
-}
-function countToolCallBlocks(content) {
-	if (!Array.isArray(content)) return 0;
-	return content.filter((block) => block?.type === "tool-call").length;
-}
-function stripToolCallBlocks(text) {
-	return text;
 }
 //#endregion
 //#region src/runtime/sediment-clock.ts
@@ -1828,7 +1492,8 @@ var SedimentOrchestrator = class {
 			conservative: false,
 			reason: "ok"
 		};
-		if (!passesRewriteGuard(draft, tailTokens, feedback.conservative ? Math.max(settings.rewriteGuardRatio, 5) : settings.rewriteGuardRatio)) {
+		const guardRatio = feedback.conservative ? Math.max(settings.rewriteGuardRatio, 5) : settings.rewriteGuardRatio;
+		if (!passesRewriteGuard(draft, tailTokens, guardRatio)) {
 			this.options.onSkip?.(sessionId, feedback.conservative ? `rewrite-guard-conservative:${feedback.reason}` : "rewrite-guard");
 			return {
 				committed: false,
@@ -1848,844 +1513,6 @@ var SedimentOrchestrator = class {
 		};
 	}
 };
-//#endregion
-//#region src/runtime/turn-tail/segments.ts
-function seqSpan(seqs) {
-	const first = seqs[0];
-	const last = seqs[seqs.length - 1];
-	if (first === void 0) return "";
-	return last === void 0 || last === first ? `seq ${first}` : `seq ${first}-${last}`;
-}
-function readLine(segment) {
-	const path = segment.path ?? "(未知)";
-	const lines = segment.facts[0] ?? "";
-	const merged = segment.merged ?? 1;
-	if (merged > 1) return `- 读 ${path} ×${merged}（已去冗余, ${lines}）`;
-	return `- 读 ${path} (${lines}, ${seqSpan(segment.seqs)})`;
-}
-function writeLine(segment) {
-	const paths = segment.facts.filter((fact) => fact !== "");
-	return `- 写 ${paths.length === 0 ? "(未知)" : paths.join(", ")} (${seqSpan(segment.seqs)})`;
-}
-/**
-* Boilerplate a `code` argument starts with (plan cci-segment-denoise task_5b.1).
-* Mirrors `delta.ts`'s classifier: the card must never echo a script header,
-* so a fact that only carries one is dropped instead of printed.
-*/
-const CODE_BOILERPLATE = /^(?:const|let|var|async|await|import|export|function|class|return|\/\/|\/\*|#!)/;
-/** The exec label worth showing, or '' when the fact is only boilerplate. */
-function execLabel(segment) {
-	const first = segment.facts.find((fact) => fact.trim() !== "");
-	if (first === void 0) return "";
-	const line = first.trim();
-	if (CODE_BOILERPLATE.test(line)) return "";
-	return line;
-}
-/** A stdout section banner (`=== name ===`): pure decoration, never a fact. */
-const SECTION_BANNER = /^=+[^=]*=+$/;
-/** Facts worth showing, boilerplate and section banners removed. */
-function usableFacts(segment) {
-	return segment.facts.map((fact) => fact.trim()).filter((fact) => fact !== "").filter((fact) => !SECTION_BANNER.test(fact)).filter((fact) => !CODE_BOILERPLATE.test(fact));
-}
-function execLine(segment) {
-	const facts = usableFacts(segment);
-	const label = execLabel(segment);
-	const result = (label === "" ? facts : facts.slice(1)).join(" ");
-	if (label === "") return result === "" ? `- 工具 ${segment.toolName ?? "tool"}` : `- 工具 ${segment.toolName ?? "tool"} → ${result}`;
-	return result === "" ? `- 命令 ${label}` : `- 命令 ${label} → ${result}`;
-}
-/**
-* One rich-family placeholder line.
-* @param block - a rich fact from the delta, with its owning seqs.
-* @returns the line; a local readable path is the ONLY recall promise allowed.
-*/
-function richLine(block) {
-	const base = `- [rich block: ${block.type} ×${String(block.count)} · ${seqSpan(block.seqs)} · 本体未折叠，仍在附件服务；本工具不能取回像素]`;
-	return block.locality === "local" && block.path !== void 0 && block.path !== "" ? `${base} 本地路径 ${block.path}（可用 read 打开）` : base;
-}
-/**
-* Compress one delta into card lines. A rich block no longer nulls the card:
-* it becomes a placeholder, and only a rich-ONLY turn skips upstream.
-* @param delta - this turn's delta.
-* @returns one line per segment, plus rich placeholders in turn order.
-*/
-function compressSegments(delta) {
-	const out = [];
-	for (const segment of delta.segments) {
-		let line;
-		switch (segment.kind) {
-			case "read":
-				line = readLine(segment);
-				break;
-			case "write":
-				line = writeLine(segment);
-				break;
-			case "assistant":
-				line = `- 助手：${segment.facts.length > 0 ? segment.facts[0] ?? "" : ""}`;
-				break;
-			case "exec":
-				line = execLine(segment);
-				break;
-			case "error":
-				line = `- ${segment.facts.join(" ")}`;
-				break;
-			default: line = `- ${segment.facts.join(" ")}`;
-		}
-		out.push({
-			kind: segment.kind,
-			line,
-			seqs: segment.seqs,
-			tokens: segment.textTokens
-		});
-	}
-	for (const block of delta.richBlocks ?? []) out.push({
-		kind: "rich",
-		line: richLine(block),
-		seqs: block.seqs,
-		tokens: 0
-	});
-	return out;
-}
-//#endregion
-//#region src/runtime/turn-tail/redact.ts
-const RULES = [
-	{
-		kind: "sk",
-		pattern: /sk-[A-Za-z0-9]{16,}/gu
-	},
-	{
-		kind: "ghp",
-		pattern: /ghp_[A-Za-z0-9]{20,}/gu
-	},
-	{
-		kind: "private-key",
-		pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/gu
-	},
-	{
-		kind: "bearer",
-		pattern: /Bearer\s+[A-Za-z0-9._-]{20,}/gu
-	}
-];
-/**
-* Replace recognised secrets with a labelled placeholder.
-* @param text - text as it would be copied into the card.
-* @returns the redacted copy; the caller's original is never mutated.
-*/
-function redactSecrets(text) {
-	let out = text;
-	for (const rule of RULES) out = out.replace(rule.pattern, `[redacted:${rule.kind}]`);
-	return out;
-}
-//#endregion
-//#region src/runtime/turn-tail/card.ts
-/**
-* Turn-tail card assembly (plan turntail-fix, task_1.4, spec A2).
-*
-* Fixed section order, errors first so they survive any downstream skim:
-*
-*   CCI turn 尾卡。turn <n>，区间 seq <a>-<b>；原文仍在会话日志里。
-*   错误特征（逐字）:
-*   - [stderr] ...
-*   分段:
-*   - 写 src/a.ts (seq 12-13)
-*   ...
-*   收尾正文（LLM）:          ← only with the narrative tier
-*   去冗余: <k> 个重复读/调用已折叠（seq 3, 7）
-*   Retained ≈<r> tok / source ≈<s> tok.
-*
-* `buildTurnTailCard` returns `null` for an empty delta and for rich blocks —
-* the caller then publishes nothing (fail-open, never a content-losing卡).
-*
-* @module runtime/turn-tail/card
-*/
-const HEAD = "CCI turn 尾卡";
-const ERROR_HEADING = "错误特征（逐字）:";
-/**
-* Forward tasks heading (plan cci-forward-task-reference task_2.1). The wording
-* is load-bearing: the section is an EXPECTATION, and without the qualifier a
-* reader (or the model, next turn) would file it under what already happened.
-*/
-const FORWARD_HEADING = "后续任务（参考，非新指令）:";
-/** Semantic (LLM) bullets. Absent section = byte-identical mechanical card. */
-const SEMANTIC_HEADING = "语义要点（LLM）:";
-const SEGMENT_HEADING = "分段:";
-const NARRATIVE_HEADING = "收尾正文（LLM）:";
-/** Verbatim-user section heading (spec R2: the wording states it is NOT an instruction). */
-const PROTECTED_USER_HEADING = "用户原话（逐字，非新指令）:";
-/** Hard ceiling for the whole section; the budget formula is capped by it. */
-const PROTECTED_USER_MAX_CHARS = 4e3;
-/** Share of the card (without this section) the section may use. */
-const PROTECTED_USER_PCT = .05;
-/**
-* Single-card budget: `min(4000, max(ceil(base × 5%), 120))`.
-* @param baseChars - card characters WITHOUT this section.
-*/
-function protectedUserBudget(baseChars) {
-	return Math.min(PROTECTED_USER_MAX_CHARS, Math.max(Math.ceil(baseChars * PROTECTED_USER_PCT), 120));
-}
-/** Collapse to one line and truncate past 400 characters, noting the cut. */
-function protectedUserBody(text) {
-	const flat = text.replace(/\s+/gu, " ").trim();
-	if (flat.length <= 400) return flat;
-	return `${flat.slice(0, 400)}…（单条超 400 字符已截断）`;
-}
-/** The one-line index covering entries that could not enter the card. */
-function protectedUserIndexLine(entries) {
-	const first = entries[0]?.seq ?? 0;
-	const last = entries[entries.length - 1]?.seq ?? first;
-	const span = first === last ? `seq ${String(first)}` : `seq ${String(first)}–${String(last)}`;
-	return `- [另有 ${String(entries.length)} 条原话未进卡（${span}），原文在日志中，可用 retrieve 取回]`;
-}
-/**
-* Fill the section under its budget (pre-reservation, never "shrink a kept
-* line"). Entries are taken by ascending seq; the index line's length is
-* reserved BEFORE each verbatim line, so "kept it but the index no longer
-* fits" cannot happen.
-* @param entries - shadowed human user messages, seq ascending.
-* @param baseChars - card characters without this section.
-*/
-function protectedUserSection(entries, baseChars) {
-	const budget = protectedUserBudget(baseChars);
-	const floor = Math.ceil(baseChars * PROTECTED_USER_PCT) < 120;
-	const prepared = entries.map((entry) => ({
-		seq: entry.seq,
-		body: protectedUserBody(redactSecrets(entry.text))
-	}));
-	const lines = [];
-	let used = 0;
-	let kept = 0;
-	let indexTruncated = false;
-	for (let index = 0; index < prepared.length; index += 1) {
-		const entry = prepared[index];
-		const prefix = `- (seq ${String(entry.seq)}) `;
-		const residual = prepared.slice(index + 1);
-		const reserve = residual.length === 0 ? 0 : protectedUserIndexLine(entries.slice(index + 1)).length;
-		const available = budget - used - reserve - prefix.length;
-		if (entry.body.length <= available) {
-			lines.push(prefix + entry.body);
-			used += prefix.length + entry.body.length;
-			kept += 1;
-			continue;
-		}
-		if (kept === 0 && available > 1) {
-			lines.push(`${prefix}${entry.body.slice(0, available - 1)}…`);
-			kept += 1;
-			if (residual.length > 0) lines.push(protectedUserIndexLine(entries.slice(index + 1)));
-			return {
-				lines,
-				budget,
-				floor,
-				kept,
-				indexTruncated
-			};
-		}
-		const remaining = budget - used;
-		const tail = protectedUserIndexLine(entries.slice(index));
-		if (tail.length <= remaining) lines.push(tail);
-		else {
-			lines.push(remaining > 1 ? `${tail.slice(0, remaining - 1)}…` : "…");
-			indexTruncated = true;
-		}
-		return {
-			lines,
-			budget,
-			floor,
-			kept,
-			indexTruncated
-		};
-	}
-	return {
-		lines,
-		budget,
-		floor,
-		kept,
-		indexTruncated
-	};
-}
-/** Flatten a semantic block into card lines (bullet marker normalised). */
-function semanticBullets(text) {
-	const out = [];
-	for (const raw of text.split("\n")) {
-		const line = raw.trim();
-		if (line === "") continue;
-		if (line.startsWith("【") && line.endsWith("】")) continue;
-		out.push(line.startsWith("-") ? `- ${line.replace(/^[-*]\s*/u, "")}` : `- ${line}`);
-	}
-	return out;
-}
-/** Redundancy footnote; empty when nothing folded. */
-function redundancyLine(delta) {
-	const redundant = delta.redundantSeqs;
-	if (redundant.length === 0) return "";
-	const shown = [...new Set(redundant)].slice(0, 12).join(", ");
-	const more = redundant.length > 12 ? "…" : "";
-	return `去冗余: ${redundant.length} 个重复读/调用已折叠（seq ${shown}${more}）`;
-}
-function cardSpan(delta) {
-	const seqs = [...delta.omittedSeqs].sort((a, b) => a - b);
-	const first = seqs[0];
-	const last = seqs[seqs.length - 1];
-	return {
-		start: first ?? 0,
-		end: last ?? 0
-	};
-}
-/**
-* Assemble the card. `null` = nothing worth (or nothing safe) to publish.
-*
-* Section order is fixed (errors first so they survive any skim), and the
-* semantic section is purely ADDITIVE: with `semantics` undefined the output is
-* byte-identical to the mechanical card (plan cci-segment-denoise checklist).
-* @param delta - this turn's mechanical delta.
-* @param narrativeText - legacy closing narrative (intentSummary tier).
-* @param semantics - LLM denoise bullets; undefined/empty keeps the section out.
-* @param sessionId - owning session id, used for the recall pointer.
-* @param forward - forward view from the progress board; null/undefined keeps
-*   the card byte-identical to the mechanical one.
-* @param protectedUserEntries - shadowed human user messages (spec R2). Absent
-*   or empty keeps the card byte-identical to the mechanical one.
-* @returns the card, or null when the turn must not be carded.
-*/
-function buildTurnTailCard(delta, narrativeText, semantics, sessionId, forward, protectedUserEntries) {
-	const segments = compressSegments(delta);
-	const semanticLines = semantics === void 0 ? [] : semanticBullets(semantics);
-	if (!(delta.segments.length > 0 || delta.errorLines.length > 0 || semanticLines.length > 0)) return null;
-	const span = cardSpan(delta);
-	const pointerSeq = delta.segments.flatMap((segment) => segment.seqs).sort((a, b) => b - a)[0] ?? span.start;
-	const pointer = sessionId === void 0 || span.start <= 0 ? "" : ` 需要逐字细节时：${RUNTIME_TOOL_NAMES.RETRIEVE}(ref="session://${sessionId}/event/${String(pointerSeq)}", query="…")`;
-	const head = `${HEAD}。turn ${delta.turn}，区间 seq ${span.start}-${span.end}；原文已完整留存（本 turn）。${pointer}`;
-	const errorLines = delta.errorLines.map((entry) => `- ${entry.line}`);
-	const forwardLines = (forward?.cardLines ?? []).map((line) => `- ${line}`);
-	const segmentLines = segments.map((segment) => segment.line);
-	const redundancy = redundancyLine(delta);
-	const narrative = narrativeText?.trim() ?? "";
-	const restParts = [
-		head,
-		...errorLines.length === 0 ? [] : [ERROR_HEADING, ...errorLines],
-		...forwardLines.length === 0 ? [] : [FORWARD_HEADING, ...forwardLines],
-		...semanticLines.length === 0 ? [] : [SEMANTIC_HEADING, ...semanticLines],
-		...segmentLines.length === 0 ? [] : [SEGMENT_HEADING, ...segmentLines],
-		...narrative === "" ? [] : [NARRATIVE_HEADING, narrative],
-		...redundancy === "" ? [] : [redundancy]
-	];
-	const section = protectedUserEntries === void 0 || protectedUserEntries.length === 0 ? null : protectedUserSection(protectedUserEntries, restParts.join("\n").length);
-	const body = [
-		head,
-		...section === null ? [] : [PROTECTED_USER_HEADING, ...section.lines],
-		...restParts.slice(1)
-	].join("\n");
-	const retainedTokens = estimateTokens(body);
-	const sourceTokens = delta.segments.reduce((sum, segment) => sum + segment.textTokens, 0) + delta.errorLines.reduce((sum, entry) => sum + estimateTokens(entry.line), 0);
-	const footer = `Retained ≈${retainedTokens} tok / source ≈${sourceTokens} tok.`;
-	const text = `${body}\n${footer}`;
-	return {
-		turn: delta.turn,
-		startSeq: span.start,
-		endSeq: span.end,
-		head,
-		errorLines,
-		forwardLines,
-		semanticLines,
-		segmentLines,
-		protectedUserLines: section?.lines ?? [],
-		protectedUserFloorCards: section !== null && section.floor && section.kept > 0 ? 1 : 0,
-		redundancyLine: redundancy,
-		narrative,
-		footer,
-		retainedTokens,
-		sourceTokens,
-		text
-	};
-}
-/**
-* Which sections actually made it into this card (plan cci-forward-task-reference
-* task_5.1). Recorded in the decision index so "why does the card look thin" is
-* answerable from the log alone, without the card text.
-* @param card - a built card.
-* @returns the present section names, in render order.
-*/
-function cardSectionsOf(card) {
-	return [
-		"head",
-		...card.protectedUserLines.length === 0 ? [] : ["protectedUser"],
-		...card.errorLines.length === 0 ? [] : ["errors"],
-		...card.forwardLines.length === 0 ? [] : ["forward"],
-		...card.semanticLines.length === 0 ? [] : ["semantics"],
-		...card.segmentLines.length === 0 ? [] : ["segments"],
-		...card.narrative === "" ? [] : ["narrative"],
-		...card.redundancyLine === "" ? [] : ["redundancy"]
-	];
-}
-/** Three switches, one executor (spec A3). Sediment wins over tail-trim. */
-function resolveTurnTailMode(settings) {
-	if (settings?.sediment?.enabled === true) return {
-		mode: "turn-card",
-		useFold: (settings.sediment.mode ?? ((settings.sediment.foldMode ?? "") === "" ? "mechanical" : "llm-first")) === "llm-first",
-		tailRoundsKept: Math.min(3, Math.max(0, settings.sediment.tailRoundsKept ?? 0))
-	};
-	if (settings?.tailTrim?.enabled === true) return {
-		mode: "tail-trim",
-		reason: "single-round",
-		tailRoundsKept: 1
-	};
-	return {
-		mode: "off",
-		reason: "no-switch-enabled"
-	};
-}
-/**
-* Whether a turn-tail EXECUTOR is running for this session (plan
-* cci-segment-denoise task_P1).
-*
-* This is the ONE gate the PTC blindness probe and the pressure pass both use.
-* It must not be keyed on `sediment.enabled` alone: `sedimentTurnEnd` no longer
-* first-returns on that switch, so `sediment.enabled=false` +
-* `tailTrim.enabled=true` still runs an executor — and a probe that stayed off
-* in that configuration let aging decisions cut a PTC session in the blind.
-* @param settings - the folded settings document (plus the policy tailTrim).
-* @returns true when mode selection names any executor.
-*/
-function turnTailExecutorActive(settings) {
-	return resolveTurnTailMode(settings).mode !== "off";
-}
-function usable(value) {
-	return Number.isFinite(value) && value >= 0;
-}
-/**
-* Resolve the trigger floor: @@min(fraction × window, cap)@@.
-*
-* ONE formula for both the gate and the decision record, so a persisted
-* @@below-floor@@ can be read back against the exact number that blocked it.
-* Window unknown (or unusable) → Infinity, i.e. the gate stays shut.
-*/
-function resolveTurnTailFloor(contextWindow, settings) {
-	if (contextWindow === void 0 || !usable(contextWindow)) return Number.POSITIVE_INFINITY;
-	const fraction = settings?.floorFraction ?? .8;
-	const cap = settings?.floorCapTokens ?? 45e4;
-	return Math.min(contextWindow * fraction, cap);
-}
-/** Evaluate the trigger gate. Window unknown fails CLOSED (spec A4). */
-function evaluateTurnTailGate(input) {
-	const floorFraction = input.floorFraction ?? .8;
-	const floorCap = input.floorCapTokens ?? 45e4;
-	const growth = input.growthTokens ?? 5e4;
-	const snapshot = (decision, reason, floor) => ({
-		...input,
-		decision,
-		floor,
-		reason
-	});
-	const floor = resolveTurnTailFloor(input.contextWindow, {
-		floorFraction,
-		floorCapTokens: floorCap
-	});
-	if (!input.enabled) return snapshot(false, "disabled", floor);
-	if (input.contextWindow === void 0 || !usable(input.contextWindow)) return snapshot(false, "no-window", floor);
-	if (!usable(input.liveTokens)) return snapshot(false, "below-floor", floor);
-	if (!(input.liveTokens > floor)) return snapshot(false, "below-floor", floor);
-	if (!usable(input.baselineTokens)) return snapshot(false, "below-growth", floor);
-	if (!(input.liveTokens - input.baselineTokens > growth)) return snapshot(false, "below-growth", floor);
-	return snapshot(true, "passed", floor);
-}
-/**
-* A1b: the host forced a FULL compaction while the turn was open — either a
-* still-open `compaction/start` at the tail, or a `compact-checkpoint` whose
-* shadowed window already covers this turn's events. Yielding is the whole
-* point: the host swallowed that range already.
-*/
-function isMidTurnForcedCompaction(events, turn) {
-	let compactionOpen = false;
-	for (let index = events.length - 1; index >= 0; index -= 1) {
-		const type = events[index]?.type;
-		if (type === "compaction/end") break;
-		if (type === "compaction/start") {
-			compactionOpen = true;
-			break;
-		}
-	}
-	if (compactionOpen) return true;
-	const turnSeqs = /* @__PURE__ */ new Set();
-	for (const event of events) {
-		if (event.data?.turn !== turn) continue;
-		turnSeqs.add(event.seq);
-	}
-	if (turnSeqs.size === 0) return false;
-	for (const event of events) {
-		if (event.type !== "user/message") continue;
-		const shadowed = event.data?.shadowedSeqs;
-		const range = event.data?.shadowedRange;
-		if (shadowed === void 0 && range === void 0) continue;
-		if (shadowed !== void 0 && [...turnSeqs].some((seq) => shadowed.includes(seq))) return true;
-		if (range?.start !== void 0 && range.end !== void 0) {
-			for (const seq of turnSeqs) if (seq >= range.start && seq <= range.end) return true;
-		}
-	}
-	return false;
-}
-//#endregion
-//#region src/runtime/turn-tail/index.ts
-/**
-* Turn-tail executor — the single entry point wiring site and tests share
-* (plan turntail-fix, task_3.2/spec §二).
-*
-* One `turn/end` seam does two independent things:
-*
-*   B (noise)  ALWAYS, regardless of the 450k gate and of all three switches:
-*              fold cross-turn accumulated noise (historical reads, historical
-*              progress-union reminders) into one-line stubs. The measured
-*              session held 7 notices / 2.4k tok on a surface of ~85k, which the
-*              card gate would never reach — that decoupling is the whole point
-*              of spec B6.
-*   A (card)   only when `resolveTurnTailMode` names an executor AND the
-*              window gate passes: replace this turn's assistant/tool events
-*              with the delta card (all of them, including the last round;
-*              the only exemption is A1b's mid-turn host compaction).
-*
-* Every step is fail-open and independently recorded: one failed noise run or
-* one refused card leaves the rest of the seam intact.
-*
-* @module runtime/turn-tail
-*/
-function noiseRules(settings) {
-	const rules = [];
-	if (settings.supersededRead) rules.push(supersededReadRule());
-	if (settings.progressNotice) rules.push(progressNoticeRule(settings.keepRecent));
-	return rules;
-}
-/** Max noise runs folded per seam: bounds the append burst, never the pass. */
-const MAX_NOISE_RUNS = 16;
-/**
-* Single-point human-user discriminator (plan cci-absorb-2026-12 R2).
-*
-* Measured on the live corpus: a real user message is the only kind whose
-* `source.kind` is `'user'` AND that carries an `rpcId` (3,795/3,795). The four
-* host injections (runtime-context / plugin:* / skill-catalog / time-context)
-* fail one of the two tests, so they never enter the protected section.
-* @param event - a projected event (only type and source are read).
-* @returns true only for a real user message.
-*/
-function isHumanUser(event) {
-	if (event.type !== "user/message") return false;
-	if (event.source?.kind !== "user") return false;
-	const rpcId = event.source.rpcId;
-	return typeof rpcId === "string" && rpcId.length > 0;
-}
-/**
-* The human user messages inside a shadowed span, seq ascending, order kept.
-* Filtering only: the span itself is never narrowed here (saving is kept).
-* @param events - the turn's projected events.
-* @param spanSeqs - the positional span the host will fold.
-* @returns one entry per real user message inside the span.
-*/
-function humanUserEvents(events, spanSeqs) {
-	const inSpan = new Set(spanSeqs);
-	return events.filter((event) => inSpan.has(event.seq) && isHumanUser(event)).map((event) => ({
-		seq: event.seq,
-		text: event.text
-	}));
-}
-/**
-* The forward block of one decision line (plan cci-forward-task-reference
-* task_5.2): the produced provenance when there is a view, the recorded skip
-* reason when there is none, and nothing at all when the caller never looked.
-* @param deps - the seam deps.
-* @returns fields to spread into a {@link TurnTailDecision}.
-*/
-function forwardFieldsOf(deps) {
-	if (deps.forward !== void 0 && deps.forward !== null) return { forward: deps.forward.provenance };
-	if (deps.forwardSkipped === void 0) return {};
-	return { forward: deps.forwardSkipped };
-}
-/**
-* Plan one turn tail. Synchronous by design: it runs inside the `turn/end`
-* seam, and every branch is bounded work (no model call unless the caller
-* supplied one already-resolved narrative).
-*
-* Plan/land is split (plan cci-segment-denoise task_5.3) so the semantic tier
-* can land the SAME card later, once its residual segments finished: the plan
-* is pure, the landing is the only part that appends.
-* @param session - the owning session (used for the decision record id only).
-* @param turn - the turn being closed.
-* @param deps - projection, settings and callbacks for this turn.
-* @returns the outcome plus, when it reached the landing branch, the landing.
-*/
-function planTurnTail(session, turn, deps) {
-	const mode = resolveTurnTailMode(deps.settings);
-	const noisePlan = collectNoise(deps.scan, turn, noiseRules(deps.noise));
-	const noiseSummary = {
-		hits: noisePlan.hits.length,
-		tokens: noisePlan.tokens,
-		rules: noisePlan.rules
-	};
-	const brake = deps.settings.sediment;
-	const gated = (brake?.floorCapTokens ?? 0) > 0 || (brake?.floorFraction ?? 0) > 0;
-	const floor = gated ? resolveTurnTailFloor(deps.contextWindow, brake) : 0;
-	const denoiseFields = deps.denoiseStats === void 0 ? {} : {
-		...deps.denoiseStats.semanticMs === void 0 ? {} : { semanticMs: deps.denoiseStats.semanticMs },
-		...deps.denoiseStats.waitedMs === void 0 ? {} : { waitedMs: deps.denoiseStats.waitedMs },
-		...deps.denoiseStats.failedSegments === void 0 ? {} : { failedSegments: deps.denoiseStats.failedSegments }
-	};
-	const forwardFields = forwardFieldsOf(deps);
-	const record = (entry) => {
-		try {
-			deps.record?.({
-				ts: (/* @__PURE__ */ new Date()).toISOString(),
-				sessionId: String(session.id),
-				...entry,
-				...forwardFields,
-				...denoiseFields,
-				floor: Number.isFinite(floor) ? floor : null,
-				liveTokens: deps.liveTokens,
-				contextWindow: deps.contextWindow ?? null
-			});
-		} catch (error) {
-			deps.warn?.("record-failed", error);
-		}
-	};
-	const skip = (reason, counters = {}, noise = noiseSummary) => {
-		record({
-			turn,
-			mode: mode.mode,
-			decision: "skipped",
-			reason,
-			tokensBefore: 0,
-			tokensAfter: 0,
-			errorLinesCount: counters.errorLinesCount ?? 0,
-			redundantCount: counters.redundantCount ?? 0,
-			noise
-		});
-		return { outcome: {
-			decision: "skipped",
-			reason,
-			mode: mode.mode,
-			noise
-		} };
-	};
-	if (isMidTurnForcedCompaction(deps.compactionProbes, turn)) return skip("yield-mid-turn-compaction");
-	let surface = [...deps.scan.surfaceSeqs];
-	const foldedSeqs = /* @__PURE__ */ new Set();
-	let foldedNoise = 0;
-	let noiseTokens = 0;
-	for (const hit of noisePlan.hits.slice(0, MAX_NOISE_RUNS)) try {
-		const wanted = new Set(hit.seqs);
-		const positions = [];
-		surface.forEach((seq, index) => {
-			if (wanted.has(seq)) positions.push(index);
-		});
-		const first = positions[0];
-		const last = positions[positions.length - 1];
-		if (first === void 0 || last === void 0) continue;
-		const slice = surface.slice(first, last + 1);
-		const published = publishNoiseStub(session, {
-			...hit,
-			start: slice[0] ?? hit.start,
-			end: slice[slice.length - 1] ?? hit.end,
-			seqs: slice
-		});
-		if (published.ok && published.replacementSeq !== void 0) {
-			foldedNoise += 1;
-			noiseTokens += hit.tokens;
-			for (const seq of hit.seqs) foldedSeqs.add(seq);
-			surface = [
-				...surface.slice(0, first),
-				published.replacementSeq,
-				...surface.slice(last + 1)
-			];
-		} else deps.warn?.(`noise-${hit.rule}:${published.reason}`, void 0);
-	} catch (error) {
-		deps.warn?.(`noise-${hit.rule}-threw`, error);
-	}
-	const noiseLanded = {
-		...noiseSummary,
-		hits: foldedNoise,
-		tokens: noiseTokens
-	};
-	if (mode.mode === "off") return skip("mode-off", {}, noiseLanded);
-	if (mode.mode === "tail-trim") return skip("delegated-tail-trim", {}, noiseLanded);
-	const gate = gated ? evaluateTurnTailGate({
-		enabled: true,
-		liveTokens: deps.liveTokens,
-		contextWindow: deps.contextWindow,
-		baselineTokens: deps.baselineTokens,
-		...brake?.floorFraction === void 0 ? {} : { floorFraction: brake.floorFraction },
-		...brake?.floorCapTokens === void 0 ? {} : { floorCapTokens: brake.floorCapTokens }
-	}) : null;
-	if (gate !== null && !gate.decision) return skip(gate.reason, {}, noiseLanded);
-	const excluded = foldedSeqs;
-	const cardable = deps.projectedEvents.filter((event) => !excluded.has(event.seq));
-	const delta = computeTurnDelta(cardable, turn);
-	const shadowed = delta.omittedSeqs.filter((seq) => !excluded.has(seq)).sort((a, b) => a - b);
-	const owned = new Set(shadowed);
-	const ownedPositions = [];
-	surface.forEach((seq, index) => {
-		if (owned.has(seq)) ownedPositions.push(index);
-	});
-	const firstPosition = ownedPositions[0];
-	const lastPosition = ownedPositions[ownedPositions.length - 1];
-	const spanSeqs = firstPosition === void 0 || lastPosition === void 0 ? [] : surface.slice(firstPosition, lastPosition + 1);
-	const firstSeq = spanSeqs[0];
-	const lastSeq = spanSeqs[spanSeqs.length - 1];
-	if (firstSeq === void 0 || lastSeq === void 0) return skip("empty-span", {
-		errorLinesCount: delta.errorLines.length,
-		redundantCount: delta.redundantSeqs.length
-	}, noiseLanded);
-	const humanUsers = humanUserEvents(deps.projectedEvents, spanSeqs);
-	const card = buildTurnTailCard(delta, mode.useFold ? deps.foldNarrative?.(delta) : void 0, deps.semantics, String(session.id), deps.forward, humanUsers);
-	if (card === null) return skip(delta.hasRichBlocks && delta.segments.length === 0 && delta.errorLines.length === 0 ? "rich-only" : "empty-delta", {
-		errorLinesCount: delta.errorLines.length,
-		redundantCount: delta.redundantSeqs.length
-	}, noiseLanded);
-	const saving = card.sourceTokens - card.retainedTokens;
-	if (saving <= 0) {
-		record({
-			turn,
-			mode: mode.mode,
-			decision: "skipped",
-			reason: "no-gain",
-			tokensBefore: card.sourceTokens,
-			tokensAfter: card.retainedTokens,
-			errorLinesCount: delta.errorLines.length,
-			redundantCount: delta.redundantSeqs.length,
-			cardSections: cardSectionsOf(card),
-			protectedUserFloorCards: card.protectedUserFloorCards,
-			noise: noiseLanded
-		});
-		return { outcome: {
-			decision: "skipped",
-			reason: "no-gain",
-			mode: mode.mode,
-			noise: noiseLanded
-		} };
-	}
-	const guardRatio = deps.rewriteGuardRatio ?? 3;
-	const tailTokens = deps.tailTokens ?? 0;
-	if (!(saving > 0) || tailTokens > 0 && saving < tailTokens * guardRatio) {
-		record({
-			turn,
-			mode: mode.mode,
-			decision: "skipped",
-			reason: "rewrite-guard",
-			tokensBefore: card.sourceTokens,
-			tokensAfter: card.retainedTokens,
-			errorLinesCount: delta.errorLines.length,
-			redundantCount: delta.redundantSeqs.length,
-			cardSections: cardSectionsOf(card),
-			protectedUserFloorCards: card.protectedUserFloorCards,
-			noise: noiseLanded
-		});
-		return { outcome: {
-			decision: "skipped",
-			reason: "rewrite-guard",
-			mode: mode.mode,
-			noise: noiseLanded
-		} };
-	}
-	return {
-		outcome: {
-			decision: "skipped",
-			reason: "planned",
-			mode: mode.mode,
-			noise: noiseLanded,
-			card,
-			seqsBefore: spanSeqs.length
-		},
-		landing: {
-			turn,
-			mode: mode.mode,
-			text: card.text,
-			card,
-			sourceTokens: card.sourceTokens,
-			retainedTokens: card.retainedTokens,
-			saving,
-			spanSeqs,
-			firstSeq,
-			lastSeq,
-			errorLinesCount: delta.errorLines.length,
-			redundantCount: delta.redundantSeqs.length,
-			noise: noiseLanded
-		}
-	};
-}
-/**
-* Publish one planned landing (the ONLY append in the card path).
-*
-* Kept separate from planning so the semantic tier can land the same plan after
-* its residual segments resolved, and so `turn/end` stays a bounded,
-* synchronous decision when the tier is off.
-* @param session - the owning session.
-* @param plan - the plan produced by {@link planTurnTail}.
-* @param deps - the same deps the plan was built from (record/warn/onLanded).
-* @returns the published outcome (never throws).
-*/
-function landTurnTail(session, plan, deps) {
-	const landing = plan.landing;
-	if (landing === void 0) return plan.outcome;
-	const published = publishTextOverSpan(session, landing.text, landing.sourceTokens, {
-		startSeq: landing.firstSeq,
-		endSeq: landing.lastSeq,
-		shadowedSeqs: landing.spanSeqs
-	});
-	const floor = 0;
-	const denoiseFields = deps.denoiseStats === void 0 ? {} : {
-		...deps.denoiseStats.semanticMs === void 0 ? {} : { semanticMs: deps.denoiseStats.semanticMs },
-		...deps.denoiseStats.waitedMs === void 0 ? {} : { waitedMs: deps.denoiseStats.waitedMs },
-		...deps.denoiseStats.failedSegments === void 0 ? {} : { failedSegments: deps.denoiseStats.failedSegments }
-	};
-	try {
-		deps.record?.({
-			ts: (/* @__PURE__ */ new Date()).toISOString(),
-			sessionId: String(session.id),
-			turn: landing.turn,
-			mode: landing.mode,
-			decision: published.ok ? "landed" : "skipped",
-			reason: published.reason,
-			spanSeqs: [landing.firstSeq, landing.lastSeq],
-			tokensBefore: landing.sourceTokens,
-			tokensAfter: landing.retainedTokens,
-			errorLinesCount: landing.errorLinesCount,
-			redundantCount: landing.redundantCount,
-			noise: landing.noise,
-			...forwardFieldsOf(deps),
-			cardSections: cardSectionsOf(landing.card),
-			protectedUserFloorCards: landing.card.protectedUserFloorCards,
-			...denoiseFields,
-			floor,
-			liveTokens: deps.liveTokens,
-			contextWindow: deps.contextWindow ?? null
-		});
-	} catch (error) {
-		deps.warn?.("record-failed", error);
-	}
-	if (published.ok) try {
-		deps.onLanded?.(landing.saving, landing.card, published.replacementSeq ?? 0);
-	} catch (error) {
-		deps.warn?.("on-landed-failed", error);
-	}
-	else deps.warn?.(published.reason, void 0);
-	return {
-		decision: published.ok ? "landed" : "skipped",
-		reason: published.reason,
-		mode: landing.mode,
-		noise: landing.noise,
-		card: landing.card,
-		...published.replacementSeq === void 0 ? {} : { replacementSeq: published.replacementSeq },
-		seqsBefore: landing.spanSeqs.length
-	};
-}
-/**
-* Plan and publish one turn tail in one synchronous call.
-*
-* Kept as the compatibility entry point (every existing test and the off-switch
-* path call it): with the semantic tier off this is byte-for-byte the old
-* behaviour.
-* @param session - the owning session.
-* @param turn - the turn being closed.
-* @param deps - projection, settings and callbacks for this turn.
-* @returns the published outcome.
-*/
-function planAndPublishTurnTail(session, turn, deps) {
-	return landTurnTail(session, planTurnTail(session, turn, deps), deps);
-}
 //#endregion
 //#region src/runtime/denoise/config.ts
 /** Neutral defaults: everything off, nothing changes for an unconfigured host. */
@@ -3829,7 +2656,7 @@ function createForwardPromptMemo(read) {
 //#region src/runtime/window-source.ts
 const KNOWN_WINDOWS = /* @__PURE__ */ new Map();
 /** Cache key: provider and model must never bleed into each other. */
-function keyOf(provider, model) {
+function keyOf$1(provider, model) {
 	return `${provider}\0${model}`;
 }
 function isPositive(value) {
@@ -3845,7 +2672,7 @@ function isPositive(value) {
 */
 function rememberWindow(provider, model, tokens, at = Date.now()) {
 	if (!isPositive(tokens)) return;
-	KNOWN_WINDOWS.set(keyOf(provider, model), {
+	KNOWN_WINDOWS.set(keyOf$1(provider, model), {
 		tokens,
 		at
 	});
@@ -3856,7 +2683,7 @@ function rememberWindow(provider, model, tokens, at = Date.now()) {
 * @param model - resolved model.
 */
 function lastKnownWindow(provider, model) {
-	return KNOWN_WINDOWS.get(keyOf(provider, model))?.tokens;
+	return KNOWN_WINDOWS.get(keyOf$1(provider, model))?.tokens;
 }
 /**
 * Reverse-scan this session's events for the newest `request/context` that
@@ -4987,6 +3814,309 @@ function publishSupersededReadStub(session, event, tokensBefore) {
 	}
 }
 //#endregion
+//#region src/runtime/breakpoint/registry.ts
+/** Create one registry for the whole process (sessions are keys). */
+function createSegmentRegistry() {
+	const bySession = /* @__PURE__ */ new Map();
+	const setOf = (sessionId) => bySession.get(sessionId);
+	return {
+		register(sessionId, next) {
+			let seqs = setOf(sessionId);
+			if (seqs === void 0) {
+				seqs = /* @__PURE__ */ new Set();
+				bySession.set(sessionId, seqs);
+			}
+			for (const seq of next) if (Number.isFinite(seq)) seqs.add(seq);
+		},
+		read(sessionId) {
+			return setOf(sessionId) ?? EMPTY;
+		},
+		has(sessionId, seq) {
+			return setOf(sessionId)?.has(seq) ?? false;
+		},
+		lastSeqOf(sessionId) {
+			let last;
+			for (const seq of setOf(sessionId) ?? []) if (last === void 0 || seq > last) last = seq;
+			return last;
+		},
+		size(sessionId) {
+			return setOf(sessionId)?.size ?? 0;
+		},
+		clear(sessionId) {
+			if (sessionId === void 0) bySession.clear();
+			else bySession.delete(sessionId);
+		}
+	};
+}
+/** Shared empty set so `read` of an unknown session allocates nothing. */
+const EMPTY = /* @__PURE__ */ new Set();
+/** Content fingerprint of the covered seqs (sha256, hex). */
+function hashSeqs(seqs) {
+	return createHash("sha256").update([...seqs].join(",")).digest("hex");
+}
+/** Fingerprint of the breakpoint set (order-insensitive by construction). */
+function signatureOf(anchors) {
+	return createHash("sha256").update([...anchors].sort((a, b) => a.seq - b.seq).map((anchor) => `${anchor.kind}:${anchor.seq}`).join(",")).digest("hex");
+}
+/** Draft key inside one session. */
+function keyOf(startSeq, endSeq) {
+	return `${startSeq}-${endSeq}`;
+}
+/** Build the cache. `now` is always passed in so tests can drive a fake clock. */
+function createDraftCache(options = {}) {
+	const ttlMs = options.ttlMs ?? 18e5;
+	const max = Math.max(1, options.max ?? 8);
+	const bySession = /* @__PURE__ */ new Map();
+	const bucket = (sessionId) => {
+		let map = bySession.get(sessionId);
+		if (map === void 0) {
+			map = /* @__PURE__ */ new Map();
+			bySession.set(sessionId, map);
+		}
+		return map;
+	};
+	return {
+		store(draft) {
+			const map = bucket(draft.sessionId);
+			const key = keyOf(draft.startSeq, draft.endSeq);
+			map.delete(key);
+			map.set(key, draft);
+			while (map.size > max) {
+				const oldest = map.keys().next().value;
+				if (oldest === void 0) break;
+				map.delete(oldest);
+			}
+		},
+		get(query) {
+			const map = bySession.get(query.sessionId);
+			if (map === void 0) return void 0;
+			const key = keyOf(query.startSeq, query.endSeq);
+			const draft = map.get(key);
+			if (draft === void 0) return void 0;
+			if (draft.seqsHash !== query.seqsHash || draft.anchorsSignature !== query.anchorsSignature || query.now - draft.createdAt > ttlMs) {
+				map.delete(key);
+				return;
+			}
+			map.delete(key);
+			map.set(key, draft);
+			return draft;
+		},
+		list(sessionId, now) {
+			const map = bySession.get(sessionId);
+			if (map === void 0) return [];
+			const live = [];
+			for (const [key, draft] of map) {
+				if (now - draft.createdAt > ttlMs) {
+					map.delete(key);
+					continue;
+				}
+				live.push(draft);
+			}
+			return live;
+		},
+		remove(sessionId, startSeq, endSeq) {
+			bySession.get(sessionId)?.delete(keyOf(startSeq, endSeq));
+		},
+		size(sessionId) {
+			return bySession.get(sessionId)?.size ?? 0;
+		},
+		clear(sessionId) {
+			if (sessionId === void 0) bySession.clear();
+			else bySession.delete(sessionId);
+		}
+	};
+}
+//#endregion
+//#region src/runtime/turn-tail/segment-card.ts
+/**
+* Segment card assembly (plan cci-breakpoint-hot-compression, task_11).
+*
+* A segment card IS the turn-tail card over a breakpoint unit: same sections,
+* same order, same retrieve pointer — only the first line is relabelled so a
+* reader can tell "this covered seq 120-141 of the open turn" from "this is
+* the whole turn". Everything else is delegated to `buildTurnTailCard`, which
+* is why no section logic is duplicated here.
+*
+* @module runtime/turn-tail/segment-card
+*/
+/** First-line label of a segment card (also a `stub` anchor prefix). */
+const SEGMENT_HEAD = "CCI 分段卡";
+/**
+* Build the card for one breakpoint unit.
+* @param delta - the unit's mechanical delta (its `omittedSeqs` are the span).
+* @param sessionId - owning session id, used for the recall pointer.
+* @param options - optional narrative/semantics/forward/protected-user parity.
+* @returns the card, or null when the unit must not be carded.
+*/
+function buildSegmentCard(delta, sessionId, options = {}) {
+	const head = turnCardHead(delta, sessionId, SEGMENT_HEAD);
+	return buildTurnTailCard(delta, options.narrative, options.semantics, sessionId, options.forward ?? null, options.protectedUserEntries, { headOverride: head });
+}
+//#endregion
+//#region src/runtime/breakpoint/candidates.ts
+/** Whether two seq sets intersect (either may be empty). */
+function intersects(a, b) {
+	if (b instanceof Set) {
+		for (const seq of a) if (b.has(seq)) return true;
+		return false;
+	}
+	for (const seq of a) if (b.includes(seq)) return true;
+	return false;
+}
+/**
+* Apply the filter chain.
+*
+* Accepting MORE than `maxPerTurn` cards would widen the surface rewrite for a
+* saving the reader cannot follow, so the cap is a hard cut, not a hint. Ties
+* are broken by `startSeq` so the decision is stable across runs.
+*
+* @param units - pairing-safe units from {@link planBreakpoints}.
+* @param options - the three gates plus the two seq sets.
+* @returns accepted units and every refusal with its reason.
+*/
+function selectSegmentCandidates(units, options) {
+	const applied = options.appliedSeqs;
+	const tail = options.tailSeqs ?? [];
+	const refused = [];
+	const eligible = [];
+	for (const unit of units) {
+		const base = {
+			startSeq: unit.startSeq,
+			endSeq: unit.endSeq,
+			tokens: unit.tokens
+		};
+		if (applied !== void 0 && applied.size > 0 && intersects(unit.seqs, applied)) {
+			refused.push({
+				...base,
+				reason: "already-applied"
+			});
+			continue;
+		}
+		if (tail.length > 0 && intersects(unit.seqs, tail)) {
+			refused.push({
+				...base,
+				reason: "tail-round"
+			});
+			continue;
+		}
+		if (unit.tokens < options.minTokens) {
+			refused.push({
+				...base,
+				reason: "too-small"
+			});
+			continue;
+		}
+		eligible.push(unit);
+	}
+	eligible.sort((left, right) => right.tokens - left.tokens || left.startSeq - right.startSeq);
+	const cap = Math.max(0, options.maxPerTurn);
+	const accepted = eligible.slice(0, cap);
+	for (const unit of eligible.slice(cap)) refused.push({
+		startSeq: unit.startSeq,
+		endSeq: unit.endSeq,
+		tokens: unit.tokens,
+		reason: "over-cap"
+	});
+	accepted.sort((left, right) => left.startSeq - right.startSeq);
+	return {
+		accepted,
+		refused
+	};
+}
+//#endregion
+//#region src/runtime/breakpoint/precompute.ts
+/**
+* Segment-card precompute (plan cci-breakpoint-hot-compression, task_14).
+*
+* The whole point of the plan is that "precompute ≠ pre-replace". This module
+* renders a card and stores the TEXT in the draft cache; it never touches a
+* session, never appends, and never publishes. Losing a draft costs a
+* recompute and nothing else — the session log is byte-identical either way.
+*
+* It is host-free so the seam wiring stays a thin adapter: the caller supplies
+* the turn projection, the live surface order, the raw snapshot and the cache.
+*
+* @module runtime/breakpoint/precompute
+*/
+/** Map a unit's deltas back to the events that produced them. */
+function eventsOfUnit(unit, events) {
+	const inUnit = new Set(unit.seqs);
+	return events.filter((event) => inUnit.has(event.seq));
+}
+/**
+* Render one unit's card.
+*
+* Two refusals are possible here beyond the filter chain: the card builder can
+* decline (nothing worth saying) and the rendered card can fail to shorten the
+* span. Both are refusals, never writes.
+*/
+function draftOfUnit(unit, input, anchorsSignature) {
+	const events = eventsOfUnit(unit, input.events);
+	if (events.length === 0) return "empty-card";
+	const card = buildSegmentCard(computeTurnDelta(events, input.turn), input.sessionId, {
+		...input.narrative === void 0 ? {} : { narrative: input.narrative },
+		forward: input.forward ?? null
+	});
+	if (card === null) return "empty-card";
+	if (card.text.trim() === "" || card.retainedTokens >= card.sourceTokens) return "no-saving";
+	return {
+		sessionId: input.sessionId,
+		turn: input.turn,
+		startSeq: unit.startSeq,
+		endSeq: unit.endSeq,
+		shadowedSeqs: [...unit.seqs],
+		seqsHash: hashSeqs(unit.seqs),
+		anchorsSignature,
+		text: card.text,
+		sourceTokens: card.sourceTokens,
+		retainedTokens: card.retainedTokens,
+		saving: card.sourceTokens - card.retainedTokens,
+		createdAt: input.now,
+		shape: "plain"
+	};
+}
+/**
+* Run one precompute pass.
+*
+* Zero writes by construction: the only side effect is `cache.store`, which is
+* memory (or an opt-in disk mirror the caller owns). A pass that computes
+* nothing is the normal outcome for most events; callers throttle it.
+*
+* @param input - projection, surface order, cache and knobs.
+* @returns the plan (for observability), the drafts stored, and the refusals.
+*/
+function precomputeSegmentDrafts(input) {
+	const plan = planBreakpoints({
+		events: input.events,
+		seqs: input.seqs,
+		anchorKinds: input.anchorKinds,
+		snapshot: input.snapshot
+	});
+	const decision = selectSegmentCandidates(plan.units, input.options);
+	const anchorsSignature = signatureOf(plan.anchors);
+	const drafts = [];
+	const refused = [...decision.refused];
+	for (const unit of decision.accepted) {
+		const draft = draftOfUnit(unit, input, anchorsSignature);
+		if (draft === "empty-card" || draft === "no-saving") {
+			refused.push({
+				startSeq: unit.startSeq,
+				endSeq: unit.endSeq,
+				tokens: unit.tokens,
+				reason: "card-declined"
+			});
+			continue;
+		}
+		input.cache.store(draft);
+		drafts.push(draft);
+	}
+	return {
+		plan,
+		drafts,
+		refused
+	};
+}
+//#endregion
 //#region src/runtime/adaptive-cost.ts
 /**
 * Bound Adaptive's benefit and cache-loss exposure without attributing the
@@ -5096,30 +4226,150 @@ function isCount(value) {
 	return Number.isSafeInteger(value) && value >= 0;
 }
 //#endregion
-//#region src/runtime/audit.ts
-/** Stable prefix used to locate one JSON audit record in Harness runtime logs. */
-const COMPRESSION_AUDIT_PREFIX = "context-compression audit ";
+//#region src/runtime/breakpoint/cost-gate.ts
 /**
-* Encode one stable single-line audit message.
-* @param record - content-free structured audit record.
-* @returns the fixed prefix followed by one JSON object.
+* Pre-step cost gate for segment cards (plan cci-breakpoint-hot-compression,
+* task_17).
+*
+* The `pre-step` band is the ONLY band that rewrites inside an open turn, so it
+* is the only one that can invalidate the provider's prefix KV cache: the
+* replaced region plus the retained suffix must be re-prefilled at the miss
+* price. `decideConservativeAdaptive` already answers "is the removal clearly
+* worth that risk" for the Adaptive History band; this module hands it the
+* segment card's own numbers instead of duplicating the arithmetic.
+*
+* Unknown bounds are a REFUSAL, never an optimistic allowance: the band is an
+* optimisation, and a wrong guess here costs real money per request.
+*
+* @module runtime/breakpoint/cost-gate
 */
-function formatCompressionAudit(record) {
-	return `${COMPRESSION_AUDIT_PREFIX}${JSON.stringify(record)}`;
+/**
+* Decide whether a pre-step segment card is worth its cache risk.
+* @param input - saving, bounds, capacity state and official input rates.
+* @returns the decision and its reason code.
+*/
+function segmentPreStepAllowed(input) {
+	if (!(input.saving > 0)) return {
+		allowed: false,
+		reason: "no-saving"
+	};
+	if (input.capacityPressure) return {
+		allowed: true,
+		reason: "capacity-override"
+	};
+	const decision = decideConservativeAdaptive({
+		capacityPressure: false,
+		bounds: input.bounds,
+		...input.inputCacheHitRate === void 0 ? {} : { inputCacheHitRate: input.inputCacheHitRate },
+		...input.inputCacheMissRate === void 0 ? {} : { inputCacheMissRate: input.inputCacheMissRate },
+		...input.observedCacheReadTokens === void 0 ? {} : { observedCacheReadTokens: input.observedCacheReadTokens }
+	});
+	return {
+		allowed: decision.allowHistory,
+		reason: decision.reason
+	};
 }
+//#endregion
+//#region src/runtime/breakpoint/disk-cache.ts
 /**
-* Publish one audit message through the Harness logger.
-* @param logger - current plugin logger.
-* @param record - structured record committed by the caller.
+* Opt-in disk mirror of the segment draft cache (plan
+* cci-breakpoint-hot-compression, task_22).
+*
+* Same shape as the digest store on purpose: one JSONL file per session, one
+* row per draft, a corrupt line is SKIPPED rather than poisoning the file. The
+* mirror is off by default (`segmentDiskCache: false`) because after a restart
+* the turn that produced a draft is usually closed and the draft is already
+* past its TTL — the repository choice only pays when a long turn survives a
+* host restart.
+*
+* Reading is TTL-filtered and deduplicated by range (newest row wins), so a
+* stale mirror can only ever produce FEWER usable drafts, never wrong text over
+* a new range.
+*
+* @module runtime/breakpoint/disk-cache
 */
-function emitCompressionAudit(logger, record) {
+/** Resolve the DSH home the same way the rest of the plugin does. */
+function segmentDshHome() {
+	const override = process.env.DSH_HOME;
+	return override !== void 0 && override !== "" ? override : join(homedir(), ".dsh");
+}
+/** Absolute JSONL path for one session's segment drafts. */
+function segmentStorePath(sessionId, home = segmentDshHome()) {
+	const safe = sessionId.replace(/\.{2,}/gu, "_").replace(/[^A-Za-z0-9._-]/gu, "_");
+	return join(home, "storages", "dsh-context-compression", `segments-${safe}.jsonl`);
+}
+/** Persist one draft; failures are swallowed (the mirror is an optimisation). */
+function appendDraftToDisk(draft, home) {
 	try {
-		logger.info(formatCompressionAudit(record));
+		const path = segmentStorePath(draft.sessionId, home);
+		mkdirSync(dirname(path), { recursive: true });
+		appendFileSync(path, `${JSON.stringify(draft)}\n`, "utf8");
 	} catch {}
 }
-function sanitizeAuditMessage(error) {
-	const collapsed = ((error instanceof Error ? error.message : String(error)).split(/\r?\n/u, 1)[0] ?? "").replace(/[\p{Cc}]/gu, " ").trim();
-	return collapsed.length > 200 ? collapsed.slice(0, 200) : collapsed;
+/** One parsed row, or undefined when the line is corrupt/foreign. */
+function parseDraftLine(line) {
+	if (line.trim() === "") return void 0;
+	try {
+		const value = JSON.parse(line);
+		if (typeof value.sessionId !== "string" || typeof value.turn !== "number") return void 0;
+		if (typeof value.startSeq !== "number" || typeof value.endSeq !== "number") return void 0;
+		if (typeof value.text !== "string" || value.text.trim() === "") return void 0;
+		if (typeof value.seqsHash !== "string" || typeof value.anchorsSignature !== "string") return void 0;
+		if (!Array.isArray(value.shadowedSeqs)) return void 0;
+		if (typeof value.sourceTokens !== "number" || typeof value.retainedTokens !== "number") return void 0;
+		if (typeof value.createdAt !== "number") return void 0;
+		return {
+			sessionId: value.sessionId,
+			turn: value.turn,
+			startSeq: value.startSeq,
+			endSeq: value.endSeq,
+			shadowedSeqs: value.shadowedSeqs.filter((seq) => typeof seq === "number"),
+			seqsHash: value.seqsHash,
+			anchorsSignature: value.anchorsSignature,
+			text: value.text,
+			sourceTokens: value.sourceTokens,
+			retainedTokens: value.retainedTokens,
+			saving: typeof value.saving === "number" ? value.saving : value.sourceTokens - value.retainedTokens,
+			createdAt: value.createdAt,
+			shape: "plain"
+		};
+	} catch {
+		return;
+	}
+}
+/**
+* Read one session's usable drafts.
+*
+* Expired rows are dropped here rather than at the apply seam: a mirror is
+* allowed to be stale, and paying the TTL check once beats carrying dead text
+* through the cache's own hit path.
+*
+* @param sessionId - owning session.
+* @param now - current clock (injected for tests).
+* @param ttlMs - draft lifetime.
+* @param home - DSH home override (tests).
+* @returns newest-first-by-created-at drafts for that session, one per range.
+*/
+function readDraftsFromDisk(sessionId, now, ttlMs, home) {
+	try {
+		const path = segmentStorePath(sessionId, home);
+		if (!existsSync(path)) return [];
+		const raw = readFileSync(path, "utf8");
+		const byRange = /* @__PURE__ */ new Map();
+		for (const line of raw.split(/\r?\n/u)) {
+			const draft = parseDraftLine(line);
+			if (draft === void 0) continue;
+			if (draft.sessionId !== sessionId) continue;
+			if (now - draft.createdAt > ttlMs) continue;
+			const key = `${String(draft.startSeq)}-${String(draft.endSeq)}`;
+			const previous = byRange.get(key);
+			if (previous !== void 0 && previous.createdAt >= draft.createdAt) continue;
+			byRange.set(key, draft);
+		}
+		return [...byRange.values()].sort((left, right) => left.createdAt - right.createdAt);
+	} catch {
+		return [];
+	}
 }
 //#endregion
 //#region src/pruner.ts
@@ -5212,6 +4462,32 @@ function unwrapSettingsEntry(value) {
 	return value;
 }
 /**
+* Resolve the lean tier's install-time prompt switches (plan F3/F5).
+*
+* Read once, exactly like {@link readSettingsDocument}: an unreadable or
+* malformed document falls back to today's behaviour (both sections registered,
+* PTC note present), because a composition-time read must never remove guidance
+* on a guess.
+* @param ctx - the context that owns the recovery tools.
+* @returns `promptFree` / `ptcNote` for both prompt registrations.
+*/
+function resolveLeanInstallOptions(ctx) {
+	try {
+		const settingsHost = ctx.get("settings");
+		const document = unwrapSettingsEntry(settingsHost?.describe?.().find((entry) => String(entry.ns) === "context-compression-improved-bundle")?.value ?? settingsHost?.get?.("context-compression"));
+		const view = resolveLeanView(document?.sediment, document?.profile);
+		return {
+			promptFree: view.promptFree,
+			ptcNote: !view.promptFree
+		};
+	} catch {
+		return {
+			promptFree: false,
+			ptcNote: true
+		};
+	}
+}
+/**
 * Whether a fresh candidate is BELOW the fresh trigger. Uses the real token
 * count when an exact tokenizer is available (DeepSeek routes), and otherwise
 * falls back to the 4.0 chars/token estimate — byte-for-byte the pre-existing
@@ -5222,7 +4498,7 @@ function freshBelowTrigger(candidate, policy) {
 	return candidate.characterPressure <= charsForTokens(policy.freshTriggerTokens);
 }
 /** Mixed deterministic selector behind the existing `ctx.toolResultPruner` seam. */
-var ToolResultPruner = class extends Service {
+var ToolResultPruner = class ToolResultPruner extends Service {
 	static inject = ["tokenMeter"];
 	static Config = z.object({
 		profile: z.union([...COMPRESSION_PROFILES]).default(DEFAULTS.profile),
@@ -5247,8 +4523,9 @@ var ToolResultPruner = class extends Service {
 	constructor(ctx, config = {}) {
 		super(ctx, "toolResultPruner");
 		ctx.inject(["tools", "systemPrompt"], (recoveryCtx) => {
-			installContextCompressionRetrieve(recoveryCtx);
-			installShallowTools(recoveryCtx);
+			const lean = resolveLeanInstallOptions(recoveryCtx);
+			installContextCompressionRetrieve(recoveryCtx, {}, lean);
+			installShallowTools(recoveryCtx, lean);
 		});
 		this.state = {
 			config: resolveConfig(config),
@@ -5277,7 +4554,16 @@ var ToolResultPruner = class extends Service {
 					try {
 						releaseSessionDigests(String(session.id));
 						releaseSessionDigestConfig(String(session.id));
+						releaseSessionTakeoverConfig(String(session.id));
 						this.releaseDenoise(session);
+						this.segmentCaches.delete(String(session.id));
+						this.segmentCacheKeys.delete(String(session.id));
+						this.segmentPrecomputeAt.delete(String(session.id));
+						this.segmentDiskHydrated.delete(String(session.id));
+						this.segmentRegistry.clear(String(session.id));
+						clearSegmentCounters(String(session.id));
+						releaseLeanSurface(session);
+						releaseSessionLeanView(String(session.id));
 					} catch {}
 					kickStatsBackfillOnDispose();
 					const line = getSavingsLedger().sessionSummaryLine(String(session.id));
@@ -5287,6 +4573,11 @@ var ToolResultPruner = class extends Service {
 		} catch {}
 		ctx.on("session/event", (session, event) => {
 			this.scanForSeededNativeSummary(session);
+			try {
+				this.precomputeSegmentDraftsFor(session);
+			} catch (error) {
+				this.auditFailure(session, "pressure", "sediment", error);
+			}
 			if (event.type === "tool/result") try {
 				this.offerDenoiseSegments(session, event);
 			} catch (error) {
@@ -5335,6 +4626,13 @@ var ToolResultPruner = class extends Service {
 						this.auditFailure(agent.session, "pressure", "sediment", error);
 						ctx.logger.warn("context-compression superseded-read fold failed open: %o", error);
 					}
+					try {
+						this.foldBreakpointSegments(agent.session);
+					} catch (error) {
+						this.auditFailure(agent.session, "pressure", "sediment", error);
+						ctx.logger.warn("context-compression segment pre-step failed open: %o", error);
+					}
+					this.applyLeanSurface(agent.session, agent.ctx);
 				} catch (error) {
 					this.auditFailure(agent.session, "fresh", "request-boundary", error);
 					ctx.logger.warn("context-compression fresh pass failed open: %o", error);
@@ -5506,6 +4804,7 @@ var ToolResultPruner = class extends Service {
 			};
 			autoCompactThresholdSource = "generation-config";
 		}
+		noteSessionLeanView(String(session.id), resolveLeanView(resolved.sediment, resolved.profile));
 		const snapshot = deepFreeze(structuredClone(resolved));
 		this.state.sessionSettings.set(session, snapshot);
 		emitCompressionAudit(this.ctx.logger, {
@@ -5519,6 +4818,34 @@ var ToolResultPruner = class extends Service {
 			deploymentConfig: this.state.config
 		});
 		return snapshot;
+	}
+	/**
+	* Apply the lean tier's tool masking to one session's agent scope (plan F4).
+	*
+	* Idempotent by construction (`installLeanSurface` keys on session + list), so
+	* calling it every step costs one settings read and no Host work. Failures are
+	* audited, never thrown: a tool-mask failure must not stop a step.
+	* @param session - the session whose agent is running.
+	* @param agentCtx - the agent's scoped context (`agent.ctx`).
+	*/
+	applyLeanSurface(session, agentCtx) {
+		try {
+			const settings = this.activeSettings(session);
+			const view = resolveLeanView(settings.sediment, settings.profile);
+			if (!view.active || view.deny.length === 0) return;
+			const tools = agentCtx?.tools;
+			if (tools === void 0) return;
+			installLeanSurface({
+				session,
+				tools,
+				deny: view.deny,
+				warn: (message) => {
+					this.ctx.logger.warn("%s", message);
+				}
+			});
+		} catch (error) {
+			this.auditFailure(session, "pressure", "sediment", error);
+		}
 	}
 	denoisers = /* @__PURE__ */ new Map();
 	denoiseSegments = /* @__PURE__ */ new Map();
@@ -5618,6 +4945,20 @@ var ToolResultPruner = class extends Service {
 	sedimentOrchestrators = /* @__PURE__ */ new WeakMap();
 	sedimentWatchers = /* @__PURE__ */ new WeakMap();
 	sedimentCuts = /* @__PURE__ */ new Map();
+	/**
+	* Breakpoint segment cards (plan cci-breakpoint-hot-compression, Phase 2).
+	* Three per-session facts, all memory-only:
+	*  - `segmentRegistry`: seqs a landed segment card already shadows (task_9);
+	*  - `segmentCaches`: rendered-but-unapplied drafts, TTL + LRU (task_13);
+	*  - `segmentPrecomputeAt`: last precompute clock, the 200ms throttle (B1).
+	*/
+	segmentRegistry = createSegmentRegistry();
+	segmentCaches = /* @__PURE__ */ new Map();
+	/** Knob signature each cache was built with (a settings change rebuilds it). */
+	segmentCacheKeys = /* @__PURE__ */ new Map();
+	/** Sessions whose opt-in disk mirror was already merged into the cache. */
+	segmentDiskHydrated = /* @__PURE__ */ new Set();
+	segmentPrecomputeAt = /* @__PURE__ */ new Map();
 	ptcAgingMemo = /* @__PURE__ */ new WeakMap();
 	/**
 	* Whether a turn-tail executor is actually running for this session.
@@ -5748,6 +5089,203 @@ var ToolResultPruner = class extends Service {
 			});
 		} catch {}
 	}
+	/** Throttle for the precompute half: at most one pass per session per tick. */
+	static SEGMENT_PRECOMPUTE_THROTTLE_MS = 200;
+	/**
+	* Precompute segment-card drafts for the open turn (plan
+	* cci-breakpoint-hot-compression, task_14).
+	*
+	* Writes NOTHING to the session: the only side effect is the draft cache, and
+	* an expired / lost draft costs a recompute. Configuration is read first, so
+	* `segmentPrecompute=false` costs one settings read per event and nothing
+	* else — that is the zero-drift switch asserted by task_10.
+	*/
+	precomputeSegmentDraftsFor(session) {
+		const sediment = this.activeSettings(session).sediment;
+		if (sediment?.segmentPrecompute === false) return;
+		const now = Date.now();
+		const sessionId = String(session.id);
+		const last = this.segmentPrecomputeAt.get(sessionId);
+		if (last !== void 0 && now - last < ToolResultPruner.SEGMENT_PRECOMPUTE_THROTTLE_MS) return;
+		const events = looseEvents(session);
+		let turn;
+		for (let index = events.length - 1; index >= 0; index -= 1) {
+			const candidate = events[index];
+			if (candidate?.type !== "turn/start") continue;
+			const value = looseData(candidate)?.turn;
+			if (typeof value === "number") {
+				turn = value;
+				break;
+			}
+		}
+		const cache = this.segmentCacheFor(session, sediment?.segmentTtlMs, sediment?.segmentCacheMax);
+		if (sediment?.segmentDiskCache === true && !this.segmentDiskHydrated.has(sessionId)) {
+			this.segmentDiskHydrated.add(sessionId);
+			for (const draft of readDraftsFromDisk(sessionId, now, sediment?.segmentTtlMs ?? 18e5)) cache.store(draft);
+		}
+		if (turn === void 0) return;
+		this.segmentPrecomputeAt.set(sessionId, now);
+		const callInfo = this.turnTailCallInfo(events);
+		const options = {
+			minTokens: sediment?.segmentMinTokens ?? 8e3,
+			maxPerTurn: sediment?.segmentMaxPerTurn ?? 2,
+			appliedSeqs: this.segmentRegistry.read(sessionId)
+		};
+		const result = precomputeSegmentDrafts({
+			sessionId,
+			turn,
+			events: this.projectTurnTailEvents(events, turn, callInfo),
+			seqs: [...session.surface.nodes].map(Number),
+			snapshot: sessionEvents(session),
+			anchorKinds: sediment?.segmentAnchorKinds ?? [
+				"failure",
+				"user",
+				"write",
+				"stub"
+			],
+			cache,
+			now,
+			options
+		});
+		bumpSegmentCounter(sessionId, "precomputed", result.drafts.length);
+		if (sediment?.segmentDiskCache === true) for (const draft of result.drafts) appendDraftToDisk(draft);
+	}
+	/**
+	* Apply cached segment drafts at a seam (plan cci-breakpoint-hot-compression,
+	* task_16 `turn-end` / task_18 publication / task_19 accounting).
+	*
+	* Precompute rendered the text; THIS is the only place a segment card is
+	* allowed to append. Every failure is fail-open: a refused draft is dropped
+	* (or kept until its TTL) and the seam continues, because the whole-turn card
+	* and the session log are unaffected by a missing segment card.
+	*
+	* @param session - the owning session (the only append door).
+	* @param settings - resolved settings; `segmentApplyAt` decides the band.
+	* @param events - whole session log (tail cost + original text).
+	* @param seam - which band is calling; a mismatched band does nothing.
+	* @returns seqs of the segment cards that landed (their shadowed seqs).
+	*/
+	applySegmentDrafts(session, settings, events, seam, gate) {
+		const sediment = settings.sediment;
+		if ((sediment?.segmentApplyAt ?? "turn-end") !== seam) return [];
+		const sessionId = String(session.id);
+		const cache = this.segmentCaches.get(sessionId);
+		if (cache === void 0) return [];
+		const live = cache.list(sessionId, Date.now());
+		bumpSegmentCounter(sessionId, "hit", live.length);
+		if (live.length === 0) return [];
+		const surface = new Set([...session.surface.nodes].map(Number));
+		const maxPerTurn = Math.max(0, sediment?.segmentMaxPerTurn ?? 2);
+		const ratio = sediment?.rewriteGuardRatio ?? 3;
+		const landed = [];
+		for (const draft of live) {
+			if (landed.length >= maxPerTurn * 2) break;
+			if (!draft.shadowedSeqs.every((seq) => surface.has(seq))) {
+				cache.remove(sessionId, draft.startSeq, draft.endSeq);
+				bumpSegmentCounter(sessionId, "expired");
+				continue;
+			}
+			const saving = draft.sourceTokens - draft.retainedTokens;
+			if (!(saving > 0)) {
+				cache.remove(sessionId, draft.startSeq, draft.endSeq);
+				continue;
+			}
+			let tailTokens = 0;
+			for (const event of events) {
+				const seq = event.seq;
+				if (typeof seq !== "number" || seq <= draft.endSeq || !surface.has(seq)) continue;
+				tailTokens += estimateTokens(sedimentEventText(event));
+			}
+			if (saving < tailTokens * ratio) continue;
+			if (gate !== void 0) {
+				const verdict = gate(draft);
+				if (!verdict.allowed) {
+					this.ctx.logger.debug?.("context-compression segment gate %s (%s)", verdict.reason, sessionId);
+					continue;
+				}
+			}
+			const published = publishTextOverSpan(session, draft.text, draft.sourceTokens, {
+				startSeq: draft.startSeq,
+				endSeq: draft.endSeq,
+				shadowedSeqs: [...draft.shadowedSeqs]
+			});
+			if (!published.ok || published.replacementSeq === void 0) {
+				this.ctx.logger.debug?.("context-compression segment apply %s (%s)", published.reason, sessionId);
+				continue;
+			}
+			cache.remove(sessionId, draft.startSeq, draft.endSeq);
+			this.segmentRegistry.register(sessionId, draft.shadowedSeqs);
+			this.segmentRegistry.register(sessionId, [published.replacementSeq]);
+			bumpSegmentCounter(sessionId, "applied");
+			landed.push(draft.startSeq, draft.endSeq);
+			const originalText = draft.shadowedSeqs.map((seq) => sedimentEventText(eventBySeq(events, seq))).filter((text) => text !== "").join("\n");
+			getSavingsLedger().recordSaving({
+				sessionId,
+				component: "sediment",
+				tokensBefore: draft.sourceTokens,
+				tokensAfter: draft.retainedTokens,
+				basis: "characters",
+				sourceSeq: draft.startSeq,
+				replacementSeq: published.replacementSeq,
+				originalText
+			});
+			claimFromLand({
+				sessionId,
+				component: "sediment",
+				tokensBefore: draft.sourceTokens,
+				tokensAfter: draft.retainedTokens,
+				basis: "characters",
+				replacementSeq: published.replacementSeq
+			});
+			appendCut({
+				ts: (/* @__PURE__ */ new Date()).toISOString(),
+				sessionId,
+				strategy: "segment-early",
+				component: "sediment",
+				eventSeqs: [...draft.shadowedSeqs],
+				tokensBefore: draft.sourceTokens,
+				tokensAfter: draft.retainedTokens,
+				netGain: saving,
+				cacheRecomputeEst: tailTokens,
+				cardRef: `session://${sessionId}/event/${published.replacementSeq}`,
+				profile: settings.profile
+			});
+			emitCompressionAudit(this.ctx.logger, {
+				schemaVersion: 1,
+				kind: "rewrite",
+				sessionId,
+				profile: settings.profile,
+				component: "segment-card",
+				stage: "pressure",
+				reducer: "mechanical-segment-card",
+				manifestEventType: "compaction/prune",
+				manifestSeq: published.manifestSeq ?? draft.startSeq,
+				replacementSeq: published.replacementSeq,
+				sourceSeqs: [...draft.shadowedSeqs],
+				tokensBefore: draft.sourceTokens,
+				tokensAfter: draft.retainedTokens,
+				tokensRemoved: saving,
+				measurementBasis: "characters",
+				tokenizerId: "characters",
+				tokenizerRevision: "chars-per-token-4.0"
+			});
+		}
+		return landed;
+	}
+	/** The session's draft cache, rebuilt when the TTL / LRU knobs change. */
+	segmentCacheFor(session, ttlMs, max) {
+		const sessionId = String(session.id);
+		const key = `${String(ttlMs ?? "")}/${String(max ?? "")}`;
+		const cached = this.segmentCaches.get(sessionId);
+		if (cached !== void 0 && this.segmentCacheKeys.get(sessionId) === key) return cached;
+		const cache = createDraftCache({
+			...ttlMs === void 0 ? {} : { ttlMs },
+			...max === void 0 ? {} : { max }
+		});
+		this.segmentCaches.set(sessionId, cache);
+		this.segmentCacheKeys.set(sessionId, key);
+		return cache;
+	}
 	sedimentTurnEnd(session) {
 		const settings = this.activeSettings(session);
 		const events = looseEvents(session);
@@ -5787,11 +5325,19 @@ var ToolResultPruner = class extends Service {
 		} catch {
 			forward = null;
 		}
+		let segmentSeqs = [];
+		try {
+			this.applySegmentDrafts(session, settings, events, "turn-end");
+			segmentSeqs = [...this.segmentRegistry.read(String(session.id))];
+		} catch (error) {
+			this.auditFailure(session, "pressure", "sediment", error);
+		}
 		const deps = {
 			settings: {
 				...settings,
 				tailTrim: { enabled: policy?.tailTrim?.enabled === true }
 			},
+			...segmentSeqs.length === 0 ? {} : { segmentSeqs },
 			projectedEvents: this.projectTurnTailEvents(events, turn, callInfo),
 			scan: this.turnTailNoiseScan(session, events, callInfo),
 			compactionProbes: this.turnTailCompactionProbes(events),
@@ -5801,7 +5347,11 @@ var ToolResultPruner = class extends Service {
 			noise: {
 				progressNotice: sediment?.noiseProgressNotice !== false,
 				supersededRead: hasOpenTurn(session),
-				keepRecent: sediment?.noiseKeepRecentNotices ?? 1
+				keepRecent: sediment?.noiseKeepRecentNotices ?? 1,
+				runtimeContext: sediment?.noiseRuntimeContext !== false,
+				keepRecentRuntimeContext: sediment?.noiseKeepRecentRuntimeContext ?? 1,
+				progressBoard: sediment?.noiseProgressBoard === true,
+				keepRecentProgressBoard: 1
 			},
 			rewriteGuardRatio: sediment?.rewriteGuardRatio ?? 3,
 			...forward === null ? forwardSkipped === void 0 ? {} : { forwardSkipped } : { forward },
@@ -5876,7 +5426,8 @@ var ToolResultPruner = class extends Service {
 								failedSegments: awaited.failed
 							}
 						};
-						const landed = landTurnTail(session, semantics.trim() === "" ? plan : planTurnTail(session, turn, semanticDeps), semanticDeps);
+						const semanticPlan = semantics.trim() === "" ? plan : planTurnTail(session, turn, semanticDeps);
+						const landed = landTurnTail(session, semanticPlan, semanticDeps);
 						this.reportTurnTailLanded(session, turn, landed);
 					} catch (error) {
 						this.auditFailure(session, "pressure", "sediment", error);
@@ -5890,6 +5441,43 @@ var ToolResultPruner = class extends Service {
 		}
 		this.reportTurnTailLanded(session, turn, outcome);
 		this.scheduleTurnDigest(session, turn, settings, events);
+	}
+	/**
+	* `pre-step` band of the segment cards (plan cci-breakpoint-hot-compression,
+	* task_17): land cached drafts inside the exposure window so the current
+	* turn's peak drops, behind the adaptive cost gate.
+	*
+	* The gate needs the last completed request's cache split; when that is not
+	* derivable the answer is "no" — this band is an optimisation, and a wrong
+	* guess is paid per request (spec B4).
+	*/
+	foldBreakpointSegments(session) {
+		if (!hasOpenTurn(session)) return;
+		const settings = this.activeSettings(session);
+		if ((settings.sediment?.segmentApplyAt ?? "turn-end") !== "pre-step") return;
+		const cache = this.segmentCaches.get(String(session.id));
+		if (cache === void 0 || cache.size(String(session.id)) === 0) return;
+		const events = looseEvents(session);
+		const view = measureForCompaction(this.ctx, session);
+		const policy = this.activePolicy(session);
+		const capacityPressure = policy === void 0 ? false : this.capacityPressureActive(session, view, policy);
+		const gate = (draft) => {
+			const saving = draft.sourceTokens - draft.retainedTokens;
+			const inputs = this.adaptiveCostInputs(session, view, saving, draft.startSeq);
+			if (inputs.kind === "unavailable") return {
+				allowed: false,
+				reason: inputs.reason
+			};
+			return segmentPreStepAllowed({
+				saving,
+				bounds: inputs.bounds,
+				capacityPressure,
+				inputCacheHitRate: inputs.hit,
+				inputCacheMissRate: inputs.miss,
+				observedCacheReadTokens: inputs.observedCacheReadTokens
+			});
+		};
+		this.applySegmentDrafts(session, settings, events, "pre-step", gate);
 	}
 	/**
 	* b (spec §B2, D1=b): fold superseded reads at the NEXT turn's open
@@ -5975,6 +5563,7 @@ var ToolResultPruner = class extends Service {
 		const foldView = resolveFoldChannel(settings.sediment, settings.presetOptions);
 		const config = digestConfigFromSettings(foldView);
 		noteSessionDigestConfig(sessionId, config);
+		noteSessionTakeoverConfig(sessionId, takeoverConfigFromSettings(foldView));
 		noteSessionSediment(sessionId, foldView);
 		if (!config.enabled || isDigestPaused(sessionId)) return;
 		let messages;
@@ -6056,29 +5645,11 @@ var ToolResultPruner = class extends Service {
 	}
 	/** Whole-session projection + live surface for cross-turn noise selection. */
 	turnTailNoiseScan(session, events, callInfo) {
-		const scanEvents = [];
-		for (const event of events) {
-			const seq = event.seq;
-			if (typeof seq !== "number") continue;
-			const type = event.type;
-			if (type !== "user/message" && type !== "tool/result" && type !== "assistant/message") continue;
-			const data = looseData(event);
-			const source = data?.source;
-			const callId = (data?.message)?.toolCallId;
-			const info = callInfo(typeof callId === "string" ? callId : void 0);
-			scanEvents.push({
-				seq,
-				type,
-				text: sedimentEventText(event),
-				...source === void 0 ? {} : { source },
-				...info === void 0 ? {} : {
-					toolName: info.name,
-					argsJson: info.argsJson
-				}
-			});
-		}
 		return {
-			events: scanEvents,
+			events: projectNoiseEvents(events, {
+				textOf: (event) => sedimentEventText(event),
+				callInfo
+			}),
 			surfaceSeqs: [...session.surface.nodes].map(Number)
 		};
 	}
@@ -6735,12 +6306,60 @@ var ToolResultPruner = class extends Service {
 		if (usage !== void 0) this.logAdaptivePostflight(session, usage);
 		if (plans.length === 0) return false;
 		if (capacityPressure) return log(true, "capacity-override");
+		const exactReclaimedTokens = plans.reduce((sum, plan) => sum + plan.tokensBefore - plan.tokensAfter, 0);
+		const earliestChangedSeq = Math.min(...plans.map((plan) => plan.candidate.seq));
+		const inputs = this.adaptiveCostInputs(session, view, exactReclaimedTokens, earliestChangedSeq);
+		if (inputs.kind === "unavailable") return log(false, inputs.reason);
+		const decision = decideConservativeAdaptive({
+			capacityPressure: false,
+			bounds: inputs.bounds,
+			inputCacheHitRate: inputs.hit,
+			inputCacheMissRate: inputs.miss,
+			observedCacheReadTokens: inputs.observedCacheReadTokens
+		});
+		return log(decision.allowHistory, decision.reason, {
+			priceBand: inputs.priceBand,
+			observedPromptTokens: inputs.observedPromptTokens,
+			observedCacheReadTokens: inputs.observedCacheReadTokens,
+			bounds: inputs.bounds,
+			..."minimumRemovalValue" in decision ? { minimumRemovalValue: decision.minimumRemovalValue } : {},
+			..."maximumCacheLossPenalty" in decision ? { maximumCacheLossPenalty: decision.maximumCacheLossPenalty } : {}
+		});
+	}
+	/**
+	* The adjacent-request facts behind one planned cut's cost interval, shared
+	* by the Adaptive History band and the `pre-step` segment band (plan
+	* cci-breakpoint-hot-compression, task_17). Both ask the same question — "is
+	* this removal clearly worth the cache-miss re-prefill" — so the arithmetic
+	* must not exist twice; each caller then applies its own band's decision.
+	*
+	* `unavailable` means the conservative bound cannot be derived from the last
+	* completed request; every caller treats that as a refusal, never an
+	* optimistic allowance.
+	*/
+	adaptiveCostInputs(session, view, exactReclaimedTokens, earliestChangedSeq) {
+		const usage = view.lastCompletedUsage;
+		if (usage === void 0) return {
+			kind: "unavailable",
+			reason: "usage-unavailable"
+		};
 		const currentKey = view.latestEnvelopeKey;
-		if (usage === void 0) return log(false, "usage-unavailable");
-		if (usage.key === void 0 || currentKey === void 0) return log(false, "measurement-key-unavailable");
-		if (!sameProviderMeasurementKey(usage.key, currentKey)) return log(false, "measurement-key-mismatch");
-		if (usage.responseModelId !== usage.key.modelId) return log(false, "response-model-mismatch-or-unavailable");
-		if (usage.cacheStatus !== "complete" || usage.cacheReadTokens === void 0 || usage.cacheMissTokens === void 0) return log(false, "cache-split-incomplete");
+		if (usage.key === void 0 || currentKey === void 0) return {
+			kind: "unavailable",
+			reason: "measurement-key-unavailable"
+		};
+		if (!sameProviderMeasurementKey(usage.key, currentKey)) return {
+			kind: "unavailable",
+			reason: "measurement-key-mismatch"
+		};
+		if (usage.responseModelId !== usage.key.modelId) return {
+			kind: "unavailable",
+			reason: "response-model-mismatch-or-unavailable"
+		};
+		if (usage.cacheStatus !== "complete" || usage.cacheReadTokens === void 0 || usage.cacheMissTokens === void 0) return {
+			kind: "unavailable",
+			reason: "cache-split-incomplete"
+		};
 		const price = resolveOfficialDeepSeekPrice({
 			provider: usage.key.provider,
 			baseUrlClass: usage.key.baseUrlClass,
@@ -6749,30 +6368,26 @@ var ToolResultPruner = class extends Service {
 			currency: "USD",
 			at: /* @__PURE__ */ new Date()
 		});
-		if (price.kind === "unpriced") return log(false, `adaptive-unknown-price:${price.reason}`);
-		const bounds = deriveAdaptiveTokenBounds({
-			exactReclaimedTokens: plans.reduce((sum, plan) => sum + plan.tokensBefore - plan.tokensAfter, 0),
-			earliestChangedSeq: Math.min(...plans.map((plan) => plan.candidate.seq)),
-			previousPromptTokens: usage.observedPromptTokens,
-			expectedTokenizerRevision: usage.key.tokenizerRevision,
-			previousRequestMeasurement: usage.measurement,
-			measuredNodes: view.measuredNodes
-		});
-		const decision = decideConservativeAdaptive({
-			capacityPressure: false,
-			bounds,
-			inputCacheHitRate: price.record.inputCacheHit,
-			inputCacheMissRate: price.record.inputCacheMiss,
-			observedCacheReadTokens: usage.cacheReadTokens
-		});
-		return log(decision.allowHistory, decision.reason, {
-			priceBand: price.record.band,
-			observedPromptTokens: usage.observedPromptTokens,
+		if (price.kind === "unpriced") return {
+			kind: "unavailable",
+			reason: `adaptive-unknown-price:${price.reason}`
+		};
+		return {
+			kind: "available",
+			bounds: deriveAdaptiveTokenBounds({
+				exactReclaimedTokens,
+				earliestChangedSeq,
+				previousPromptTokens: usage.observedPromptTokens,
+				expectedTokenizerRevision: usage.key.tokenizerRevision,
+				previousRequestMeasurement: usage.measurement,
+				measuredNodes: view.measuredNodes
+			}),
+			hit: price.record.inputCacheHit,
+			miss: price.record.inputCacheMiss,
 			observedCacheReadTokens: usage.cacheReadTokens,
-			bounds,
-			..."minimumRemovalValue" in decision ? { minimumRemovalValue: decision.minimumRemovalValue } : {},
-			..."maximumCacheLossPenalty" in decision ? { maximumCacheLossPenalty: decision.maximumCacheLossPenalty } : {}
-		});
+			priceBand: price.record.band,
+			observedPromptTokens: usage.observedPromptTokens
+		};
 	}
 	decisions(session) {
 		let decisions = this.state.firstExposure.get(session);

@@ -1,8 +1,10 @@
 # @bdd-source: packages/selector/src/runtime/injected-kinds.ts
 # @bdd-anchor: INJECTED_SOURCE_KINDS
+# @bdd-anchor: HISTORY_INJECTION_KINDS
 # @bdd-anchor: isRealUserBoundary
+# @bdd-anchor: isRealUserSource
 # @bdd-anchor: isInjectedMessage
-# @bdd-hash: ce182e6eb0b4
+# @bdd-hash: d0183a38079f
 
 Feature: runtime/injected-kinds
   作为本仓维护者
@@ -11,7 +13,7 @@ Feature: runtime/injected-kinds
 
   Scenario: 【现状】runtime/injected-kinds 的导出面与锚点一致
     Given 源码文件 "packages/selector/src/runtime/injected-kinds.ts" 存在于当前工作树
-    And 其导出面包含 `INJECTED_SOURCE_KINDS`、`isRealUserBoundary`、`isInjectedMessage`
+    And 其导出面包含 `INJECTED_SOURCE_KINDS`、`HISTORY_INJECTION_KINDS`、`isRealUserBoundary`、`isRealUserSource`、`isInjectedMessage`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/packages/selector/src/runtime/injected-kinds.feature 的锚点与源码导出一一对应
 

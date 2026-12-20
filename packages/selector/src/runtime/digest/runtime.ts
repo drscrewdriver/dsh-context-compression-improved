@@ -8,7 +8,7 @@
  *
  * @module runtime/digest/runtime
  */
-import type { SedimentSettings } from '../types.ts'
+import type { CompressionProfile, SedimentSettings } from '../types.ts'
 
 /** Resolved digest knobs (the six keys, all defaulted). */
 export interface DigestConfig {
@@ -82,10 +82,98 @@ export function sessionSedimentFor(sessionId: string | undefined): SedimentSetti
   return sessionSediment.get(sessionId)
 }
 
+/**
+ * Resolved global-compaction takeover policy (plan cci-breakpoint-hot-
+ * compression Phase 4, task_34). The engine lives outside the pruner instance
+ * that owns the settings document, so the eleven keys travel through this
+ * registry exactly like the digest knobs do: one process-wide default plus a
+ * per-session override noted at `turn/end`.
+ */
+export interface TakeoverConfig {
+  readonly enabled: boolean
+  readonly triggerTokens: number
+  readonly urgentTokens: number
+  readonly upgradeConfirmed: boolean
+  readonly retainTokens: number
+  readonly headroomTokens: number
+  readonly thresholdPercent: number | null
+  readonly boundarySnap: 'natural' | 'round' | 'off'
+  readonly earlyRequiresCoverage: boolean
+  readonly throttleMs: number
+  readonly maxPerTurn: number
+}
+
+/** Neutral defaults: OFF, so an unconfigured host delegates to the Host engine. */
+export const DEFAULT_TAKEOVER_CONFIG: TakeoverConfig = Object.freeze({
+  enabled: false,
+  triggerTokens: 350_000,
+  urgentTokens: 400_000,
+  upgradeConfirmed: false,
+  retainTokens: 20_000,
+  headroomTokens: 20_000,
+  thresholdPercent: null,
+  boundarySnap: 'natural',
+  earlyRequiresCoverage: true,
+  throttleMs: 15_000,
+  maxPerTurn: 2,
+})
+
+let globalTakeover: TakeoverConfig = DEFAULT_TAKEOVER_CONFIG
+const sessionTakeover = new Map<string, TakeoverConfig>()
+
+/** Project the persisted sediment section onto the takeover policy. */
+export function takeoverConfigFromSettings(settings: SedimentSettings | undefined): TakeoverConfig {
+  if (settings === undefined) return DEFAULT_TAKEOVER_CONFIG
+  const threshold = settings.compactThresholdPercent
+  return {
+    enabled: settings.compactTakeover === true,
+    triggerTokens: settings.compactTriggerTokens ?? DEFAULT_TAKEOVER_CONFIG.triggerTokens,
+    urgentTokens: settings.compactUrgentTokens ?? DEFAULT_TAKEOVER_CONFIG.urgentTokens,
+    upgradeConfirmed: settings.compactUpgradeConfirmed === true,
+    retainTokens: settings.compactRetainTokens ?? DEFAULT_TAKEOVER_CONFIG.retainTokens,
+    headroomTokens: settings.compactHeadroomTokens ?? DEFAULT_TAKEOVER_CONFIG.headroomTokens,
+    thresholdPercent: threshold === undefined ? DEFAULT_TAKEOVER_CONFIG.thresholdPercent : threshold,
+    boundarySnap: settings.compactBoundarySnap ?? DEFAULT_TAKEOVER_CONFIG.boundarySnap,
+    earlyRequiresCoverage: settings.compactEarlyRequiresCoverage ?? DEFAULT_TAKEOVER_CONFIG.earlyRequiresCoverage,
+    throttleMs: settings.takeoverThrottleMs ?? DEFAULT_TAKEOVER_CONFIG.throttleMs,
+    maxPerTurn: settings.takeoverMaxPerTurn ?? DEFAULT_TAKEOVER_CONFIG.maxPerTurn,
+  }
+}
+
+/** Install the process-wide default (called from `apply`). */
+export function setGlobalTakeoverConfig(config: TakeoverConfig): void {
+  globalTakeover = config
+}
+
+/** Note one session's frozen policy at `turn/end`. */
+export function noteSessionTakeoverConfig(sessionId: string, config: TakeoverConfig): void {
+  sessionTakeover.set(sessionId, config)
+}
+
+/** Release a session's override (session dispose keeps the map small). */
+export function releaseSessionTakeoverConfig(sessionId: string): void {
+  sessionTakeover.delete(sessionId)
+}
+
+/** Resolve the policy the engine must honour for one session. */
+export function takeoverConfigFor(sessionId: string | undefined): TakeoverConfig {
+  if (sessionId === undefined) return globalTakeover
+  return sessionTakeover.get(sessionId) ?? globalTakeover
+}
+
 /** Outcome of the most recent compaction attempt for a session. */
 export interface LastCompactionRecord {
   readonly at: number
-  readonly route: 'assembled' | 'host-fallback' | 'digest-disabled'
+  readonly route:
+    | 'assembled'
+    | 'host-fallback'
+    | 'digest-disabled'
+    /** Pressure band compacted after the coverage gate passed (task_41). */
+    | 'takeover-early'
+    /** Forced band compacted, throttle and per-turn cap permitting. */
+    | 'takeover-urgent'
+    /** Takeover was enabled but declined: below band / coverage / throttle / cap. */
+    | 'takeover-deferred'
   readonly coverage?: number
   readonly compressibleSourceTokens?: number
   readonly compressibleOutTokens?: number
@@ -94,9 +182,48 @@ export interface LastCompactionRecord {
   readonly liveRuns?: number
   readonly ruleRuns?: number
   readonly reason?: string
+  /** Watermarks the takeover decided on, for `/ctx-compact status`. */
+  readonly triggerTokens?: number
+  readonly urgentTokens?: number
+  readonly retainTokens?: number
+  /** Window facts the band was resolved against (absent = unknown window). */
+  readonly windowTokens?: number
+  readonly reservedOutputTokens?: number
 }
 
 const lastCompactions = new Map<string, LastCompactionRecord>()
+
+/**
+ * The last resolved takeover band per session (task_44).
+ *
+ * `/ctx-compact status` must be able to print the LIVE watermarks, and the
+ * window that produced them is a per-session fact the config registry does not
+ * carry (it is one process-wide policy). Kept next to the last-compaction row.
+ */
+export interface LastBandRecord {
+  readonly mode: 'absolute' | 'ratio' | 'delegate'
+  readonly reason: string
+  readonly trigger?: number
+  readonly urgent?: number
+  readonly retain?: number
+  readonly pressure?: number
+  readonly windowTokens?: number
+  readonly reservedOutputTokens?: number
+}
+
+const lastBands = new Map<string, LastBandRecord>()
+
+/** Record the band one takeover decision was resolved against. */
+export function recordLastBand(sessionId: string | undefined, record: LastBandRecord): void {
+  if (sessionId === undefined) return
+  lastBands.set(sessionId, record)
+}
+
+/** The last resolved band for one session (absent = never decided). */
+export function lastBandFor(sessionId: string | undefined): LastBandRecord | undefined {
+  if (sessionId === undefined) return undefined
+  return lastBands.get(sessionId)
+}
 
 /** Record one compaction attempt (read by `/ctx-compact status`). */
 export function recordLastCompaction(sessionId: string | undefined, record: LastCompactionRecord): void {
@@ -110,14 +237,76 @@ export function lastCompactionFor(sessionId: string | undefined): LastCompaction
   return lastCompactions.get(sessionId)
 }
 
+/**
+ * Active profile, noted from the persisted document at install time.
+ *
+ * The compaction engine lives outside the pruner that owns the settings
+ * document, and its audit row needs the profile the user actually selected
+ * (`/ctx-compact status` reads the same value). Neutral default when nothing
+ * has been noted yet.
+ */
+let globalProfile: CompressionProfile = 'balanced'
+
+/** Install the process-wide profile (called from `apply`, same seam as the config). */
+export function setGlobalProfile(profile: CompressionProfile | undefined): void {
+  globalProfile = profile ?? 'balanced'
+}
+
+/** Resolve the profile the engine must stamp on its audit rows. */
+export function profileForSession(_sessionId: string | undefined): CompressionProfile {
+  return globalProfile
+}
+
+/**
+ * Takeover throttle / per-turn cap bookkeeping (spec E3 step 3).
+ *
+ * Kept here next to the policy it constrains so the engine stays stateless
+ * between calls: one row per session, replaced when the turn advances (a new
+ * turn starts with a fresh budget).
+ */
+export interface TakeoverRunState {
+  readonly turn: number
+  readonly runs: number
+  readonly lastAt: number
+}
+
+const takeoverRuns = new Map<string, TakeoverRunState>()
+
+/** Read the current turn's counter (absent = no run yet this turn). */
+export function takeoverRunState(sessionId: string | undefined, turn: number | undefined): TakeoverRunState | undefined {
+  if (sessionId === undefined || turn === undefined) return undefined
+  const state = takeoverRuns.get(sessionId)
+  if (state === undefined || state.turn !== turn) return undefined
+  return state
+}
+
+/** Book one takeover compaction for this turn. */
+export function noteTakeoverRun(sessionId: string | undefined, turn: number | undefined, at: number): void {
+  if (sessionId === undefined || turn === undefined) return
+  const state = takeoverRuns.get(sessionId)
+  const runs = state !== undefined && state.turn === turn ? state.runs + 1 : 1
+  takeoverRuns.set(sessionId, { turn, runs, lastAt: at })
+}
+
+/** Release one session's takeover bookkeeping (session dispose). */
+export function releaseTakeoverRunState(sessionId: string | undefined): void {
+  if (sessionId === undefined) return
+  takeoverRuns.delete(sessionId)
+}
+
 /** Test seam. */
 export function resetDigestRuntime(): void {
   globalConfig = DEFAULT_DIGEST_CONFIG
   sessionConfigs.clear()
   sessionSediment.clear()
   lastCompactions.clear()
+  lastBands.clear()
+  takeoverRuns.clear()
+  globalProfile = 'balanced'
   pausedSessions.clear()
   forceLiveSessions.clear()
+  globalTakeover = DEFAULT_TAKEOVER_CONFIG
+  sessionTakeover.clear()
 }
 
 /**

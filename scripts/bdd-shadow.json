@@ -12,9 +12,9 @@
     ".cjs"
   ],
   "expect": {
-    "files": 145,
-    "mirrors": 145,
-    "anchors": 622
+    "files": 167,
+    "mirrors": 167,
+    "anchors": 741
   },
   "mirrors": [
     {
@@ -122,6 +122,10 @@
       "mirror": "bdd/packages/selector/src/client/settings-capabilities.feature"
     },
     {
+      "src": "packages/selector/src/client/settings-lean.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-lean.feature"
+    },
+    {
       "src": "packages/selector/src/client/settings-profiles.tsx",
       "mirror": "bdd/packages/selector/src/client/settings-profiles.feature"
     },
@@ -138,8 +142,16 @@
       "mirror": "bdd/packages/selector/src/client/settings-section.feature"
     },
     {
+      "src": "packages/selector/src/client/settings-segment.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-segment.feature"
+    },
+    {
       "src": "packages/selector/src/client/settings-status-header.tsx",
       "mirror": "bdd/packages/selector/src/client/settings-status-header.feature"
+    },
+    {
+      "src": "packages/selector/src/client/settings-takeover.tsx",
+      "mirror": "bdd/packages/selector/src/client/settings-takeover.feature"
     },
     {
       "src": "packages/selector/src/client/settings-threshold.tsx",
@@ -236,6 +248,38 @@
     {
       "src": "packages/selector/src/runtime/audit.ts",
       "mirror": "bdd/packages/selector/src/runtime/audit.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/breakpoint/candidates.ts",
+      "mirror": "bdd/packages/selector/src/runtime/breakpoint/candidates.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/breakpoint/cost-gate.ts",
+      "mirror": "bdd/packages/selector/src/runtime/breakpoint/cost-gate.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/breakpoint/disk-cache.ts",
+      "mirror": "bdd/packages/selector/src/runtime/breakpoint/disk-cache.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/breakpoint/draft-cache.ts",
+      "mirror": "bdd/packages/selector/src/runtime/breakpoint/draft-cache.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/breakpoint/index.ts",
+      "mirror": "bdd/packages/selector/src/runtime/breakpoint/index.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/breakpoint/precompute.ts",
+      "mirror": "bdd/packages/selector/src/runtime/breakpoint/precompute.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/breakpoint/registry.ts",
+      "mirror": "bdd/packages/selector/src/runtime/breakpoint/registry.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/breakpoint/stats.ts",
+      "mirror": "bdd/packages/selector/src/runtime/breakpoint/stats.feature"
     },
     {
       "src": "packages/selector/src/runtime/card-merge.ts",
@@ -362,6 +406,22 @@
       "mirror": "bdd/packages/selector/src/runtime/injected-kinds.feature"
     },
     {
+      "src": "packages/selector/src/runtime/lean-command.ts",
+      "mirror": "bdd/packages/selector/src/runtime/lean-command.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/lean/active.ts",
+      "mirror": "bdd/packages/selector/src/runtime/lean/active.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/lean/band.ts",
+      "mirror": "bdd/packages/selector/src/runtime/lean/band.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/lean/surface.ts",
+      "mirror": "bdd/packages/selector/src/runtime/lean/surface.feature"
+    },
+    {
       "src": "packages/selector/src/runtime/measurement.ts",
       "mirror": "bdd/packages/selector/src/runtime/measurement.feature"
     },
@@ -478,6 +538,30 @@
       "mirror": "bdd/packages/selector/src/runtime/tail-trim.feature"
     },
     {
+      "src": "packages/selector/src/runtime/takeover/band.ts",
+      "mirror": "bdd/packages/selector/src/runtime/takeover/band.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/takeover/boundaries.ts",
+      "mirror": "bdd/packages/selector/src/runtime/takeover/boundaries.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/takeover/coverage.ts",
+      "mirror": "bdd/packages/selector/src/runtime/takeover/coverage.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/takeover/decide.ts",
+      "mirror": "bdd/packages/selector/src/runtime/takeover/decide.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/takeover/plan.ts",
+      "mirror": "bdd/packages/selector/src/runtime/takeover/plan.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/takeover/select.ts",
+      "mirror": "bdd/packages/selector/src/runtime/takeover/select.feature"
+    },
+    {
       "src": "packages/selector/src/runtime/token-count.ts",
       "mirror": "bdd/packages/selector/src/runtime/token-count.feature"
     },
@@ -564,6 +648,10 @@
     {
       "src": "packages/selector/src/runtime/turn-tail/redact.ts",
       "mirror": "bdd/packages/selector/src/runtime/turn-tail/redact.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/turn-tail/segment-card.ts",
+      "mirror": "bdd/packages/selector/src/runtime/turn-tail/segment-card.feature"
     },
     {
       "src": "packages/selector/src/runtime/turn-tail/segments.ts",

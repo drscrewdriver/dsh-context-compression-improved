@@ -1,5 +1,28 @@
 # Changelog
+
+## [Unreleased]
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.27.1 — 2026-12-20
+
+**断点驱动的提前热压缩 + 历史过程注入清洗 + 全量压缩接管（plan cci-breakpoint-hot-compression，Phase 1–4 全部 + Phase 5 引擎与命令），新增配置全部默认关闭/默认不改行为。**
+
+### Added
+
+- **⚠️ MODEL-FACING TEXT CHANGE** 断点提前热压缩：`breakpoint/` 以六类固定锚（失败/真人用户/写工具/stub/进度板/断点单元）切分单元，回合结束前预计算段卡草稿（`segmentPrecompute`，零写入），`segmentApplyAt` 决定 `turn-end` / `pre-step` / `off` 落卡；缓存有 TTL（`segmentTtlMs`）、LRU（`segmentCacheMax`）与可选磁盘镜像（`segmentDiskCache`），`segmentMinTokens` / `segmentMaxPerTurn` / `segmentCacheGate` 控制候选与代价闸；`/ccip segment` 与审计 `component:'segment-card'` 暴露命中/拒绝/落地四计数。
+- **⚠️ MODEL-FACING TEXT CHANGE** 历史过程注入清洗：`runtime-context` 与 progress-union 板面按 `source` 三元组识别并折叠为一行桩（`noiseRuntimeContext` / `noiseProgressBoard` / `noiseHistoryMaxRows`），错误行始终逐字保留；注入白名单与 digest 侧同口径。
+- 全量压缩接管（默认 `compactTakeover=false`）：`runtime/takeover/` 的 band/select/coverage/decide/plan 纯函数 + `compaction.ts` 覆盖 `compactIfNeeded`。开时按绝对带（350k/400k）接管宿主的**全局**压缩触发，承压带要求 digest 覆盖，强制带受节流与每 turn 上限约束；保留尾 20k 并在 ±25% 带内吸附自然断点；任何异常 fail-open 委派宿主。**不是边车**：不新开通道、不加模型调用、不改 durable 路径。
+- `/ctx-compact takeover on|off` 与 `/ctx-compact status` 的 `band:` 行；10 语种 README 新增「全量压缩接管」章节。
+- 新增配置默认值（全部默认关闭/默认不改行为）：`compactTakeover=false` / `compactTriggerTokens=350000` / `compactUrgentTokens=400000` / `compactRetainTokens=20000` / `compactHeadroomTokens=20000` / `compactBoundarySnap='natural'` / `leanSurface='auto'` / `leanPromptFree=true` / `leanCompactRatio=0.25` / `leanCompactImmediate=false` / `leanNoPtc=true`；**无 breaking**。
+- **⚠️ MODEL-FACING TEXT CHANGE** lean 等效层（节省档，plan cci-breakpoint-hot-compression Phase 6）：`leanSurface`（`auto` = 节省档按 `leanToolDeny` 走 `tools.restrict({deny})`，存在性过滤、拒绝即报「裁不掉」）、`leanPromptFree`（不注册本插件两段常驻引导，并把 262 字符 PTC 注记从 4 个工具描述里去掉，工具仍可调用）、`leanCompactRatio`(0.25)、`leanCompactImmediate`（false = 行 config，true = 运行期 `compactIfNeeded` 走同一公式）、`leanNoPtc`（从不 `presentAs`）。`/ctx-lean status` 回显 `profile/lean/ratio/retain/denied/promptfree/ptc`；10 语种 README 新增「lean 等效层」章节；设置页组 G。
+- lean 阈值（行 config：`thresholdRatio` + `headroomTokens` + `retainRatio: 0.2`；**不写 `retainTokens`**，探针证明固定 20k 尾部会让宿主 `resolveCompactSpec` 在小窗口抛错）在**节省档生效**时写入；lean 未生效时与改动前逐字相同。
+
+### Changed
+
+- **承诺收窄**：原「`digestEnabled=false` 时行配置与改动前逐字相同」收窄为「**`digestEnabled=false` 且 lean 未生效**时行配置逐字相同」——lean 生效（节省档默认）时行 config 额外携带 `thresholdRatio: leanCompactRatio` + `retainRatio: 0.2`，`leanSurface='off'`（需重启）可回到逐字原样（`lean-off-drift.spec` 有快照证明）。
+
+- `digestEnabled=true` 时行 config 只写 `{thresholdRatio, headroomTokens}`，不再写 `retainRatio`（1M 窗口的 16% 保留会废掉「压到 20k」的语义）；`digestEnabled=false` 时行配置与改动前逐字相同。
+- `ImprovedCompactionEngine` 现在有意覆盖两个成员（`summarize` + `compactIfNeeded`），`digest-assemble.spec` 的成员契约与私有接缝白名单同步更新。
+
 ## 0.26.1 — 2026-12-17
 
 ### Fixed

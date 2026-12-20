@@ -5,7 +5,7 @@
 # @bdd-anchor: sessionIdOfAgent
 # @bdd-anchor: eventsOfAgent
 # @bdd-anchor: completedTurnsOf
-# @bdd-hash: 5b79fbe3df92
+# @bdd-hash: bd495132a06c
 
 Feature: runtime/digest/command-port
   作为本仓维护者

@@ -72,6 +72,22 @@ export interface PresetOverlayOptions {
    */
   readonly digestEnabled?: () => boolean
   /**
+   * Reads `sediment.compactHeadroomTokens` (plan cci-breakpoint-hot-compression
+   * phase 4, task_33) at composition time. Only consulted while
+   * {@link digestEnabled} is on: the Host row keeps its own 65536 headroom
+   * until this plugin's engine actually owns the row. Returning `undefined`
+   * keeps the shipped 20000 default.
+   */
+  readonly compactHeadroomTokens?: () => number | undefined
+  /**
+   * Reads the lean threshold ratio (plan cci-breakpoint-hot-compression phase 6,
+   * task_58) at composition time. Returning a number means the lean tier is
+   * ACTIVE for this composition: the row then carries `thresholdRatio:
+   * <ratio>` + `retainRatio: LEAN_ROW_RETAIN_RATIO` instead of the slider value.
+   * `undefined` (lean off) keeps the takeover/Host shape byte-identical.
+   */
+  readonly leanCompactRatio?: () => number | undefined
+  /**
    * Reads the Auto Compact threshold percent (50�?0) to freeze into newly
    * generated compositions �?once per composition, into BOTH the
    * compaction-basic `thresholdRatio` and the runtime deployment config, so
@@ -232,7 +248,15 @@ class PresetOverlayStore {
     }
     const patched = patchedRows(includeNamespace.applyEntryPatches(
       stripCompressionRows(rows),
-      [{ insert: canonicalCompressionRows(this.options.modules, thresholdPercent, this.options.digestEnabled?.() === true) }],
+      [{
+        insert: canonicalCompressionRows(
+          this.options.modules,
+          thresholdPercent,
+          this.options.digestEnabled?.() === true,
+          this.options.compactHeadroomTokens?.(),
+          this.options.leanCompactRatio?.(),
+        ),
+      }],
       (message: string, ...args: unknown[]) => {
         throw new Error(renderPatchWarning(message, args))
       },
@@ -398,10 +422,45 @@ function stripCompressionRows(rows: EntryOptions[]): EntryOptions[] {
 /** Bare specifier of this plugin's compaction engine entry. */
 export const DIGEST_COMPACTION_ENTRY = 'dsh-context-compression-improved/compaction'
 
-function canonicalCompressionRows(
+/**
+ * Resolved `headroomTokens` for the takeover row. Unreadable or non-finite
+ * values fall back to the shipped 20000 instead of blocking composition — the
+ * Host validates the setting itself, this seam only has to stay finite because
+ * the value joins the content identity.
+ */
+function takeHeadroomTokens(requested?: number): number {
+  return typeof requested === 'number' && Number.isFinite(requested) && requested >= 0 && requested <= 200_000
+    ? requested
+    : 20_000
+}
+
+/**
+ * Canonical stack addressed by ABSOLUTE module paths (the first overlay seam).
+ * Exported as a test seam: the takeover row shape is asserted here and in
+ * {@link compressionRowsBySpecifier} independently, because the two seams are
+ * written at different times (file patch vs. registry definition) and a shared
+ * bug in one must not hide the other.
+ */
+/**
+ * `retainRatio` written beside the lean threshold ratio (plan
+ * cci-breakpoint-hot-compression phase 6, task_58).
+ *
+ * `retainTokens` is deliberately NOT written here: the host's
+ * `resolveCompactSpec` throws when `retainTokens >= thresholdTokens`
+ * (`dsh-compaction-basic/lib/index.js:134`), so a fixed 20000 tail would take the
+ * whole compaction service down on every window below ~80k (task_55b probe).
+ * `retainRatio` is instead validated against `thresholdRatio` at load and 0.2 is
+ * always below the lean 0.25 ratio. The runtime tier (`resolveLeanBand`) keeps
+ * the tail at the real 20k; the row form only has to stay mountable everywhere.
+ */
+export const LEAN_ROW_RETAIN_RATIO = 0.2
+
+export function canonicalCompressionRows(
   modules: CompressionModulePaths,
   thresholdPercent?: number,
   digestEnabled = false,
+  headroomTokens?: number,
+  leanRatio?: number,
 ): EntryOptions[] {
   return [
     {
@@ -416,12 +475,26 @@ function canonicalCompressionRows(
         {
           id: 'compaction-basic',
           name: digestEnabled ? DIGEST_COMPACTION_ENTRY : modules.compactionBasic,
-          ...(thresholdPercent === undefined ? {} : {
-            config: {
-              thresholdRatio: thresholdPercent / 100,
-              retainRatio: 0.16,
-            },
-          }),
+          // While our engine owns the row the config carries ONLY the ratio and
+          // the headroom: `retainRatio` is deliberately absent (the takeover
+          // keeps its own cut interval, and writing the Host's 0.16 beside a
+          // 20k headroom would pull a 1M window's retain up to ~160k). With the
+          // digest switch off the row is byte-identical to the Host's.
+          ...(digestEnabled
+            ? {
+                config: {
+                  ...(leanRatio === undefined
+                    ? thresholdPercent === undefined ? {} : { thresholdRatio: thresholdPercent / 100 }
+                    : { thresholdRatio: leanRatio, retainRatio: LEAN_ROW_RETAIN_RATIO }),
+                  headroomTokens: takeHeadroomTokens(headroomTokens),
+                },
+              }
+            : thresholdPercent === undefined ? {} : {
+                config: {
+                  thresholdRatio: thresholdPercent / 100,
+                  retainRatio: 0.16,
+                },
+              }),
         },
         {
           id: 'command-compact',
@@ -476,7 +549,14 @@ function injectCompressionRows(
     const thresholdPercent = options.autoCompactThresholdPercent?.()
     const next = patchedRows(includeNamespace.applyEntryPatches(
       stripCompressionRows(plugins as EntryOptions[]),
-      [{ insert: compressionRowsBySpecifier(thresholdPercent, options.digestEnabled?.() === true) }],
+      [{
+        insert: compressionRowsBySpecifier(
+          thresholdPercent,
+          options.digestEnabled?.() === true,
+          options.compactHeadroomTokens?.(),
+          options.leanCompactRatio?.(),
+        ),
+      }],
       (message: string, ...args: unknown[]) => {
         throw new Error(renderPatchWarning(message, args))
       },
@@ -495,7 +575,12 @@ function injectCompressionRows(
  * {@link resolveCompressionModulePaths} are NOT accepted there (empirically:
  * every injected row reports "never started").
  */
-export function compressionRowsBySpecifier(thresholdPercent?: number, digestEnabled = false): EntryOptions[] {
+export function compressionRowsBySpecifier(
+  thresholdPercent?: number,
+  digestEnabled = false,
+  headroomTokens?: number,
+  leanRatio?: number,
+): EntryOptions[] {
   return [
     {
       id: 'compaction',
@@ -506,9 +591,21 @@ export function compressionRowsBySpecifier(thresholdPercent?: number, digestEnab
         {
           id: 'compaction-basic',
           name: digestEnabled ? DIGEST_COMPACTION_ENTRY : '@deepseek-ai/dsh-compaction-basic',
-          ...(thresholdPercent === undefined ? {} : {
-            config: { thresholdRatio: thresholdPercent / 100, retainRatio: 0.16 },
-          }),
+          // Same shape as the canonical rows: takeover config carries only the
+          // ratio (when a slider value exists) and the headroom. `retainRatio`
+          // stays absent so the takeover's own cut interval owns the tail.
+          ...(digestEnabled
+            ? {
+                config: {
+                  ...(leanRatio === undefined
+                    ? thresholdPercent === undefined ? {} : { thresholdRatio: thresholdPercent / 100 }
+                    : { thresholdRatio: leanRatio, retainRatio: LEAN_ROW_RETAIN_RATIO }),
+                  headroomTokens: takeHeadroomTokens(headroomTokens),
+                },
+              }
+            : thresholdPercent === undefined ? {} : {
+                config: { thresholdRatio: thresholdPercent / 100, retainRatio: 0.16 },
+              }),
         },
         { id: 'command-compact', name: '@deepseek-ai/dsh-command-compact' },
         {

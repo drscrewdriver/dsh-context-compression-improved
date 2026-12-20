@@ -5,7 +5,7 @@
 # @bdd-anchor: setGlobalDigestConfig
 # @bdd-anchor: noteSessionDigestConfig
 # @bdd-anchor: releaseSessionDigestConfig
-# @bdd-hash: d69940977e7a
+# @bdd-hash: fdea6dcb5f19
 
 Feature: runtime/digest/runtime
   作为本仓维护者

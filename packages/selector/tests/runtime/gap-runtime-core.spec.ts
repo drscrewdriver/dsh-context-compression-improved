@@ -214,7 +214,19 @@ describe('settings-bridge: GET on both prefixes, POST refused on a modern host',
     routes[0]!.handler({ method: 'GET' }, res)
     expect(reply.code).toBe(200)
     expect(reply.headers['content-type']).toContain('application/json')
-    expect(JSON.parse(reply.body)).toEqual({ ok: true, doc: { profile: 'balanced' }, generation: 'modern' })
+    const payload = JSON.parse(reply.body) as {
+      ok: boolean
+      doc: unknown
+      generation: string
+      lean: Record<string, unknown>
+    }
+    expect(payload.ok).toBe(true)
+    expect(payload.doc).toEqual({ profile: 'balanced' })
+    expect(payload.generation).toBe('modern')
+    // plan cci-breakpoint-hot-compression phase 6: the bridge also answers the
+    // lean tier view (`auto` needs the resolved profile, which the client does
+    // not know). No sediment section here → defaults, dormant profile.
+    expect(payload.lean).toMatchObject({ active: false, surface: 'auto', ratio: 0.25, reason: 'profile-other' })
 
     const refused = { code: 0 as number, body: '' }
     routes[1]!.handler({ method: 'POST' }, { writeHead: (code: number) => { refused.code = code }, end: (body?: string) => { refused.body = body ?? '' } })

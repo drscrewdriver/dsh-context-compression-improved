@@ -1,8 +1,14 @@
 # Registro de cambios
 
+## [Sin publicar]
+
 > [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
 
 Todos los cambios notables se registran en este archivo. El proyecto sigue el versionado semántico a partir de `0.1.0`.
+## 0.27.1 — 2026-12-20
+
+- Nuevas «toma de control de la compactación global» y «capa lean»: asume el disparador global de compactación (bandas por defecto 350000 / 400000 / retención 20000, `compactTakeover=false` apagado por defecto); la capa lean compacta antes al ratio 0.25, recorta la superficie de herramientas y anula los prompts (`leanSurface='auto'` solo en el perfil de ahorro). Toda configuración nueva está apagada por defecto o no cambia el comportamiento — **sin breaking**.
+
 
 ## 0.21.0-rc.2 - 2026-12-04 (versión preliminar)
 

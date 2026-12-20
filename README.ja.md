@@ -151,3 +151,81 @@ pnpm verify:release
 - アップストリームのプロジェクトと既存のすべての成果：[WilliamShi666/dsh-context-compression-selector](https://github.com/WilliamShi666/dsh-context-compression-selector)（作者 WilliamShi666、MIT）。
 - フォークによる追加（コードスケルトンゲート、ツールチェーン、多言語ドキュメント）：drscrewdriver。
 - MIT——[LICENSE](LICENSE)（アップストリームの著作権表示を保持）を参照。同梱トークナイザーの出所は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 全量コンパクションの引き継ぎ：入口 / トリガ帯 / 保持境界 / ロールバック
+
+> 一言で：`compactTakeover` を有効にすると、CCI がホストの**グローバル**圧縮トリガーを引き継ぎます。**サイドカーではありません**——別の圧縮経路を開かず、追加のモデル呼び出しも発行せず、ホストの durable 経路も迂回しません。同じ `compactIfNeeded` に対して「いつ圧縮するか / どこで切るか」だけを設定駆動の絶対帯に置き換えます。
+
+### 三つの入口
+
+| 入口 | 決めること | 反映 |
+|---|---|---|
+| `digestEnabled` | 行 config を自前エンジンに差し替えるか（主スイッチ） | 再起動 |
+| `compactTakeover` | いつ圧縮するか（絶対帯 / スロットル / turn 上限） | 即時 |
+| `/ctx-compact takeover on\|off` | 設定画面と同一の `sediment` 文書を書き込む | 即時（行 config は再起動） |
+
+### トリガ帯
+
+`pressure = W − 出力予約 − headroom(20000)`。絶対帯は `W ≥ 400000` かつ `pressure ≥ trigger + 20000` のときだけ成立します。例（出力予約 8192）：
+
+| W | pressure | モード | trigger | urgent |
+|---|---|---|---|---|
+| 1,000,000 | 971,808 | absolute | 350,000 | 400,000 |
+| 512,000 | 483,808 | absolute | 350,000 | 400,000 |
+| 400,000 | 371,808 | absolute | 350,000 | 371,808 |
+| 200,000 | 171,808 | ratio (Host 0.8 × W) | — | — |
+
+- `< trigger` → `null` を返し、ホストを**呼びません**（呼ぶと 0.8×W で再度圧縮される）。
+- `[trigger, urgent)` → 加圧帯：区間の digest カバレッジが `digestCoverageMin` 以上であること。未達なら待機（`takeover-deferred`）。
+- `≥ urgent` → 強制（カバレッジ無視）。`takeoverThrottleMs`(15000) と `takeoverMaxPerTurn`(2) で制限。
+
+### 保持境界
+
+末尾は `compactRetainTokens`(20000) を保持し、`±25%` の帯の中で自然な境界にスナップします（最小 15000 / 最大 25000）。どの切断点も tool call/result のペア検査を通す必要があります。行 config は `retainRatio`/`retainTokens` を**意図的に書きません**：小さいウィンドウで `retainTokens` を書くとホストの設定解決が例外になります。
+
+### ロールバック
+
+- `compactTakeover` を切る → 即座にホストのトリガーへ戻り、エンジンは現状と逐字同一。
+- `digestEnabled` を切る → 行 config が逐字で戻る（再起動が必要）。
+- 内部エラーはすべて fail-open：監査を残してからホスト実装へ委譲。
+
+`/ctx-compact status` の `band:` 行が現在のモードと三つの水位を示し、`last route=takeover-*` が直近の実行者を示します。
+
+## lean 相当層：なぜプロンプトを足さず、なぜ PTC を強制しないのか
+
+> 一行で：節約プロファイルに lean-v3 と同種の固定費削減をもたらします。**プロンプトを一行も足さず**、**PTC も強制しません**。ホストが既に公開している仕組みだけを使います。
+
+**キー**：`leanSurface`（`auto`|`on`|`off`）/ `leanPromptFree` / `leanToolDeny`（0..16 名）/ `leanCompactRatio`（0.15..0.40）/ `leanCompactImmediate` / `leanNoPtc`。
+
+### 仕組みごとの対比（採用 / 不採用）
+
+| lean-v3 の仕組み | 本プラグイン | 判断 |
+|---|---|---|
+| 13 の行動規律（プロンプト追加） | 自前の常駐ガイド 2 段 | **反転**：自前 2 段をゼロにし、追加しない |
+| 早めの圧縮 `thresholdRatio 0.25` / `retainTokens 20000` | 宿主の `0.8` / `65536` を継承 | **採用**（節約しきい値） |
+| ツール出力の切り詰め 8192 / 4096+1024 | reducers + TailTrim（より強い） | 再利用（変更なし） |
+| 低頻度プラグイン 6 個の停止（固定 schema 削減） | なし | **本層の中核**：`tools.restrict({deny})` |
+| `time-context` / `tool-schedule` の除去 | 履歴側で対応済み | 再利用 |
+| skill catalog 説明の切り詰め | なし | README でホスト鍵を案内（再実装しない） |
+| PTC ツールの折り畳み（`run_code` のみ） | なし | **不採用**（PTC 非強制）、逆方向の断言あり |
+| プレフィックスキャッシュ安定化 | `prefixPolicy` / `cache-strict` | 再利用 |
+
+### しきい値表（lean-v3 と同形）
+
+`trigger = floor(W × leanCompactRatio(0.25))`；`retain = min(20000, max(trigger − 8192, floor(W × 0.08)))`；`W` 不明、`trigger ≥ pressure`、`trigger ≤ retain + 8192` はホストへ委譲。
+
+| W（出力 8192、ヘッドルーム 20000） | trigger | retain |
+|---|---|---|
+| 1,000,000 | 250,000 | 20,000 |
+| 512,000 | 128,000 | 20,000 |
+| 200,000 | 50,000 | 20,000 |
+| 128,000 | 32,000 | 20,000 |
+| 64,000 | 16,000 | 8,192 |
+
+### プロンプト費とロールバック
+
+- `leanPromptFree`：`tool:context-compression-retrieve` と `tool:context-compression-shallow` を登録せず、262 文字の PTC 注記も全説明から消えます。ツール自体は呼べます。
+- `leanNoPtc`：`presentAs` を呼びません。PTC 配置はホストの提示をそのまま保ちます。
+- **約束の narrowing**：行 config が変更前と逐語同一なのは `digestEnabled=false` **かつ lean 非適用**のときだけ。lean 適用時は `thresholdRatio` + `headroomTokens` + `retainRatio: 0.2` を含みます（`retainTokens` は書きません：固定 20k の尾部は小窓でホストの spec 解決が例外を投げるため）。
+- ロールバック：`leanSurface='off'` は次の組み立てでプロンプト/ツール面を即時復帰、行 config は再起動が必要。
+- `/ctx-lean status` は `profile=… lean=… ratio=… retain=… denied=削減済み/要求 promptfree=… ptc=untouched` を表示。

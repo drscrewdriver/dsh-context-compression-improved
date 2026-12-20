@@ -15,6 +15,8 @@ import { join } from 'node:path'
 
 /** Strategy classification for the panel's four-knife badges. */
 export type CutStrategy = 'small-knife' | 'big-knife' | 'card-merge' | 'skeleton'
+  /** Breakpoint segment card landed before the turn closed (plan cci-breakpoint-hot-compression). */
+  | 'segment-early'
 
 export interface CutEntry {
   /** ISO timestamp of the cut landing. */

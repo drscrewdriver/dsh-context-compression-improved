@@ -5,7 +5,7 @@
 # @bdd-anchor: TEXT_EVENT_TYPES
 # @bdd-anchor: MatchMode
 # @bdd-anchor: Selection
-# @bdd-hash: dff7157bcf3c
+# @bdd-hash: 3336bd172d0c
 
 Feature: runtime/retrieve
   作为本仓维护者
