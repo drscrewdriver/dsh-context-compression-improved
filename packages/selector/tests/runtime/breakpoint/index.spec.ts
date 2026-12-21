@@ -40,7 +40,7 @@ function rawResult(seq: number, callId: string, text = 'ok'): unknown {
 }
 
 /** Raw snapshot plain assistant text. */
-function rawText(seq: number, text: string): unknown {
+function _rawText(seq: number, text: string): unknown {
   return { seq, type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } }
 }
 

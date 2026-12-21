@@ -42,7 +42,7 @@ function fakeEngine(options: { readonly measure?: () => { totalTokens: number, n
   return { engine, delegateToHost, measure, logger }
 }
 
-function fakeAgent(overrides: { readonly totalTokens?: number } = {}) {
+function fakeAgent(_overrides: { readonly totalTokens?: number } = {}) {
   const session = {
     id: 'sess-drift',
     snapshotEvents: () => [],

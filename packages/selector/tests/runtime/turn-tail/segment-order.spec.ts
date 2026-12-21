@@ -80,7 +80,7 @@ function userMessage(seq: number, turn: number, text: string): TurnDeltaEvent {
 function depsOf(
   surface: number[],
   projectedEvents: TurnDeltaEvent[],
-  turn = 1,
+  _turn = 1,
   segmentSeqs?: readonly number[],
 ): TurnTailDeps {
   return {

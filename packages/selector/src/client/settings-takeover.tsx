@@ -143,7 +143,7 @@ export function SettingsTakeover({ digestEnabled, values, disabled, save, settle
           onChange={(event) => {
             const next = event.currentTarget.checked
             if (next) {
-              let confirmed = true
+              let confirmed: boolean
               try {
                 confirmed = typeof window === 'undefined' ? true : window.confirm(t('takeover.dangerConfirm'))
               } catch { confirmed = true }
