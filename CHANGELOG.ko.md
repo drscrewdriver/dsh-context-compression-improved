@@ -3,6 +3,10 @@
 ## [미릴리스]
 
 > 전체 히스토리(업스트림 0.1.0 이전 포함)는 [CHANGELOG.md](CHANGELOG.md)를 참고하세요. 이 파일은 포크의 추가 항목만 번역한 것입니다. · [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [Português](CHANGELOG.pt.md)
+## 0.27.2 — 2026-12-21
+
+- 고아 `compaction/prune` 매니페스트 근본 원인 수정: 매니페스트와 치환을 모든 append 전에 라이브 surface로 해석(비연속 부분집합은 완전한 연속 구간으로 확대, 끝점이 surface를 벗어나면 `stale-span`으로 쓰기 없이 거부). 호스트의 `assertReleasedV4Relationships`가 거부하는 고아 매니페스트로 인한 전체 역사 로드 실패 방지.
+
 ## 0.27.1 — 2026-12-20
 
 - "전역 압축 인수"와 "lean 등가 계층" 추가: 호스트의 전역 압축 트리거를 인수합니다(기본 대역 350000 / 400000 / 보존 20000, `compactTakeover=false`는 기본 꺼짐). lean 계층은 비율 0.25로 더 일찍 압축하고, 도구 표면을 줄이며, 프롬프트를 0으로 만듭니다(`leanSurface='auto'`는 절약 프로필에서만). 새 설정은 모두 기본 꺼짐이거나 동작을 바꾸지 않습니다 — **breaking 없음**.

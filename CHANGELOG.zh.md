@@ -1,6 +1,10 @@
 # 更新日志（fork 新增条目）
 
 ## [未发布]
+## 0.27.2 — 2026-12-21
+
+- 修复孤儿 `compaction/prune` 清单根因：manifest 与替换在任何 append 之前解析到实时 surface（非连续子集加宽到完整连续片段、端点离场零写入拒绝 `stale-span`），不再产出宿主 `assertReleasedV4Relationships` 拒绝的孤儿清单导致整份会话历史加载失败。
+
 ## 0.27.1 — 2026-12-20
 
 - 新增「全量压缩接管」与「lean 等效层」：接管块四的全局压缩触发（三带默认 350000 / 400000 / 保留 20000，`compactTakeover=false` 默认关）；lean 档按 0.25 比例早压、裁工具面、提示词归零（`leanSurface='auto'` 只在节省档生效）。全部新增配置默认关闭/默认不改行为，**无 breaking**。

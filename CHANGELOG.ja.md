@@ -3,6 +3,10 @@
 ## [未リリース]
 
 > 完全な履歴（アップストリーム 0.1.0 以前を含む）は [CHANGELOG.md](CHANGELOG.md) を参照。このファイルはフォークの追加エントリーのみを翻訳したものです。 · [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
+## 0.27.2 — 2026-12-21
+
+- 孤児 `compaction/prune` マニフェストの根本原因を修正：マニフェストと置換を append 前にライブ surface へ解決（非連続部分集合は完全な連続区間へ拡大、端点が surface から離れていれば `stale-span` で書き込みゼロ拒否）。ホストの `assertReleasedV4Relationships` が拒否する孤児マニフェストによる履歴全体ロード失敗を防ぐ。
+
 ## 0.27.1 — 2026-12-20
 
 - 「全量コンパクションの引き継ぎ」と「lean 相当層」を追加：ホストのグローバル圧縮トリガを引き継ぎ（既定バンド 350000 / 400000 / 保持 20000、`compactTakeover=false` は既定でオフ）、lean 層は比率 0.25 で早めに圧縮し、ツール面を削り、プロンプトをゼロ化します（`leanSurface='auto'` は節約プロファイルのみ）。新しい設定はすべて既定でオフ／挙動を変えない — **breaking なし**。

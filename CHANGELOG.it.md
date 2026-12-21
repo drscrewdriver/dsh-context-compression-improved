@@ -5,6 +5,10 @@
 > [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
 
 Tutte le modifiche rilevanti sono annotate in questo file. Il progetto segue il versionamento semantico dopo `0.1.0`.
+## 0.27.2 — 2026-12-21
+
+- Corretta la causa radice del manifesto orfano `compaction/prune`: manifesto e sostituzione vengono risolti sulla superficie viva prima di ogni append (i sottoinsiemi non continui si allargano ai segmenti continui completi; estremi abbandonati = rifiuto senza scrittura, `stale-span`). Nessun più manifesto orfano rifiutato dall'Host che impedisce il caricamento della storia completa.
+
 ## 0.27.1 — 2026-12-20
 
 - Nuovi «rilevamento della compressione globale» e «livello lean»: assume il trigger globale di compressione (bande predefinite 350000 / 400000 / conservazione 20000, `compactTakeover=false` spento per impostazione predefinita); il livello lean compatta prima al rapporto 0.25, riduce la superficie degli strumenti e azzera i prompt (`leanSurface='auto'` solo nel profilo risparmio). Ogni nuova configurazione è spenta per impostazione predefinita o non cambia il comportamento — **senza breaking**.

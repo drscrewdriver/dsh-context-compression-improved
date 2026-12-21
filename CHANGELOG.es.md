@@ -5,6 +5,10 @@
 > [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
 
 Todos los cambios notables se registran en este archivo. El proyecto sigue el versionado semántico a partir de `0.1.0`.
+## 0.27.2 — 2026-12-21
+
+- Se corrigió la causa raíz del manifiesto huérfano `compaction/prune`: el manifiesto y el reemplazo se resuelven contra la superficie viva antes de cualquier append (los subconjuntos no continuos se amplían a segmentos continuos completos; extremos abandonados rechazan sin escribir, `stale-span`). Ya no hay manifiestos huérfanos rechazados por el Host que impidan cargar la historia completa.
+
 ## 0.27.1 — 2026-12-20
 
 - Nuevas «toma de control de la compactación global» y «capa lean»: asume el disparador global de compactación (bandas por defecto 350000 / 400000 / retención 20000, `compactTakeover=false` apagado por defecto); la capa lean compacta antes al ratio 0.25, recorta la superficie de herramientas y anula los prompts (`leanSurface='auto'` solo en el perfil de ahorro). Toda configuración nueva está apagada por defecto o no cambia el comportamiento — **sin breaking**.

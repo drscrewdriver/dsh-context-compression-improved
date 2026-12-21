@@ -5,6 +5,10 @@
 > [English](CHANGELOG.md) · [中文](CHANGELOG.zh.md) · [日本語](CHANGELOG.ja.md) · [한국어](CHANGELOG.ko.md) · [Português](CHANGELOG.pt.md)
 
 Alle nennenswerten Änderungen werden in dieser Datei festgehalten. Das Projekt folgt nach `0.1.0` der semantischen Versionierung.
+## 0.27.2 — 2026-12-21
+
+- Wurzel des verwaisten `compaction/prune`-Manifests behoben: Manifest und Ersatz werden vor jedem Append auf die Live-Surface aufgelöst (nicht-stetige Teilmengen werden zu vollen stetigen Segmenten erweitert; verlassene Endpunkte lehnen mit Null-Schreiben ab, `stale-span`). Keine vom Host abgelehnten verwaisten Manifeste mehr, die das Laden der gesamten Historie verhinderten.
+
 ## 0.27.1 — 2026-12-20
 
 - Neue „vollständige Kompaktierungsübernahme" und „lean-Stufe": Übernahme des globalen Kompaktierungsauslösers (Standardbänder 350000 / 400000 / Rückhalt 20000, `compactTakeover=false` standardmäßig aus); die lean-Stufe kompaktiert früher bei Verhältnis 0.25, kürzt die Werkzeugfläche und nullt die Prompts (`leanSurface='auto'` nur im Sparprofil). Alle neuen Konfigurationen sind standardmäßig aus bzw. ändern das Verhalten nicht — **kein Breaking**.

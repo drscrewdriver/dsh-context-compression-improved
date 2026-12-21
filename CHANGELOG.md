@@ -2,10 +2,11 @@
 
 ## [Unreleased]
 <!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+## 0.27.2 — 2026-12-21
 
 ### Fixed
 
-- **孤儿 `compaction/prune` 清单根因**：`publishTextOverSpan` 与 tail-trim 组发布现在在**任何 append 之前**用 `resolveTrueSpan` 把声明区间解析到实时 surface——manifest 的 `shadowedSeqs` 与替换的 `sourceEventSeqs` 逐字等于宿主将回放的真区间；非连续子集自动加宽到完整连续片段，端点已离开 surface 时零写入拒绝（`stale-span`）。此前规划器选取非连续子集或快照过期会留下宿主 `assertReleasedV4Relationships` 拒绝的孤儿清单（`shadowedSeqs do not name an exact current surface span`），导致整份会话历史加载失败。回归用例见 `sediment-publish.spec.ts`。
+- **⚠️ MODEL-FACING TEXT CHANGE** 孤儿 `compaction/prune` 清单根因：`publishTextOverSpan` 与 tail-trim 组发布现在在**任何 append 之前**用 `resolveTrueSpan` 把声明区间解析到实时 surface——manifest 的 `shadowedSeqs` 与替换的 `sourceEventSeqs` 逐字等于宿主将回放的真区间；非连续子集自动加宽到完整连续片段，端点已离开 surface 时零写入拒绝（`stale-span`）。此前规划器选取非连续子集或快照过期会留下宿主 `assertReleasedV4Relationships` 拒绝的孤儿清单（`shadowedSeqs do not name an exact current surface span`），导致整份会话历史加载失败。回归用例见 `sediment-publish.spec.ts`。
 
 ## 0.27.1 — 2026-12-20
 
