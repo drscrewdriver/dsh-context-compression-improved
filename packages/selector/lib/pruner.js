@@ -2,7 +2,7 @@ import { $ as DedupeTable, A as SideChannel, At as resolveOfficialDeepSeekPrice,
 import { c as RUNTIME_TOOL_NAMES, d as sessionEvents, l as withPtcNote, n as viewToolResult, s as PTC_BINDING_NOTE, t as compressionMessageSource, u as eventBySeq } from "./tool-result.js";
 import { $ as shallowFingerprint, A as collectTurnMessages, At as resolveConfig, B as hasRichContentBlocks, Dt as isCompressionProfile, Et as codePointLength, Ft as assertNever, G as isWriteToolName, I as projectNoiseEvents, It as deepFreeze, J as buildShallowFooter, Lt as COMPRESSION_PROFILES, Mt as CustomCompressionPolicySchema, N as collectNoise, Nt as DEFAULT_CUSTOM_COMPRESSION_POLICY, O as takeoverConfigFromSettings, Ot as isValidAutoCompactThresholdPercent, Pt as resolveCustomPolicy, Q as renderCheckpointLine, R as supersededReadRule, St as PRUNE_MARKER, Tt as charsToTokens, U as visibleTextOf, V as richBlockFactsOf, X as evaluateDiscardGuard, Y as classifyShallowSample, Z as normalizeToolPath, _t as AUTO_COMPACT_THRESHOLD_LIMITS, bt as DEFAULTS, c as isDigestPaused, ct as buildTurnCard, d as noteSessionDigestConfig, et as historicalPlaceholder, f as noteSessionSediment, ht as resolveLeanView, it as verifyReduction, jt as resolvePolicy, kt as parseContextCompressionSettings, lt as estimateTokens, mt as releaseSessionLeanView, nt as normalizeTerminalText, o as digestConfigFromSettings, p as noteSessionTakeoverConfig, pt as noteSessionLeanView, q as skeletonFromRead, r as estimateTextTokens, rt as reduceFreshToolResult, st as mergeExtraPatterns, tt as looksLikeDocument, v as releaseSessionDigestConfig, vt as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, wt as charsForTokens, y as releaseSessionTakeoverConfig, yt as ContextCompressionSettingsSchema, z as computeTurnDelta } from "./types.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
-import { _ as triageSpanBlocks, a as landTurnTail, c as resolveTurnTailMode, d as turnCardHead, f as passesRewriteGuard, g as planTurnSpan, h as publishTextOverSpan, i as planBreakpoints, l as turnTailExecutorActive, m as publishSettledCard, n as sanitizeAuditMessage, o as planAndPublishTurnTail, p as projectSurfaceEvent, s as planTurnTail, t as emitCompressionAudit, u as buildTurnTailCard } from "./audit.js";
+import { _ as planTurnSpan, a as landTurnTail, c as resolveTurnTailMode, d as turnCardHead, f as passesRewriteGuard, g as resolveTrueSpan, h as publishTextOverSpan, i as planBreakpoints, l as turnTailExecutorActive, m as publishSettledCard, n as sanitizeAuditMessage, o as planAndPublishTurnTail, p as projectSurfaceEvent, s as planTurnTail, t as emitCompressionAudit, u as buildTurnTailCard, v as triageSpanBlocks } from "./audit.js";
 import { n as resolveFoldChannel } from "./fold-route.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
@@ -6916,6 +6916,9 @@ var ToolResultPruner = class ToolResultPruner extends Service {
 				startSeq: range.start,
 				endSeq: range.end
 			};
+			const resolved = resolveTrueSpan([...session.surface.nodes].map(Number), range.start, range.end);
+			if (!resolved.ok) continue;
+			const trueSeqs = (resolved.seqs.length > 0 ? resolved.seqs : shadowedSeqs).map((seq) => SessionSeq(Number(seq)));
 			if (!this.reserveTailTrimBoundaryAttempt(session)) {
 				this.auditComponent(session, policy, "tail-trim", "pressure", "skipped", "already-attempted-at-request-boundary", {
 					measurementKind: "characters",
@@ -6926,14 +6929,14 @@ var ToolResultPruner = class ToolResultPruner extends Service {
 			}
 			const manifest = session.append("compaction/prune", {
 				shadowedRange: range,
-				shadowedSeqs,
+				shadowedSeqs: [...trueSeqs],
 				shadowedTokenCount: heuristicTokens
 			});
 			let replacement;
 			try {
 				replacement = session.append("user/message", tailTrimMessage(stub), {
 					surfaceOp: surfaceRange,
-					sourceEventSeqs: [manifest.seq, ...shadowedSeqs]
+					sourceEventSeqs: [manifest.seq, ...trueSeqs]
 				});
 			} catch (error) {
 				this.auditPublicationFailure(session, "pressure", "tail-trim", manifest.seq, error);

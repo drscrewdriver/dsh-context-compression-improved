@@ -88,7 +88,7 @@ import type { CompactionProbeEvent } from './runtime/turn-tail/decide.ts'
 import { hasRichContentBlocks, richBlockFactsOf, visibleTextOf, type TurnDeltaEvent } from './runtime/turn-tail/delta.ts'
 import { latestContextWindow, lastKnownWindow, rememberWindow, type ContextWindowSource, type ResolvedContextWindow } from './runtime/window-source.ts'
 import type { SurfaceEvent } from './runtime/sediment-span.ts'
-import { projectSurfaceEvent, publishTextOverSpan } from './runtime/sediment-publish.ts'
+import { projectSurfaceEvent, publishTextOverSpan, resolveTrueSpan } from './runtime/sediment-publish.ts'
 import { appendTurnTailDecision, type TurnTailDecision } from './runtime/turntail-index.ts'
 import { FoldRouter, foldTier } from './runtime/fold-router.ts'
 import { resolveFoldChannel } from './runtime/fold-route.ts'
@@ -3663,6 +3663,16 @@ export class ToolResultPruner extends Service {
       const heuristicTokens = shadowedSeqs.reduce((sum, seq) => sum + (heuristic.get(seq) ?? 0), 0)
       const range = { start: SessionSeq(assistantSeq), end: SessionSeq(resultSeqs.at(-1) ?? assistantSeq) }
       const surfaceRange = { op: 'replace' as const, startSeq: range.start, endSeq: range.end }
+      // Live-surface truth BEFORE any append: the manifest's shadowedSeqs must
+      // equal the exact current surface slice of the range, and the
+      // replacement's sourceEventSeqs must cover every removed node. A
+      // non-contiguous subset (assistant + its results, skipping intervening
+      // surface nodes) or a stale endpoint would leave an orphan manifest the
+      // host rejects — skip with zero writes instead.
+      const resolved = resolveTrueSpan([...session.surface.nodes].map(Number), range.start, range.end)
+      if (!resolved.ok) continue
+      const trueSeqs = (resolved.seqs.length > 0 ? resolved.seqs : shadowedSeqs)
+        .map(seq => SessionSeq(Number(seq)))
       if (!this.reserveTailTrimBoundaryAttempt(session)) {
         this.auditComponent(session, policy, 'tail-trim', 'pressure', 'skipped',
           'already-attempted-at-request-boundary', {
@@ -3674,14 +3684,14 @@ export class ToolResultPruner extends Service {
       }
       const manifest = session.append('compaction/prune', {
         shadowedRange: range,
-        shadowedSeqs,
+        shadowedSeqs: [...trueSeqs],
         shadowedTokenCount: heuristicTokens,
       })
       let replacement: SessionEvent<'user/message'>
       try {
         replacement = session.append('user/message', tailTrimMessage(stub), {
           surfaceOp: surfaceRange,
-          sourceEventSeqs: [manifest.seq, ...shadowedSeqs],
+          sourceEventSeqs: [manifest.seq, ...trueSeqs],
         })
       } catch (error) {
         this.auditPublicationFailure(

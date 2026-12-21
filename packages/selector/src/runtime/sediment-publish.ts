@@ -133,6 +133,59 @@ export function publishSettledCard(
  * turntail-fix): the turn-tail card and every noise stub share this one
  * transaction so all four knife families publish identically. Never throws.
  */
+/**
+ * Live-surface truth for a declared contiguous span.
+ *
+ * The host's V4 relationship reader requires a `compaction/prune` (or
+ * `compaction/summary`) manifest's `shadowedSeqs` to equal the EXACT current
+ * surface slice of its `shadowedRange`, and a replacement's
+ * `sourceEventSeqs` to cover every node the replacement removes. A planner
+ * that selects a non-contiguous subset, or a snapshot taken before the surface
+ * moved, violates both and leaves an orphan manifest behind when the paired
+ * replacement is then refused. This resolves the declared range against the
+ * LIVE surface so manifest and replacement always agree with what the host
+ * will replay; when the endpoints are no longer on the surface it refuses with
+ * zero writes instead of committing a manifest the host will reject.
+ */
+export interface ResolvedSpan {
+  readonly ok: boolean
+  readonly reason?: string
+  readonly startSeq: number
+  readonly endSeq: number
+  /** The true contiguous surface seqs, or empty when the surface is unknown. */
+  readonly seqs: readonly number[]
+}
+
+/**
+ * Resolve a declared [startSeq,endSeq] against the live surface node list.
+ * @param nodes - current surface seqs in model-visible order (may be undefined).
+ * @param startSeq - declared inclusive start seq.
+ * @param endSeq - declared inclusive end seq.
+ * @returns the true span, or a refusal when the endpoints left the surface.
+ */
+export function resolveTrueSpan(
+  nodes: readonly number[] | undefined,
+  startSeq: number,
+  endSeq: number,
+): ResolvedSpan {
+  if (!Array.isArray(nodes) || nodes.length === 0) {
+    // No live surface available (unit-test seam): keep the caller's own seqs.
+    return { ok: true, startSeq, endSeq, seqs: [] }
+  }
+  const first = nodes.indexOf(startSeq)
+  const last = nodes.indexOf(endSeq)
+  if (first < 0 || last < first) {
+    return { ok: false, reason: 'stale-span', startSeq, endSeq, seqs: [] }
+  }
+  return { ok: true, startSeq: nodes[first], endSeq: nodes[last], seqs: nodes.slice(first, last + 1) }
+}
+
+/** Read the live surface node list off a host session, when present. */
+function liveSurfaceNodes(session: PublishTarget): readonly number[] | undefined {
+  const surface = (session as { surface?: { nodes?: readonly number[] } }).surface
+  return Array.isArray(surface?.nodes) ? surface.nodes : undefined
+}
+
 export function publishTextOverSpan(
   session: PublishTarget,
   text: string,
@@ -142,12 +195,20 @@ export function publishTextOverSpan(
   if (span.shadowedSeqs.length === 0) {
     return { ok: false, reason: 'empty-span' }
   }
+  // Live-surface truth BEFORE any append: the manifest and the replacement must
+  // agree with the CURRENT surface, not with the planner's earlier snapshot or
+  // a non-contiguous subset. A stale endpoint refuses with zero writes.
+  const resolved = resolveTrueSpan(liveSurfaceNodes(session), span.startSeq, span.endSeq)
+  if (!resolved.ok) return { ok: false, reason: resolved.reason ?? 'stale-span' }
+  const seqs = resolved.seqs.length > 0 ? resolved.seqs : [...span.shadowedSeqs]
+  const startSeq = resolved.seqs.length > 0 ? resolved.startSeq : span.startSeq
+  const endSeq = resolved.seqs.length > 0 ? resolved.endSeq : span.endSeq
   // #17 pairing guard: classify BEFORE any append. A text card over an
   // orphaned tool/result (or over a call without its result) breaks the
   // DeepSeek tool-call/result adjacency — refuse with zero writes instead.
   const events = sessionEvents(session as never) as readonly unknown[]
   if (events.length > 0) {
-    const shape = classifySpan(events, span.shadowedSeqs)
+    const shape = classifySpan(events, seqs)
     if (shape === 'split') return { ok: false, reason: 'tool-call-result-split' }
     if (shape === 'mixed') return { ok: false, reason: 'mixed-tool-span' }
     if (shape === 'orphan-results') {
@@ -157,8 +218,8 @@ export function publishTextOverSpan(
   let manifest: { seq: number }
   try {
     manifest = session.append('compaction/prune', {
-      shadowedRange: { start: span.startSeq, end: span.endSeq },
-      shadowedSeqs: [...span.shadowedSeqs],
+      shadowedRange: { start: startSeq, end: endSeq },
+      shadowedSeqs: [...seqs],
       shadowedTokenCount: sourceTokens,
     })
   } catch (error) {
@@ -170,8 +231,8 @@ export function publishTextOverSpan(
   try {
     const message = tailTrimMessage(text)
     replacementSeq = session.append('user/message', message, {
-      surfaceOp: { op: 'replace', startSeq: span.startSeq, endSeq: span.endSeq },
-      sourceEventSeqs: [manifest.seq, ...span.shadowedSeqs],
+      surfaceOp: { op: 'replace', startSeq, endSeq },
+      sourceEventSeqs: [manifest.seq, ...seqs],
     }).seq
   } catch (error) {
     // The manifest stands alone (same tolerated state as TailTrim publication

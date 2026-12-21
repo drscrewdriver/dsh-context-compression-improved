@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { SedimentClock, canCommitNow } from '../../src/runtime/sediment-clock.ts'
-import { classifySpan, passesRewriteGuard, projectSurfaceEvent, publishSettledCard, publishTextOverSpan, type PublishTarget } from '../../src/runtime/sediment-publish.ts'
+import { classifySpan, passesRewriteGuard, projectSurfaceEvent, publishSettledCard, publishTextOverSpan, resolveTrueSpan, type PublishTarget } from '../../src/runtime/sediment-publish.ts'
 import type { TurnCardDraft } from '../../src/runtime/triage/types.ts'
 
 function draft(retained: number, source: number): TurnCardDraft {
@@ -230,5 +230,61 @@ describe('publishTextOverSpan pairing guard (#17)', () => {
     expect(classifySpan(events, [2])).toBe('split')
     expect(classifySpan(events, [3])).toBe('orphan-results')
     expect(classifySpan(events, [3, 4])).toBe('mixed')
+  })
+})
+
+interface SurfaceSession extends PublishTarget {
+  calls: Array<{ type: string; data: unknown; options?: unknown }>
+  events: unknown[]
+  snapshotEvents(): readonly unknown[]
+  surface: { nodes: number[] }
+}
+
+function surfaceSession(nodes: number[], events: unknown[]): SurfaceSession {
+  const session: SurfaceSession = {
+    calls: [],
+    events: [...events],
+    snapshotEvents: () => session.events,
+    surface: { nodes: [...nodes] },
+    append(type: 'compaction/prune' | 'user/message', data: unknown, options?: unknown): { seq: number } {
+      session.calls.push({ type, data, options })
+      const seq = 900 + session.calls.length
+      session.events.push({ seq, type, data })
+      return { seq }
+    },
+  }
+  return session
+}
+
+describe('resolveTrueSpan (live-surface truth)', () => {
+  it('widens a declared range to the exact current surface slice', () => {
+    expect(resolveTrueSpan([2, 3, 4, 9], 2, 9)).toEqual({ ok: true, startSeq: 2, endSeq: 9, seqs: [2, 3, 4, 9] })
+  })
+  it('refuses with zero writes when an endpoint left the surface', () => {
+    expect(resolveTrueSpan([2, 3, 9], 5, 9).ok).toBe(false)
+    expect(resolveTrueSpan([9, 2, 3], 2, 9).ok).toBe(false)
+  })
+  it('keeps the caller seqs when no live surface is available', () => {
+    expect(resolveTrueSpan(undefined, 2, 9)).toEqual({ ok: true, startSeq: 2, endSeq: 9, seqs: [] })
+  })
+})
+
+describe('publishTextOverSpan live-surface agreement (regression: orphan manifests)', () => {
+  it('a non-contiguous subset is widened so manifest and replacement match the host replay', () => {
+    // Surface carries an intervening node 4 that the planner's subset skipped.
+    const session = surfaceSession([2, 3, 4, 9], [userMessage(2), userMessage(3), userMessage(4), userMessage(9)])
+    const result = publishTextOverSpan(session, 'card', 500, { startSeq: 2, endSeq: 9, shadowedSeqs: [2, 3, 9] })
+    expect(result.ok).toBe(true)
+    const manifest = session.calls[0]?.data as Record<string, unknown>
+    const options = session.calls[1]?.options as { sourceEventSeqs?: unknown }
+    expect(manifest.shadowedSeqs).toEqual([2, 3, 4, 9])
+    expect(options.sourceEventSeqs).toEqual([901, 2, 3, 4, 9])
+  })
+
+  it('a stale endpoint refuses with zero appends (no orphan manifest)', () => {
+    const session = surfaceSession([2, 3, 9], [userMessage(2), userMessage(3), userMessage(9)])
+    const result = publishTextOverSpan(session, 'card', 500, { startSeq: 5, endSeq: 9, shadowedSeqs: [5, 9] })
+    expect(result).toMatchObject({ ok: false, reason: 'stale-span' })
+    expect(session.calls).toHaveLength(0)
   })
 })

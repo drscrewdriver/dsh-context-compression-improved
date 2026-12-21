@@ -244,18 +244,56 @@ function publishSettledCard(session, draft, span) {
 	return publishTextOverSpan(session, renderTurnCard(draft), draft.sourceTokens, span);
 }
 /**
-* Commit one ALREADY RENDERED replacement body over the span (plan
-* turntail-fix): the turn-tail card and every noise stub share this one
-* transaction so all four knife families publish identically. Never throws.
+* Resolve a declared [startSeq,endSeq] against the live surface node list.
+* @param nodes - current surface seqs in model-visible order (may be undefined).
+* @param startSeq - declared inclusive start seq.
+* @param endSeq - declared inclusive end seq.
+* @returns the true span, or a refusal when the endpoints left the surface.
 */
+function resolveTrueSpan(nodes, startSeq, endSeq) {
+	if (!Array.isArray(nodes) || nodes.length === 0) return {
+		ok: true,
+		startSeq,
+		endSeq,
+		seqs: []
+	};
+	const first = nodes.indexOf(startSeq);
+	const last = nodes.indexOf(endSeq);
+	if (first < 0 || last < first) return {
+		ok: false,
+		reason: "stale-span",
+		startSeq,
+		endSeq,
+		seqs: []
+	};
+	return {
+		ok: true,
+		startSeq: nodes[first],
+		endSeq: nodes[last],
+		seqs: nodes.slice(first, last + 1)
+	};
+}
+/** Read the live surface node list off a host session, when present. */
+function liveSurfaceNodes(session) {
+	const surface = session.surface;
+	return Array.isArray(surface?.nodes) ? surface.nodes : void 0;
+}
 function publishTextOverSpan(session, text, sourceTokens, span) {
 	if (span.shadowedSeqs.length === 0) return {
 		ok: false,
 		reason: "empty-span"
 	};
+	const resolved = resolveTrueSpan(liveSurfaceNodes(session), span.startSeq, span.endSeq);
+	if (!resolved.ok) return {
+		ok: false,
+		reason: resolved.reason ?? "stale-span"
+	};
+	const seqs = resolved.seqs.length > 0 ? resolved.seqs : [...span.shadowedSeqs];
+	const startSeq = resolved.seqs.length > 0 ? resolved.startSeq : span.startSeq;
+	const endSeq = resolved.seqs.length > 0 ? resolved.endSeq : span.endSeq;
 	const events = sessionEvents(session);
 	if (events.length > 0) {
-		const shape = classifySpan(events, span.shadowedSeqs);
+		const shape = classifySpan(events, seqs);
 		if (shape === "split") return {
 			ok: false,
 			reason: "tool-call-result-split"
@@ -273,10 +311,10 @@ function publishTextOverSpan(session, text, sourceTokens, span) {
 	try {
 		manifest = session.append("compaction/prune", {
 			shadowedRange: {
-				start: span.startSeq,
-				end: span.endSeq
+				start: startSeq,
+				end: endSeq
 			},
-			shadowedSeqs: [...span.shadowedSeqs],
+			shadowedSeqs: [...seqs],
 			shadowedTokenCount: sourceTokens
 		});
 	} catch (error) {
@@ -291,10 +329,10 @@ function publishTextOverSpan(session, text, sourceTokens, span) {
 		replacementSeq = session.append("user/message", message, {
 			surfaceOp: {
 				op: "replace",
-				startSeq: span.startSeq,
-				endSeq: span.endSeq
+				startSeq,
+				endSeq
 			},
-			sourceEventSeqs: [manifest.seq, ...span.shadowedSeqs]
+			sourceEventSeqs: [manifest.seq, ...seqs]
 		}).seq;
 	} catch (error) {
 		return {
@@ -1473,4 +1511,4 @@ function sanitizeAuditMessage(error) {
 	return collapsed.length > 200 ? collapsed.slice(0, 200) : collapsed;
 }
 //#endregion
-export { triageSpanBlocks as _, landTurnTail as a, resolveTurnTailMode as c, turnCardHead as d, passesRewriteGuard as f, planTurnSpan as g, publishTextOverSpan as h, planBreakpoints as i, turnTailExecutorActive as l, publishSettledCard as m, sanitizeAuditMessage as n, planAndPublishTurnTail as o, projectSurfaceEvent as p, BREAKPOINT_STUB_PREFIXES as r, planTurnTail as s, emitCompressionAudit as t, buildTurnTailCard as u };
+export { planTurnSpan as _, landTurnTail as a, resolveTurnTailMode as c, turnCardHead as d, passesRewriteGuard as f, resolveTrueSpan as g, publishTextOverSpan as h, planBreakpoints as i, turnTailExecutorActive as l, publishSettledCard as m, sanitizeAuditMessage as n, planAndPublishTurnTail as o, projectSurfaceEvent as p, BREAKPOINT_STUB_PREFIXES as r, planTurnTail as s, emitCompressionAudit as t, buildTurnTailCard as u, triageSpanBlocks as v };
