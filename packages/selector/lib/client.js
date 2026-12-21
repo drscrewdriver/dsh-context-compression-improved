@@ -1964,7 +1964,7 @@ window.__ModuleLoader__.load({
 							onChange: (event) => {
 								const next = event.currentTarget.checked;
 								if (next) {
-									let confirmed = true;
+									let confirmed;
 									try {
 										confirmed = typeof window === "undefined" ? true : window.confirm(t("takeover.dangerConfirm"));
 									} catch {

@@ -3,7 +3,7 @@
 # @bdd-anchor: SettingsTakeoverProps
 # @bdd-anchor: TAKEOVER_UI_BOUNDS
 # @bdd-anchor: SettingsTakeover
-# @bdd-hash: a4bed5f6abb0
+# @bdd-hash: 846a0dd235b9
 
 Feature: client/settings-takeover
   作为本仓维护者
