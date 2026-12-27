@@ -3,7 +3,9 @@
 ## [Unreleased]
 
 
-## 0.27.3-rc.1 — 2026-12-27
+## 0.27.3 — 2026-12-27
+
+**正式版**：与 `0.27.3-rc.1` 同构建转正（代码一致，经 rc 通道验证）。
 
 **DSH 0.4.0-alpha.2/alpha.3/rc.1 适配（LLM augmentation 入口、测试建 Agent API、compaction 预算拒配修复、宿主声明上界）+ `context_compression_retrieve` 归档检索（省略 ref 只给 query）。rc 预发布，不动 `latest` 与 `dsh-*` 线标签。**
 
