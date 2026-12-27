@@ -37,7 +37,8 @@ const SessionSeq = SessionSeqImpl as (value: number) => SessionSeqBrand
 // 0.1.7-rc.2 removed the shared 'plugin' source kind — each producer declares
 // its own kind in its own module (official pattern: compaction's
 // 'compact-checkpoint' in compaction/src/index.ts).
-declare module '@deepseek-ai/dsh-llm' {
+import type {} from '@deepseek-ai/dsh-llm/types'
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'dsh-context-compression': { readonly kind: 'dsh-context-compression' }
   }

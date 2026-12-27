@@ -113,7 +113,7 @@ describe('withPtcNote — the calling-convention note', () => {
     installShallowTools(ctx)
     const retrieve = ctx.tools.get(RUNTIME_TOOL_NAMES.RETRIEVE)?.description ?? ''
     expect(retrieve).toBe(
-      'Recover exact content from one compacted tool result or TailTrim group using its current-session session:// reference. '
+      'Recover exact content from one compacted tool result or TailTrim group using its current-session session:// reference; omit ref and pass query to search the current session\'s compacted originals and get back matching refs with short snippets. '
       + PTC_BINDING_NOTE,
     )
   })

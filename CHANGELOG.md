@@ -1,7 +1,26 @@
 # Changelog
 
 ## [Unreleased]
-<!-- 约定：任何改变模型所见文本的条目，首行必须带 ⚠️ MODEL-FACING TEXT CHANGE 标记 -->
+
+
+## 0.27.3-rc.1 — 2026-12-27
+
+**DSH 0.4.0-alpha.2/alpha.3/rc.1 适配（LLM augmentation 入口、测试建 Agent API、compaction 预算拒配修复、宿主声明上界）+ `context_compression_retrieve` 归档检索（省略 ref 只给 query）。rc 预发布，不动 `latest` 与 `dsh-*` 线标签。**
+
+### Fixed
+
+- **DSH 0.4.0 适配（alpha.2/alpha.3/rc.1）**：
+  - **LLM augmentation 入口**：`packages/selector/src/pruner.ts` 的 `declare module '@deepseek-ai/dsh-llm'` 改为 `'@deepseek-ai/dsh-llm/types'`（alpha.3 起四张 map 迁到 `./types`；根入口仍只作类型再导出）。
+  - **测试建 Agent API**：`packages/selector/tests/subagent-cache-reuse.host.spec.ts` 两处已删除的 `ctx.agentLoop.create(id, options)` 改为 `ctx.agents.create({ sessionId, agentOptions })` 并取 `handle.agent`（rc.1 `packages/core/agent/src/index.ts`）。
+  - **compaction 拒配修复（⚠️ 不改变模型可见文本；只影响宿主加载校验）**：rc.1 `compaction-basic` 的 `resolveCompactSpec` 在未配置 `summarizationProvider` 时要求窗口上方的 fitted output cap ≥ `minSummaryTokens`。原 takeover 行只写 `thresholdRatio` 与 `headroomTokens: 20000`，宿主推导 `maxTokens=20000`、`minSummaryTokens=16384`；用 rc.1 真实包实测，默认 ratio 0.8 在 W=32768/65536/105000 抛 `TargetPressureConfigError`（fitted 15000/15000/15750），W≥110000 才通过。现 `takeTakeoverBudget` 在两处 overlay（`canonicalCompressionRows` / `compressionRowsBySpecifier`）显式写入 `maxTokens = max(1024, headroomTokens)` 与 `minSummaryTokens = floor(3/4 × maxTokens)`（默认 20000 → 20000/15000），`thresholdRatio`、headroom 默认值、lean 的 `retainRatio: 0.2` 与「不写 retainTokens」契约均不变；关闭 digest 或 lean 未生效时的 Host 行保持逐字节不变。实测同 24 组窗口（32k/64k/105k/110k/128k/1M × 默认/lean/自定义/极小 headroom）全部通过。
+  - **测试**：`takeover-row-config.spec.ts` 等更新行形状断言，并新增 `expectRc1Admissible` 以 rc.1 `fittedOutputCap` 公式校验 32k–1M 窗口与零/极小 headroom。
+  - `engines.dsh` 与 `packages/selector` 的 `@deepseek-ai/dsh-*` peer 上界抬到 `<0.5.0-0`。
+
+### Added
+
+- **⚠️ MODEL-FACING TEXT CHANGE** `context_compression_retrieve` 吸收 live-compact 1.2.0 `find` 的归档检索能力：省略 `ref`、只给 `query` 时，在当前会话**已离开 live surface 但仍可从 append-only 日志恢复的原文**里检索（精确短语优先，多词按既有 `match:` 口径显式降级），返回最多 20 条匹配的 `session://…/event/<seq>` 引用与每处至多 3 行短摘录，供模型随后用精确 `ref` 深读。扫描受事件数（400）与字符预算约束并披露 `scanned/archived/complete`；无命中是带作用域、非“从未发生”的回答。摘录包在 `<<<archive-search>>>` 不可信数据框中并转义伪造定界符；归档模式拒绝 `to_file/start_line/max_lines`，缺少 live surface 索引时 fail-closed。带 `ref` 的既有召回逐字不变。回归：`tests/runtime/archive-search.spec.ts`。
+
+
 ## 0.27.2 — 2026-12-21
 
 ### Fixed

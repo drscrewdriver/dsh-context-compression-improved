@@ -422,7 +422,7 @@ declare function verifyReduction(input: ReducerInput, output: ReducerOutput): bo
 declare function normalizeTerminalText(text: string): string;
 //#endregion
 //#region src/pruner.d.ts
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'dsh-context-compression': {
       readonly kind: 'dsh-context-compression';

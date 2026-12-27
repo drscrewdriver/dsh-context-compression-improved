@@ -1906,6 +1906,40 @@ function takeHeadroomTokens(requested) {
 	return typeof requested === "number" && Number.isFinite(requested) && requested >= 0 && requested <= 2e5 ? requested : 2e4;
 }
 /**
+* Smallest summary cap kept when the user sets a tiny or zero headroom.
+* The Host requires a positive maxTokens and minSummaryTokens.
+*/
+const MIN_TAKEOVER_MAX_TOKENS = 1024;
+/**
+* Explicit summary budget for the takeover row.
+*
+* DSH 0.4.0-alpha.2 validates compaction policies with `resolveCompactSpec`:
+* when no summarization provider is configured, the output cap that fits in
+* the window above the trigger must reach `minSummaryTokens`. With only an
+* explicit `headroomTokens: 20000`, the Host derives `maxTokens = 20000` and
+* `minSummaryTokens = min(16384, maxTokens) = 16384`; on 32k/64k/105k windows
+* the fitted cap is 15000/15000/15750, so loading the row throws
+* `TargetPressureConfigError`. Requiring the Host's new defaults (32768/0.9)
+* does not help either: 32768 headroom leaves no pressure budget at 32k.
+*
+* Keep the takeover headroom and trigger ratio unchanged, and state the two
+* summary bounds explicitly. `maxTokens` tracks the headroom as before.
+* `minSummaryTokens` is floor(3/4 * maxTokens): above the trigger there are at
+* least `maxTokens` tokens of room, and the Host's fitted cap is
+* floor(room - min(32768, room / 4)), which is never below that floor. The
+* takeover row still omits `retainRatio` / `retainTokens`; its cut interval
+* remains owned by the digest engine.
+*/
+function takeTakeoverBudget(requested) {
+	const headroomTokens = takeHeadroomTokens(requested);
+	const maxTokens = Math.max(MIN_TAKEOVER_MAX_TOKENS, headroomTokens);
+	return {
+		headroomTokens,
+		maxTokens,
+		minSummaryTokens: Math.max(1, Math.floor(maxTokens * 3 / 4))
+	};
+}
+/**
 * Canonical stack addressed by ABSOLUTE module paths (the first overlay seam).
 * Exported as a test seam: the takeover row shape is asserted here and in
 * {@link compressionRowsBySpecifier} independently, because the two seams are
@@ -1943,7 +1977,7 @@ function canonicalCompressionRows(modules, thresholdPercent, digestEnabled = fal
 						thresholdRatio: leanRatio,
 						retainRatio: LEAN_ROW_RETAIN_RATIO
 					},
-					headroomTokens: takeHeadroomTokens(headroomTokens)
+					...takeTakeoverBudget(headroomTokens)
 				} } : thresholdPercent === void 0 ? {} : { config: {
 					thresholdRatio: thresholdPercent / 100,
 					retainRatio: .16
@@ -2023,7 +2057,7 @@ function compressionRowsBySpecifier(thresholdPercent, digestEnabled = false, hea
 						thresholdRatio: leanRatio,
 						retainRatio: LEAN_ROW_RETAIN_RATIO
 					},
-					headroomTokens: takeHeadroomTokens(headroomTokens)
+					...takeTakeoverBudget(headroomTokens)
 				} } : thresholdPercent === void 0 ? {} : { config: {
 					thresholdRatio: thresholdPercent / 100,
 					retainRatio: .16

@@ -74,6 +74,12 @@ describe('lean off + digest off ⇒ byte-identical to git HEAD', () => {
     // engine is in place.
     const row = basicRow(canonicalCompressionRows(modules, 75, true, 20_000, 0.25))
     expect(JSON.stringify(row.config)).not.toBe(HOST_CONFIG)
-    expect(row.config).toEqual({ thresholdRatio: 0.25, retainRatio: 0.2, headroomTokens: 20_000 })
+    expect(row.config).toEqual({
+      thresholdRatio: 0.25,
+      retainRatio: 0.2,
+      headroomTokens: 20_000,
+      maxTokens: 20_000,
+      minSummaryTokens: 15_000,
+    })
   })
 })

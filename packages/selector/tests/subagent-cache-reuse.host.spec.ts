@@ -105,9 +105,12 @@ describe('parent/child prefix behavior (keyless full-loop E2E)', () => {
   it('runs parent, fork, and spawn through the real loop and session providers', async () => {
     const requests = new Map<string, GenerateOptions[]>()
     ctx = await keylessHarness(requests)
-    const parent = await ctx.agentLoop.create(SessionId('cache-parent-keyless-e2e'), {
-      provider: 'mock',
-      model: 'mock',
+    const { agent: parent } = await ctx.agents.create({
+      sessionId: SessionId('cache-parent-keyless-e2e'),
+      agentOptions: {
+        provider: 'mock',
+        model: 'mock',
+      },
     })
     parent.followup(createUserMessage({
       content: [{ type: 'text', text: PARENT_TEXT }],
@@ -177,9 +180,12 @@ describe.skipIf(!process.env.DEEPSEEK_API_KEY)('parent/child natural cache-prefi
   it('preserves the fork prefix, separates spawn, and records only official usage evidence', async () => {
     const requests = new Map<string, GenerateOptions[]>()
     ctx = await liveHarness(requests)
-    const parent = await ctx.agentLoop.create(SessionId('cache-parent-e2e'), {
-      provider: 'deepseek-official',
-      model: 'deepseek-v4-flash',
+    const { agent: parent } = await ctx.agents.create({
+      sessionId: SessionId('cache-parent-e2e'),
+      agentOptions: {
+        provider: 'deepseek-official',
+        model: 'deepseek-v4-flash',
+      },
     })
     parent.followup(createUserMessage({
       content: [{ type: 'text', text: PARENT_TEXT }],

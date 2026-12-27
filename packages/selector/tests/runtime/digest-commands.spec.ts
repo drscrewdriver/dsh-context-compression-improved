@@ -250,19 +250,31 @@ describe('composition row swap', () => {
   // the row keeps the id/isolate but the config becomes the takeover form —
   // `retainRatio` must be ABSENT, because a 0.16 ratio beside a 20k headroom
   // pulls a 1M window's retain up to ~160k and voids the "keep 20k" contract.
-  it('enabled swaps the name and writes ONLY {thresholdRatio, headroomTokens}', () => {
+  it('enabled swaps the name and writes explicit summary bounds beside ratio/headroom', () => {
     const on = compressionRowsBySpecifier(80, true)
     const onRow = (on[0]?.config as Array<Record<string, unknown>>).find(entry => entry.id === 'compaction-basic')
     expect(onRow?.name).toBe(DIGEST_COMPACTION_ENTRY)
     expect(onRow?.id).toBe('compaction-basic')
     expect(on[0]?.isolate).toEqual({ compaction: true, toolResultPruner: true })
-    expect(onRow?.config).toEqual({ thresholdRatio: 0.8, headroomTokens: 20_000 })
-    expect(Object.keys(onRow?.config as Record<string, unknown>).sort()).toEqual(['headroomTokens', 'thresholdRatio'])
+    expect(onRow?.config).toEqual({
+      thresholdRatio: 0.8,
+      headroomTokens: 20_000,
+      maxTokens: 20_000,
+      minSummaryTokens: 15_000,
+    })
+    expect(Object.keys(onRow?.config as Record<string, unknown>).sort()).toEqual([
+      'headroomTokens', 'maxTokens', 'minSummaryTokens', 'thresholdRatio',
+    ])
 
     const custom = compressionRowsBySpecifier(70, true, 32_000)
     const customRow = (custom[0]?.config as Array<Record<string, unknown>>)
       .find(entry => entry.id === 'compaction-basic')
-    expect(customRow?.config).toEqual({ thresholdRatio: 0.7, headroomTokens: 32_000 })
+    expect(customRow?.config).toEqual({
+      thresholdRatio: 0.7,
+      headroomTokens: 32_000,
+      maxTokens: 32_000,
+      minSummaryTokens: 24_000,
+    })
   })
 
   // D2: the OFF branch stays byte-identical to the pre-change Host row, config
