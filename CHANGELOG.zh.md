@@ -1,6 +1,17 @@
 # 更新日志（fork 新增条目）
 
 ## [未发布]
+
+### 变更
+
+- **0.4-only 分支（`feat/0.4-only`）**：`savings-verify` 与 monitor 路由改经
+  `dsh-reference-session-collector/lite` 公开导出（`readSessionIndex` /
+  `readProjectionTotals` / `resolveLiteIndexDir`）消费 DRSC 0.4-lite 侧车，
+  删除对 `projection.db` 的 `node:sqlite` 直读。侧车缺失/不可读时安全降级：
+  验算回退 JSONL 口径，monitor 省略 totals 不抛。selector 依赖收紧为
+  `>=0.4.0-rc.1 <0.5.0-0`；DSH 0.3 及以下留在 main 与 DRSC 0.2.x。本地门禁：
+  typecheck/lint/build 0；vitest 191 文件 1873 pass / 1 skip。
+
 ## 0.27.2 — 2026-12-21
 
 - 修复孤儿 `compaction/prune` 清单根因：manifest 与替换在任何 append 之前解析到实时 surface（非连续子集加宽到完整连续片段、端点离场零写入拒绝 `stale-span`），不再产出宿主 `assertReleasedV4Relationships` 拒绝的孤儿清单导致整份会话历史加载失败。

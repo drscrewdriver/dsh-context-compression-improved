@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **0.4-only branch (`feat/0.4-only`)**: `savings-verify` and the monitor route
+  now consume the DRSC 0.4-lite sidecar through the public
+  `dsh-reference-session-collector/lite` exports (`readSessionIndex`,
+  `readProjectionTotals`, `resolveLiteIndexDir`); direct `node:sqlite` reads of
+  `projection.db` are removed. Missing/unreadable sidecars degrade safely:
+  verification falls back to JSONL token counting and the monitor omits totals.
+  The selector dependency is `>=0.4.0-rc.1 <0.5.0-0`. DSH 0.3 and below stay on
+  main with DRSC 0.2.x. Local gate: typecheck/lint/build 0; vitest 191 files,
+  1873 passed / 1 skipped.
 
 ## 0.27.3 — 2026-12-27
 

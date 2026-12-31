@@ -4,6 +4,20 @@
 
 [English](README.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt.md) · [更新日志](CHANGELOG.zh.md) · [安装教程](docs/installation.zh.md)
 
+## 0.4-only 分支（`feat/0.4-only`）
+
+本分支面向 DSH 0.4.0-rc.1+，只通过 `dsh-reference-session-collector/lite`
+公开 API 消费 DRSC 0.4-lite 元数据侧车（`readSessionIndex` /
+`readProjectionTotals` / `resolveLiteIndexDir`）。savings 验算与 monitor 路由
+不再用 `node:sqlite` 直读 `projection.db`；缺侧车时验算回退 JSONL 口径、
+monitor 省略 totals 而不抛。selector 的 DRSC 依赖为
+`>=0.4.0-rc.1 <0.5.0-0`。
+
+DSH 0.3 及以下继续使用 `main` 与 DRSC 0.2.x。DRSC 0.4 尚未发布到 npm 前，
+本地验收可把已构建的 DRSC 0.4 checkout 链接进 `node_modules` 并设置
+`pnpm_config_verify_deps_before_run=false`；依赖正式发布后重生成
+`pnpm-lock.yaml`。
+
 > [!NOTE]
 > **本fork 在上游 0.1.0 之上新增：*
 >

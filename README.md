@@ -8,6 +8,21 @@
 
 [中文说明](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt.md) · [Changelog](CHANGELOG.md) · [Installation guide](docs/installation.md)
 
+## 0.4-only branch (`feat/0.4-only`)
+
+This branch targets DSH 0.4.0-rc.1+ and consumes the DRSC 0.4-lite metadata
+sidecar **only through the public `dsh-reference-session-collector/lite` API**
+(`readSessionIndex` / `readProjectionTotals` / `resolveLiteIndexDir`). Savings
+verification and the monitor route no longer open `projection.db` with
+`node:sqlite`; when the sidecar is missing, verification falls back to the JSONL
+token path and the monitor omits totals instead of throwing. The selector
+dependency is `dsh-reference-session-collector >=0.4.0-rc.1 <0.5.0-0`.
+
+DSH 0.3 and below remain on `main` with DRSC 0.2.x. Until DRSC 0.4 is published
+to npm, local verification can link the built DRSC 0.4 checkout into
+`node_modules` and set `pnpm_config_verify_deps_before_run=false`; regenerate
+`pnpm-lock.yaml` when the dependency is published.
+
 ## Positioning: Independent Multiplication Zones
 
 CCI occupies a distinct layer in the context-compression ecosystem. These plugins are **multiplicative, not overlapping**:
