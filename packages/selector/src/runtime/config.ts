@@ -817,10 +817,14 @@ export function parseContextCompressionSettings(value: unknown): ContextCompress
     throw new TypeError('Context-compression settings must be a plain object')
   }
   const keys = Object.keys(value)
-  // Documents surfaced by the settings service are always schema-resolved and
-  // complete; anything thinner is a hand-edited store and must not silently
-  // become a default (possibly lossy) policy.
-  if (keys.length === 0 || !keys.includes('profile') || !keys.includes('custom')) {
+  // 0.1.7+ stores this field as the raw entry-config user layer: the field
+  // schema is `z.any()`, so the host does not merge defaults into a partial
+  // document (a real 0.3.0-rc.4 machine carried only `{ profile: … }`). Absent
+  // sections therefore inherit the shipped defaults exactly like an absent
+  // schema field — `custom`/`ptcCustom` come from the input schema below and
+  // the section parsers default their absent inputs. A present-but-invalid
+  // section still throws: it must never silently become a (lossy) default.
+  if (!keys.includes('profile')) {
     throw new TypeError('Context-compression settings document is missing its complete shape')
   }
   return ContextCompressionSettingsSchema(value as never)

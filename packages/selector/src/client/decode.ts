@@ -3,6 +3,7 @@
 import {
   canonicalizeCustomPolicy,
   COMPRESSION_PROFILES,
+  DEFAULT_CUSTOM_COMPRESSION_POLICY,
   DEFAULT_PTC_COMPRESSION_POLICY,
   decodeAutoCompactSettings,
   decodeCodeSkeletonSettings,
@@ -23,9 +24,11 @@ import {
  * `sediment`, `presetOptions`), a supported profile, a valid Custom
  * document canonicalized to v3 exactly as the runtime resolver would, a
  * strictly-shaped autoCompact section (absent inherits the 80% default), and
- * a strictly-shaped codeSkeleton gate (absent inherits off). Anything else
- * decodes to `undefined` so the UI reports the document as unreadable instead
- * of silently disagreeing with the runtime.
+ * a strictly-shaped codeSkeleton gate (absent inherits its default). `custom`
+ * and `ptcCustom` are absent-inherits-default as well: on the configForms
+ * path the Host only exposes the raw entry-config user layer, so a document
+ * that stored `profile` alone is a valid partial document. Present-but-invalid
+ * sections still reject the whole document (it decodes to `undefined`).
  */
 export function decodeSettings(value: unknown): ContextCompressionSettings | undefined {
   if (!isPlainRecord(value)) return undefined
@@ -38,9 +41,18 @@ export function decodeSettings(value: unknown): ContextCompressionSettings | und
     return undefined
   }
   const profile = (value as { profile?: unknown }).profile
-  const custom = (value as { custom?: unknown }).custom
+  const hasCustom = Object.hasOwn(value, 'custom')
+  const customRaw = (value as { custom?: unknown }).custom
+  // ABSENT (no own property) → the same Balanced-equivalent default the Host
+  // input schema carries. PRESENT → must be a valid policy and is
+  // canonicalized to v3; a present `undefined`/`null` is invalid, exactly like
+  // the runtime's assertPresentSection (Object.hasOwn).
+  const custom = !hasCustom
+    ? structuredClone(DEFAULT_CUSTOM_COMPRESSION_POLICY)
+    : isCustomCompressionPolicy(customRaw) ? canonicalizeCustomPolicy(customRaw) : undefined
+  const hasPtcCustom = Object.hasOwn(value, 'ptcCustom')
   const ptcCustomRaw = (value as { ptcCustom?: unknown }).ptcCustom
-  const ptcCustom = ptcCustomRaw === undefined
+  const ptcCustom = !hasPtcCustom
     ? DEFAULT_PTC_COMPRESSION_POLICY
     : isCustomCompressionPolicy(ptcCustomRaw) ? canonicalizeCustomPolicy(ptcCustomRaw) : undefined
   const autoCompact = decodeAutoCompactSettings((value as { autoCompact?: unknown }).autoCompact)
@@ -63,7 +75,7 @@ export function decodeSettings(value: unknown): ContextCompressionSettings | und
     && sediment !== undefined
     ? {
         profile: profile as CompressionProfile,
-        custom: canonicalizeCustomPolicy(custom),
+        custom,
         ptcCustom,
         autoCompact,
         codeSkeleton,

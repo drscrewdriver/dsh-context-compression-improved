@@ -637,6 +637,89 @@ caused.
    the reader last saw it. Gating *semantics* are not what is on trial here; hiding the *reason*
    is (U1).
 
+## U2 — The star invitation row was wired to a component no slot renders
+
+**Symptom.** On a real DSH 0.3.0-rc.4 desktop host the Context-compression settings
+section never showed the star footer, although `star-row-copy.ts` shipped and its CSS was
+present in `lib/client.js`.
+
+**Root cause.** `mountStarRow()` was referenced only by `CompressionProfileControls`
+(`src/client/CompressionProfileControls.tsx`), the full-page selector. That component is not
+registered in any slot and was tree-shaken out of the shipped entry; the active settings
+section is `SettingsCompressionProfileControls` in `src/client/settings-section.tsx`
+(registered into `settings.section` and `plugins.bundle.config` via `sectionViaAdapter`),
+which had no star mount. Only the CSS array literals from `star-row-copy.ts` survived in
+the bundle. Rebuilding the same source would drop the mount again.
+
+**Evidence.** The published `0.27.3` tarball's `lib/client.js` contains zero `mountStarRow`
+occurrences; `node --check` + a fake-DOM smoke test of the reference implementation passes
+(renders `.dsh-star-foot`, version, 10-locale copy, repo/issue links, collapses after
+「我已支持」). The regression test
+`settings-section.client.spec.tsx` > "renders the star invitation row inside the active
+settings section" fails before the fix (`document.querySelector('.dsh-star-foot')` is
+null).
+
+**Fix.** Mount the same `<span ref>` in `SettingsCompressionProfileControls` (settings
+tail, after the save-error div). The reference implementation is unchanged; no new copy
+strings are introduced.
+
+**Affected surface.** `src/client/settings-section.tsx` and the rebuilt `lib/client.js`.
+No runtime or persistence change.
+
+**Verification.** `packages/selector/tests/settings-section.client.spec.tsx`: the active
+section renders `.dsh-star-foot`, the star button points at the repository, the issue link
+ends in `/issues/new`, pressing 「我已支持」 writes
+`dsh.star.context-compression.v4.supported=1` and collapses the row. `pnpm build` must
+emit the mount and `pnpm verify:release` must stay green.
+
+---
+
+## U3 — A profile-only stored settings document broke saving and silently disabled compression
+
+**Symptom.** Saving any control in the Context-compression settings section showed
+`Context compression settings were not saved.` The same stored document also made the
+pruner log a `settings-invalid` audit and freeze every new session at `profile: 'off'`
+(lossless, i.e. zero compression).
+
+**Root cause.** On 0.1.7+ hosts the settings document is the raw entry-config user layer.
+The plugin declared that field as `z.any().default(fullDoc).volatile()`, and `z.any()` does
+not merge section defaults into a partial user object; the host's `settings.describe()`
+therefore surfaces `{ settings: { profile: … } }` exactly as stored. Both strict readers
+required `custom` to be present — `client/decode.ts` `decodeSettings()` and
+`runtime/config.ts` `parseContextCompressionSettings()` (which threw "missing its complete
+shape"). The client scope value stayed `undefined`; after a write
+`writeAndConfirm`'s `after.value === undefined` branch fired. A real DSH 0.3.0-rc.4 profile
+patch carried exactly `settings: { profile: tokenpilot-inspired }`.
+
+**Evidence.** With the published `lib/client.js` closure, `decodeSettings({profile:
+'tokenpilot-inspired'})` returns `undefined`; feeding the same object to
+`parseContextCompressionSettings` throws. `tests/settings-partial-document.client.spec.ts`
+(configForms + bridge arms) and `tests/runtime/settings-partial-document.spec.ts` were red
+before the fix (6 failures: value undefined, save rejected, bridge scope unavailable, runtime
+throw) and green afterwards.
+
+**Fix.** Treat genuinely absent sections as inheriting the shipped defaults, matching the
+host input schema's own `.default(...)` fields and the existing absent-inherits defaults for
+`ptcCustom`/`autoCompact`/`codeSkeleton`/`sediment`: `decodeSettings()` now defaults an
+absent `custom` to `DEFAULT_CUSTOM_COMPRESSION_POLICY`; `parseContextCompressionSettings()`
+only requires `profile` and lets `contextCompressionSettingsInputSchema` default
+`custom`/`ptcCustom`. `profile` is still required and a *present* but invalid section
+(including `null` or `custom: undefined`) still rejects the document, so corruption keeps
+failing closed. No write-path change: the first save from the settings UI now writes the
+complete canonical document back to the profile patch.
+
+**Affected surface.** `src/client/decode.ts`, `src/runtime/config.ts`, rebuilt
+`lib/client.js` and `lib/index.js`/chunks. No host change.
+
+**Verification.** The two new spec files assert: partial stored doc decodes/saves a complete
+document on both the configForms and legacy bridge arms; absent sections equal the shipped
+defaults; unknown keys, invalid profile, `custom: null`, malformed sections and a missing
+profile still fail. Existing parity matrix
+(`auto-compact-config.spec.ts` "keeps the full settings document browser/runtime parity")
+stays green.
+
+---
+
 ## Change log
 
 | Date | Entry | Action |
@@ -655,3 +738,5 @@ caused.
 | 2026-09-15 | doc corruption — repaired | **Batch I / T-I2.** All ten files repaired by restoring each damaged spot from `e337bf5`, with three independent checks: the restored character must carry the surviving 2-byte prefix; re-corrupting the repair reproduces the previous bytes exactly (so the edit touches nothing but the damage, and no line, no EOL and no other character moves); and the repair must agree with the valid ancestor everywhere outside the restored spots. Every affected file is now valid UTF-8. The English `README.md` is the clean case: ten spots, all `—`/quote characters plus their following space, zero other differences from the ancestor |
 | 2026-09-15 | ledger encoding | The twelve `—` characters in this file had been mangled to `鈥?` by the PowerShell port of the ledger (the 0.1.2 source has none); restored. Same class as the doc corruption above, introduced by that one-time port rather than inherited |
 | 2026-09-19 | D8/D9 | Compression-quality defects ledgered on `feat/ctx-compression-v2-compat015`: search hits were dropped unlocatably (21.2%), HTML kept its `<head>` and lost its body; both fixed with two-tier search folding and two-stage HTML reduction, each with counter-proof tests |
+| 2026-12-31 | U2 | **Star invitation row was attached to a component no slot renders.** Moved the mount into the active `SettingsCompressionProfileControls`; regression test added. `lib/client.js` rebuilt |
+| 2026-12-31 | U3 | **Profile-only settings document caused "Context compression settings were not saved." and a silent `off` fallback.** Absent `custom` (runtime/client) and other absent sections now inherit shipped defaults; present-but-invalid still fails closed. Red→green regression tests on both settings arms and the runtime parser; rebuilt `lib/` committed |
