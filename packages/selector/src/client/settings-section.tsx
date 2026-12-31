@@ -37,6 +37,7 @@ import { SavingsCard } from './savings-card'
 import { GuidePanel, GuideRestartButton, guideSteps, isGuideSkipped } from './guide.tsx'
 import { CCI_GUIDE_STEPS } from './guide-steps.ts'
 import { CustomPolicyEditor, editableCustom } from './CustomPolicyEditor.tsx'
+import { mountStarRow } from './star-row-copy'
 
 /** Full-page Settings surface backed by the same durable selector state. */
 export function ContextCompressionSettingsSection(props: CompressionProfileSelectorProps) {
@@ -306,6 +307,11 @@ export function SettingsCompressionProfileControls({
         />
       </SettingsGroup>
       {saveError === null ? null : <div className={css.error} role="alert">{saveError}</div>}
+      {/* star 快车道行（单源 _tools/star-row，改副本无效）：卡尾纯 DOM 挂载，随组件重渲染重建。
+          Must live on the ACTIVE settings section: CompressionProfileControls
+          (where this ref originally lived) is not registered in any slot and is
+          tree-shaken out of the client bundle. */}
+      <span ref={(n) => { if (n && !n.firstChild) n.appendChild(mountStarRow()) }} />
     </section>
   )
 }

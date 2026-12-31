@@ -5,7 +5,7 @@
 # @bdd-anchor: isValidAutoCompactThresholdPercent
 # @bdd-anchor: DIGEST_DEFAULTS
 # @bdd-anchor: DENOISE_DEFAULTS
-# @bdd-hash: a4269aa82d21
+# @bdd-hash: 2e8fd1c884a0
 
 Feature: runtime/config
   作为本仓维护者

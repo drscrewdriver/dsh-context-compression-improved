@@ -3,7 +3,7 @@
 # @bdd-anchor: INTENT_RETIRED_FLAG
 # @bdd-anchor: IntentSummaryRetiredNotice
 # @bdd-anchor: SettingsCompressionProfileControls
-# @bdd-hash: c43d7e69b85b
+# @bdd-hash: 1158e2b1acf0
 
 Feature: client/settings-section
   作为本仓维护者
