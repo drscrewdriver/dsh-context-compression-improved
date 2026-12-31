@@ -3,6 +3,37 @@
 ## [Unreleased]
 
 
+## 0.27.4 — 2026-12-31
+
+**正式版**：修复 DSH 0.3.0-rc.4 桌面端真实复现的两处设置页缺陷 —— 保存设置报
+`Context compression settings were not saved.`（同时压缩静默降级为 `off`）、star 邀请行不显示。
+无模型可见文本变化，无新增配置项。
+
+### Fixed
+
+- **设置只存了部分字段时整份文档被判无效**：0.1.7+ 的 `settings` 字段是宿主配置层的原始用户对象
+  （`z.any()`，宿主不会把分段默认值合并进去）。当文档只存了 `{ profile: … }` 时，客户端
+  `decodeSettings` 与运行时 `parseContextCompressionSettings` 都因缺少 `custom` 而拒绝：
+  设置页写入后 `after.value === undefined`，`writeAndConfirm` 抛
+  `Context compression settings were not saved.`；运行时 `activeSettings()` 则退回
+  `settingsInvalidFallback: 'lossless-off'`，该会话实际零压缩。
+  现在**缺席**的分段继承出厂默认（`custom` 在客户端/运行时都回退到
+  `DEFAULT_CUSTOM_COMPRESSION_POLICY`，与 schema 默认一致；其余分段沿用既有默认逻辑），
+  设置页下一次保存会把完整规范化文档写回 profile patch；**存在但非法**的分段（含 `null`、
+  `custom: undefined`）、未知键与缺失 `profile` 仍整份拒绝，不放松损坏文档的无损兜底。
+  - 变更：`packages/selector/src/client/decode.ts`、`packages/selector/src/runtime/config.ts`，重建 `lib/`。
+  - 回归：新增 `tests/settings-partial-document.client.spec.ts`（configForms 臂：初始只含
+    `profile` 时可显示、`select()` 写出完整文档；legacy bridge 臂：可解码、POST 完整文档）与
+    `tests/runtime/settings-partial-document.spec.ts`（缺省分段 = 出厂默认；present-invalid 仍抛错）。
+- **star 邀请行挂在不会被渲染的组件上**：`mountStarRow()` 原只被未注册任何槽的
+  `CompressionProfileControls` 引用，打包时被 tree-shake 掉，设置页真正渲染的
+  `SettingsCompressionProfileControls` 没有挂载点。现将同一个 `<span ref>` 挂载到
+  `src/client/settings-section.tsx` 的卡片尾部；10 语文案、仓库/issue 链接与
+  「我已支持」收敛逻辑（`dsh.star.context-compression.v4.supported`）不变。
+  - 回归：`tests/settings-section.client.spec.tsx` 断言活动设置分节渲染 `.dsh-star-foot`、
+    star 链接与 issue 链接、点击「我已支持」后写入 localStorage 并收敛。
+
+
 ## 0.27.3 — 2026-12-27
 
 **正式版**：与 `0.27.3-rc.1` 同构建转正（代码一致，经 rc 通道验证）。
