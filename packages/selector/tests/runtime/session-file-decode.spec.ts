@@ -96,12 +96,12 @@ describe('session-file-decode / 代次文件名契约', () => {
 })
 
 describe('session-file-decode / zstd 多帧与撕裂尾帧', () => {
-  it('多帧拼接逐帧解码（zstdDecompressSync 整体解只出首帧，帧扫描是必需路径）', () => {
+  it('多帧拼接逐帧解码（帧扫描定位每一帧并逐帧还原全文）', () => {
     const frameA = zlib.zstdCompressSync(Buffer.from('{"a":1}\n', 'utf8'))
     const frameB = zlib.zstdCompressSync(Buffer.from('{"b":2}\n', 'utf8'))
     const both = Buffer.concat([frameA, frameB])
-    // 官方整体解码只覆盖首帧——这正是要自己做帧扫描的原因
-    expect(zlib.zstdDecompressSync(both).toString('utf8')).toBe('{"a":1}\n')
+    // 整体解码对拼接帧的覆盖随 Node 版本变化（旧版只出首帧、24.24 出全部），
+    // 不依赖宿主行为；逐帧边界由 scanZstdFrames 自己确定。
     const scan = scanZstdFrames(both)
     expect(scan.frames).toHaveLength(2)
     expect(scan.tornStart).toBeUndefined()

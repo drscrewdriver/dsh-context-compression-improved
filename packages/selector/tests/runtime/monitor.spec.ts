@@ -1,4 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const liteMock = vi.hoisted(() => ({ readSessionIndex: vi.fn() }))
+vi.mock('dsh-reference-session-collector/lite', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('dsh-reference-session-collector/lite')>()
+  return { ...actual, readSessionIndex: liteMock.readSessionIndex }
+})
 import { parseContextCompressionSettings, DEFAULT_CONTEXT_COMPRESSION_SETTINGS } from '../../src/runtime/config.ts'
 import { SavingsLedger } from '../../src/runtime/savings.ts'
 import {
@@ -92,6 +101,7 @@ describe('estimateSavingsPricing (moved from the entry — shared by savings and
 
 import type { Context } from '@deepseek-ai/cordis'
 import { registerMonitorRoute } from '../../src/index.ts'
+import { closeStatsStore, ensureStatsStore } from '../../src/runtime/stats-db.ts'
 
 /** Fake webServer: captures exact-path handlers; fake ctx wires direct arrival. */
 function mountMonitorRoute(): { handler: (req: unknown, res: unknown) => void } {
@@ -141,6 +151,88 @@ describe('monitor route (GET snapshot / POST override)', () => {
     expect(captured.status).toBe(200)
     expect(captured.body.ok).toBe(true)
     expect(captured.body.sessionScope).toBe('route-s1')
+  })
+
+  async function withStatsStore(fn: () => void | Promise<void>): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), 'cci-monitor-route-'))
+    try {
+      const store = await ensureStatsStore(join(dir, 'stats.sqlite'))
+      expect(store).not.toBeNull()
+      await fn()
+    } finally {
+      closeStatsStore()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it('有 sidecar:monitor 载荷带 sessionTotals 与 lastDelta,来自 ./lite 公开 readSessionIndex', async () => {
+    await withStatsStore(() => {
+      liteMock.readSessionIndex.mockReset().mockReturnValue({
+        sessionId: 'route-drs',
+        basis: 'ds-token',
+        syncedAt: '2026-10-20 01:00:00',
+        maxSeq: 5,
+        turnCount: 1,
+        segments: 2,
+        turns: [{ turn: 1, steps: 2, tokens: 600, segments: 2 }],
+        pairs: [
+          { seq: 3, startSeq: 1, endSeq: 2, aTokens: 500, bTokens: 100, kind: 'compress', turn: 1, step: 3, live: 1 },
+          { seq: 4, startSeq: 2, endSeq: 2, aTokens: 0, bTokens: 60, kind: 'recall', turn: 1, step: 4, live: 1 },
+        ],
+      })
+      const { res, captured } = fakeRes()
+      handler(fakeReq(`${PATH}?sessionId=route-drs`, 'GET'), res)
+      expect(liteMock.readSessionIndex).toHaveBeenCalledWith('route-drs')
+      expect(captured.status).toBe(200)
+      expect(captured.body.ok).toBe(true)
+      expect(captured.body.sessionTotals).toEqual({
+        gross: { exact: 400, estimated: 0 },
+        offsets: { exact: 60, estimated: 0 },
+        net: { exact: 340, estimated: 0 },
+      })
+      expect(captured.body.lastDelta).toEqual({
+        saving: { tokens: 400, seq: 3 },
+        offset: { tokens: 60, seq: 4 },
+      })
+    })
+  })
+
+  it('无 sidecar:公开 API 返回 undefined 时安全省略 totals,路由仍 200', async () => {
+    await withStatsStore(() => {
+      liteMock.readSessionIndex.mockReset().mockReturnValue(undefined)
+      const { res, captured } = fakeRes()
+      handler(fakeReq(`${PATH}?sessionId=route-absent`, 'GET'), res)
+      expect(liteMock.readSessionIndex).toHaveBeenCalledWith('route-absent')
+      expect(captured.status).toBe(200)
+      expect(captured.body.ok).toBe(true)
+      expect('sessionTotals' in captured.body).toBe(false)
+      expect('lastDelta' in captured.body).toBe(false)
+    })
+  })
+
+  it('空会话:无会话 id 时不查 sidecar,不抛', async () => {
+    await withStatsStore(() => {
+      liteMock.readSessionIndex.mockReset()
+      const { res, captured } = fakeRes()
+      handler(fakeReq(`${PATH}?sessionId=`, 'GET'), res)
+      expect(captured.status).toBe(200)
+      expect(captured.body.ok).toBe(true)
+      expect(liteMock.readSessionIndex).not.toHaveBeenCalled()
+      expect('sessionTotals' in captured.body).toBe(false)
+    })
+  })
+
+  it('读失败:readSessionIndex 抛错被吞并省略 totals,路由仍 200', async () => {
+    await withStatsStore(() => {
+      liteMock.readSessionIndex.mockReset().mockImplementation(() => { throw new Error('sidecar boom') })
+      const { res, captured } = fakeRes()
+      handler(fakeReq(`${PATH}?sessionId=route-fail`, 'GET'), res)
+      expect(liteMock.readSessionIndex).toHaveBeenCalledWith('route-fail')
+      expect(captured.status).toBe(200)
+      expect(captured.body.ok).toBe(true)
+      expect('sessionTotals' in captured.body).toBe(false)
+      expect('lastDelta' in captured.body).toBe(false)
+    })
   })
 
 })

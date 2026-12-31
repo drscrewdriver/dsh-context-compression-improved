@@ -1,13 +1,13 @@
-import { At as resolveOfficialDeepSeekPrice, Ct as estimateSavingsPricing, E as chunkTurnMessages, F as kickStatsBackfillOnRouteHit, I as pauseStatsBackfill, J as ensureStatsStore, L as resumeStatsBackfill, M as discoverBackfillSessionLogs, N as getStatsBackfillStatus, R as cancelPendingUsageFlushes, S as scheduleTurnDigest, St as drsTotalsFragment, U as getStatsActiveSessionId, V as flushPendingUsageNow, X as statsPersistenceState, Y as getStatsStore, Z as resolveStatsDshHome, a as readCuts, b as digestSchedulerStats, bt as deepSeekV4TokenizerForModel, c as formatSegmentCounters, d as getAdvisorState, g as leanSurfaceForId, j as configureStatsBackfillTrigger, jt as getSavingsLedger, l as estimateIntegralMoney, n as readTurnTailDecisions, q as closeStatsStore, v as buildDigestAsk, vt as unavailableTokenCount, w as denoiseMessages, wt as mergeCompositionByComponent, xt as buildMonitorSnapshot, y as digestQueueDepth, yt as decodeSessionLogBytes } from "./turntail-index.js";
-import { a as noteResolvedSettingsService, d as sessionEvents, i as detectHostGeneration, r as compatLog } from "./tool-result.js";
-import { A as collectTurnMessages, C as setGlobalDigestConfig, D as takeoverConfigFor, O as takeoverConfigFromSettings, S as setDigestPaused, T as setGlobalTakeoverConfig, a as digestConfigFor, b as sessionSedimentFor, c as isDigestPaused, dt as leanActive, gt as setGlobalLeanView, h as profileForSession, ht as resolveLeanView, i as digestStoreFor, l as lastBandFor, n as digestMessagesTokens, o as digestConfigFromSettings, s as isDigestForceLive, u as lastCompactionFor, vt as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, w as setGlobalProfile, x as setDigestForceLive, xt as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, yt as ContextCompressionSettingsSchema } from "./types.js";
+import { $ as statsPersistenceState, At as resolveOfficialDeepSeekPrice, B as unavailableTokenCount, Ct as estimateSavingsPricing, K as getStatsActiveSessionId, Q as getStatsStore, R as deepSeekV4TokenizerForModel, St as drsTotalsFragment, V as cancelPendingUsageFlushes, W as flushPendingUsageNow, X as closeStatsStore, Z as ensureStatsStore, _ as resumeStatsBackfill, a as readCuts, c as formatSegmentCounters, ct as buildDigestAsk, d as configureStatsBackfillTrigger, et as resolveStatsDshHome, f as discoverBackfillSessionLogs, ft as scheduleTurnDigest, g as pauseStatsBackfill, gt as chunkTurnMessages, h as kickStatsBackfillOnRouteHit, jt as getSavingsLedger, l as estimateIntegralMoney, lt as digestQueueDepth, mt as denoiseMessages, n as readTurnTailDecisions, ot as leanSurfaceForId, p as getStatsBackfillStatus, tt as getAdvisorState, ut as digestSchedulerStats, v as decodeSessionLogBytes, wt as mergeCompositionByComponent, xt as buildMonitorSnapshot } from "./turntail-index.js";
 import { p as decodeSedimentSettings } from "./profiles.js";
+import { A as collectTurnMessages, C as setGlobalDigestConfig, D as takeoverConfigFor, O as takeoverConfigFromSettings, S as setDigestPaused, T as setGlobalTakeoverConfig, a as digestConfigFor, b as sessionSedimentFor, c as isDigestPaused, dt as leanActive, gt as setGlobalLeanView, h as profileForSession, ht as resolveLeanView, i as digestStoreFor, l as lastBandFor, n as digestMessagesTokens, o as digestConfigFromSettings, s as isDigestForceLive, u as lastCompactionFor, vt as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, w as setGlobalProfile, x as setDigestForceLive, xt as DEFAULT_CONTEXT_COMPRESSION_SETTINGS, yt as ContextCompressionSettingsSchema } from "./types.js";
+import { a as noteResolvedSettingsService, d as sessionEvents, i as detectHostGeneration, r as compatLog } from "./tool-result.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
+import { readProjectionTotals, readSessionIndex } from "dsh-reference-session-collector/lite";
 import { existsSync, readFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { chmod, mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { fileURLToPath } from "node:url";
@@ -163,336 +163,6 @@ function registerCompressCommand(ctx, deps) {
 		input: { hint: "[status|policy] [--json]" },
 		handler: (invocation) => runCompressCommand(invocation?.rawInput ?? "", deps)
 	});
-}
-//#endregion
-//#region src/runtime/savings-verify.ts
-/**
-* /ccip verify 验算核心:按会话 jsonl 原文独立重算节省六值,与持久 claims 对账。
-*
-* 口径纪律(用户定标):长度 = DeepSeek V4 词表 token,不是字符;tokenizer 资产
-* 不可用时报 unavailable 退化 chars/4 并在 basis 如实标注,绝不冒充精确值。
-* 索引:session uuid × turn/step × token 长度(原始事件与替换事件成对)。
-* 公式:毛 = a−b(原文−替换);全文读回时净 = −b(foldRecall a−(b+R) 下限);
-* 没有小裁剪 = 0。投影核心与 live 路径同一引擎(projectSavingsCore)。
-* 只读纪律:与回填同款,绝不写会话文件。
-*
-* @module dsh-context-compression-improved/runtime/savings-verify
-*/
-const CHARS_PER_TOKEN = 4;
-/** 投影库目录:与 DRS 插件同约定(env DSH_REFERENCE_SESSION_COLLECTOR_DIR > ~/.dsh-reference-session-collector)。 */
-function resolveDrsIndexDir(env = process.env) {
-	const fromEnv = env["DSH_REFERENCE_SESSION_COLLECTOR_DIR"];
-	return fromEnv !== void 0 && fromEnv !== "" ? fromEnv : join(homedir(), ".dsh-reference-session-collector");
-}
-/**
-* 只读探一个会话的 DRS 投影对账值。纪律:DatabaseSync 只读打开,绝不写;
-* 库缺席/表不在/该会话未同步(无 sessions 行)一律 undefined,绝不抛——
-* DRS 未装/未同步时 verify 如实降级为无此行,不冒充数据。
-*/
-function readDrsProjectionTotals(input) {
-	let db;
-	try {
-		db = new DatabaseSync(join(input.indexDir ?? resolveDrsIndexDir(), "projection.db"), { readOnly: true });
-	} catch {
-		return;
-	}
-	try {
-		const session = db.prepare("SELECT basis, synced_at FROM sessions WHERE session_id = ?").get(input.sessionId);
-		if (session === void 0) return void 0;
-		const agg = db.prepare(`SELECT
-         COALESCE(SUM(CASE WHEN kind <> 'recall' AND live = 1 THEN a_tokens - b_tokens END), 0) AS gross_saved,
-         COALESCE(SUM(CASE WHEN kind = 'recall' THEN b_tokens END), 0) AS recall_tokens,
-         COALESCE(SUM(CASE WHEN kind <> 'recall' THEN 1 ELSE 0 END), 0) AS compress_pairs,
-         COALESCE(SUM(CASE WHEN kind = 'recall' THEN 1 ELSE 0 END), 0) AS recall_pairs
-       FROM replaces WHERE session_id = ?`).get(input.sessionId);
-		const grossSaved = typeof agg.gross_saved === "number" ? agg.gross_saved : Number(agg.gross_saved ?? 0);
-		const recallTokens = typeof agg.recall_tokens === "number" ? agg.recall_tokens : Number(agg.recall_tokens ?? 0);
-		return {
-			grossSaved,
-			recallTokens,
-			net: grossSaved - recallTokens,
-			compressPairs: Number(agg.compress_pairs ?? 0),
-			recallPairs: Number(agg.recall_pairs ?? 0),
-			basis: typeof session.basis === "string" && session.basis !== "" ? session.basis : "chars/4",
-			syncedAt: typeof session.synced_at === "string" ? session.synced_at : "?"
-		};
-	} catch {
-		return;
-	} finally {
-		db.close();
-	}
-}
-/** chars/4 兜底计数器(tokenizer 资产缺席时的如实降级)。 */
-function charsCounter() {
-	return () => unavailableTokenCount("chars/4 fallback (tokenizer asset unavailable)");
-}
-/** 解析 DS V4 tokenizer:flash → pro 逐个试,全缺席返回 undefined。 */
-function resolveDsTokenizer() {
-	for (const modelId of ["deepseek-v4-flash", "deepseek-v4-pro"]) {
-		const tokenizer = deepSeekV4TokenizerForModel(modelId);
-		if (tokenizer !== void 0) return (text) => tokenizer.countText(text);
-	}
-}
-/**
-* 单条事件的模型可见文本长度（DS token；富块按 0 计，与投影同款视界）。
-* 双臂视界（horizon v4，与 DRS modelTextBlocks 同形）：data.message.content[]
-* 缺席时退 data.content[]（user/message 与宿主 compact-checkpoint 替身形状；
-* 旧单臂把 checkpoint 摘要全计 0，b 侧漏记）。
-*/
-function eventTextTokens(event, counter) {
-	const data = event.data;
-	const messageContent = data?.message?.content;
-	const content = Array.isArray(messageContent) ? messageContent : Array.isArray(data?.content) ? data.content : void 0;
-	if (!Array.isArray(content)) return 0;
-	let total = 0;
-	for (const block of content) {
-		const text = block?.text;
-		if (typeof text === "string" && text !== "") {
-			const count = counter(text);
-			if (count.kind === "exact-tokenizer") total += count.tokens;
-			else total += Math.ceil(text.length / CHARS_PER_TOKEN);
-		}
-	}
-	return total;
-}
-/** 从目录发现里找目标会话的当前代产物并解码(只读)。 */
-function readTargetSessionEvents(dshHome, sessionId) {
-	const found = discoverBackfillSessionLogs(dshHome).find((entry) => entry.dirSessionId === sessionId);
-	if (found === void 0) return void 0;
-	try {
-		return decodeSessionLogBytes(readFileSync(found.artifact.path)).events;
-	} catch {
-		return;
-	}
-}
-/**
-* 直读一个会话的 DRS 结构索引(T6 深接:CCI 取 turn/step 结构与 token 量的
-* 主源)。纪律同 {@link readDrsProjectionTotals}:只读、库/会话缺席一律
-* undefined 绝不抛,调用方落 jsonl 兜底。
-*/
-function readDrsSessionIndex(input) {
-	let db;
-	try {
-		db = new DatabaseSync(join(input.indexDir ?? resolveDrsIndexDir(), "projection.db"), { readOnly: true });
-	} catch {
-		return;
-	}
-	try {
-		const session = db.prepare("SELECT basis, synced_at, max_seq, turn_count FROM sessions WHERE session_id = ?").get(input.sessionId);
-		if (session === void 0) return void 0;
-		const turnRows = db.prepare(`SELECT turn, COUNT(DISTINCT step) AS steps, SUM(tokens) AS tokens, COUNT(*) AS segments
-       FROM segments WHERE session_id = ? GROUP BY turn ORDER BY turn`).all(input.sessionId);
-		const pairRows = db.prepare("SELECT seq, start_seq, end_seq, a_tokens, b_tokens, kind, turn, step, live FROM replaces WHERE session_id = ? ORDER BY seq").all(input.sessionId);
-		const num = (value) => typeof value === "bigint" ? Number(value) : typeof value === "number" ? value : 0;
-		return {
-			sessionId: input.sessionId,
-			basis: typeof session.basis === "string" && session.basis !== "" ? session.basis : "chars/4",
-			syncedAt: typeof session.synced_at === "string" ? session.synced_at : "?",
-			maxSeq: num(session.max_seq),
-			turnCount: num(session.turn_count),
-			segments: turnRows.reduce((sum, row) => sum + num(row.segments), 0),
-			turns: turnRows.map((row) => ({
-				turn: num(row.turn),
-				steps: num(row.steps),
-				tokens: num(row.tokens),
-				segments: num(row.segments)
-			})),
-			pairs: pairRows.map((row) => ({
-				seq: num(row.seq),
-				startSeq: num(row.start_seq),
-				endSeq: num(row.end_seq),
-				aTokens: num(row.a_tokens),
-				bTokens: num(row.b_tokens),
-				kind: row.kind === "recall" ? "recall" : "compress",
-				turn: num(row.turn),
-				step: num(row.step),
-				live: num(row.live) === 1 ? 1 : 0
-			}))
-		};
-	} catch {
-		return;
-	} finally {
-		db.close();
-	}
-}
-/**
-* 验算一个会话:jsonl 原文 × DS token 口径独立重算,与 claims 对账。
-* @param input.sessionId - 显式指定;缺省 = 运行时活跃指针,再退 store 最近压缩。
-*/
-function verifySessionSavings(input = {}) {
-	const store = getStatsStore();
-	const source = input.sessionId !== void 0 ? "explicit" : getStatsActiveSessionId() !== void 0 ? "runtime-active" : "unresolved";
-	const sessionId = input.sessionId ?? getStatsActiveSessionId() ?? store?.latestActiveSessionId();
-	const empty = {
-		sessionId,
-		source,
-		turns: 0,
-		indexedEvents: 0,
-		pairs: [],
-		indexSource: "jsonl",
-		formulaGross: 0,
-		formulaOffsets: 0,
-		formulaNet: 0,
-		formulaBasis: "n/a",
-		claimsGross: 0,
-		claimsOffsets: 0,
-		claimsNet: 0,
-		claimsBasis: "n/a",
-		verdict: sessionId === void 0 ? "no-session" : "no-jsonl"
-	};
-	if (sessionId === void 0) return empty;
-	const drsIndex = readDrsSessionIndex({ sessionId });
-	const pairs = [];
-	let formulaGross = 0;
-	let formulaOffsets = 0;
-	let turns = 0;
-	let indexedEvents;
-	let formulaBasis;
-	let indexSource;
-	let turnStructure;
-	let drsTotals;
-	if (drsIndex !== void 0) {
-		indexSource = "drs";
-		formulaBasis = drsIndex.basis;
-		turns = drsIndex.turnCount;
-		indexedEvents = drsIndex.segments;
-		turnStructure = drsIndex.turns;
-		for (const pair of drsIndex.pairs) {
-			pairs.push({
-				turn: pair.turn,
-				step: pair.step,
-				seq: pair.seq,
-				originalTokens: pair.aTokens,
-				replacementTokens: pair.bTokens,
-				gross: pair.aTokens - pair.bTokens
-			});
-			if (pair.kind === "compress") {
-				if (pair.live === 1) formulaGross += pair.aTokens - pair.bTokens;
-			} else formulaOffsets += pair.bTokens;
-		}
-		drsTotals = {
-			grossSaved: formulaGross,
-			recallTokens: formulaOffsets,
-			net: formulaGross - formulaOffsets,
-			compressPairs: drsIndex.pairs.filter((pair) => pair.kind === "compress").length,
-			recallPairs: drsIndex.pairs.filter((pair) => pair.kind === "recall").length,
-			basis: drsIndex.basis,
-			syncedAt: drsIndex.syncedAt
-		};
-	} else {
-		indexSource = "jsonl";
-		const dshHome = resolveStatsDshHome(input);
-		const events = existsSync(dshHome) ? readTargetSessionEvents(dshHome, sessionId) : void 0;
-		if (events === void 0 || events.length === 0) return {
-			...empty,
-			verdict: "no-jsonl"
-		};
-		indexedEvents = events.length;
-		const tokenizer = resolveDsTokenizer();
-		const counter = tokenizer ?? charsCounter();
-		formulaBasis = tokenizer !== void 0 ? "ds-token" : "chars/4";
-		const tokensBySeq = /* @__PURE__ */ new Map();
-		let turn = 0;
-		let step = 0;
-		for (const event of events) {
-			const data = event.data;
-			if (event.type === "step/start" && data !== void 0) {
-				if (typeof data.turn === "number") turn = data.turn;
-				if (typeof data.step === "number") step = data.step;
-				turns = Math.max(turns, turn);
-			}
-			tokensBySeq.set(Number(event.seq), eventTextTokens(event, counter));
-		}
-		const covered = /* @__PURE__ */ new Set();
-		const rawPairs = [];
-		for (const event of events) {
-			const op = event.surfaceOp;
-			if (op === null || typeof op !== "object" || op.op !== "replace") continue;
-			const start = Number(op.startSeq);
-			const end = Number(op.endSeq);
-			if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
-			let a = 0;
-			for (let seq = start; seq <= end; seq += 1) a += tokensBySeq.get(seq) ?? 0;
-			const b = tokensBySeq.get(Number(event.seq)) ?? 0;
-			rawPairs.push({
-				seq: Number(event.seq),
-				a,
-				b
-			});
-			for (let seq = start; seq <= end; seq += 1) covered.add(seq);
-		}
-		for (const { seq, a, b } of rawPairs) {
-			if (b <= a) {
-				if (!covered.has(seq)) formulaGross += a - b;
-			} else formulaOffsets += b;
-			pairs.push({
-				turn,
-				step,
-				seq,
-				originalTokens: a,
-				replacementTokens: b,
-				gross: a - b
-			});
-		}
-	}
-	let claimsGross = 0;
-	let claimsOffsets = 0;
-	let claimsBasis = "n/a";
-	if (store !== null) {
-		const agg = store.perSessionAggregates().find((row) => row.sessionId === sessionId);
-		if (agg !== void 0) {
-			claimsGross = agg.gross.exact + agg.gross.estimated;
-			claimsOffsets = agg.offsets.exact + agg.offsets.estimated;
-			claimsBasis = agg.gross.exact > 0 ? "exact-tokenizer" : "chars/4";
-		}
-	}
-	const drs = drsTotals ?? readDrsProjectionTotals({ sessionId });
-	const verdict = claimsGross === 0 && claimsOffsets === 0 ? "no-claims" : formulaBasis === "chars/4" ? "cross-basis" : "match";
-	return {
-		sessionId,
-		source,
-		turns,
-		indexedEvents,
-		pairs,
-		indexSource,
-		formulaGross,
-		formulaOffsets,
-		formulaNet: formulaGross - formulaOffsets,
-		formulaBasis,
-		claimsGross,
-		claimsOffsets,
-		claimsNet: claimsGross - claimsOffsets,
-		claimsBasis,
-		...drs === void 0 ? {} : { drs },
-		...turnStructure === void 0 ? {} : { turnStructure },
-		verdict
-	};
-}
-/** 验算报告 → /ccip 文本行(紧凑,面板命令直接回显)。 */
-function formatVerifyReport(report) {
-	if (report.verdict === "no-session") return ["ccip verify: no session to verify"];
-	if (report.verdict === "no-jsonl") return [`ccip verify: session ${report.sessionId ?? "?"} jsonl not found/readable`];
-	const lines = [
-		`ccip verify ${report.sessionId ?? "?"} (${report.source})`,
-		`index(${report.indexSource}): ${report.indexedEvents} events · ${report.turns} turns · ${report.pairs.length} replacement pair(s)`,
-		...report.turnStructure === void 0 ? [] : [`drs turns: ${report.turnStructure.slice(0, 4).map((row) => `t${row.turn}·${row.tokens}tk·${row.steps}s`).join(" · ")}${report.turnStructure.length > 4 ? " · …" : ""}`],
-		...report.pairs.slice(0, 6).map((row) => `  t${row.turn}/s${row.step} seq${row.seq}: a=${row.originalTokens} − b=${row.replacementTokens} = +${row.gross} (${report.formulaBasis})`),
-		`formula(${report.formulaBasis}): gross=${report.formulaGross} recall-offset=${report.formulaOffsets} net=${report.formulaNet}`,
-		`claims(${report.claimsBasis}): gross=${report.claimsGross} recall-offset=${report.claimsOffsets} net=${report.claimsNet}`,
-		...report.drs === void 0 ? ["drs(projection): unavailable (projection.db absent or session not synced)"] : [`drs(projection): gross=${report.drs.grossSaved} recall-offset=${report.drs.recallTokens} net=${report.drs.net} (${report.drs.basis}, synced ${report.drs.syncedAt})`]
-	];
-	if (report.verdict === "no-claims") lines.push("verdict: claims empty for this session (nothing persisted yet)");
-	else if (report.verdict === "cross-basis") lines.push("verdict: tokenizer unavailable — formula fell back to chars/4; compare basis-by-basis only");
-	else {
-		const drift = Math.abs(report.formulaGross - report.claimsGross);
-		const tolerance = Math.max(8, Math.ceil(Math.max(report.formulaGross, 1) * .35));
-		lines.push(drift <= tolerance ? `verdict: match (drift ${drift} within cross-basis tolerance ±${tolerance})` : `verdict: cross-basis drift ${drift} (ds-token vs ${report.claimsBasis}; different metrics, both shown)`);
-	}
-	return lines;
-}
-/** 面板命令入口:解析 + 执行 + 文本化。 */
-function verifySessionSavingsLines(input = {}) {
-	return formatVerifyReport(verifySessionSavings(input));
 }
 //#endregion
 //#region src/runtime/digest/command-port.ts
@@ -1336,6 +1006,252 @@ function setDisplayPrefs(patch) {
 		getStatsStore()?.setMeta(META_KEY, JSON.stringify(prefs));
 	} catch {}
 	return prefs;
+}
+//#endregion
+//#region src/runtime/savings-verify.ts
+/**
+* /ccip verify 验算核心:按会话 jsonl 原文独立重算节省六值,与持久 claims 对账。
+*
+* 口径纪律(用户定标):长度 = DeepSeek V4 词表 token,不是字符;tokenizer 资产
+* 不可用时报 unavailable 退化 chars/4 并在 basis 如实标注,绝不冒充精确值。
+* 索引:session uuid × turn/step × token 长度(原始事件与替换事件成对)。
+* 公式:毛 = a−b(原文−替换);全文读回时净 = −b(foldRecall a−(b+R) 下限);
+* 没有小裁剪 = 0。投影核心与 live 路径同一引擎(projectSavingsCore)。
+* 只读纪律:与回填同款,绝不写会话文件。
+*
+* @module dsh-context-compression-improved/runtime/savings-verify
+*/
+const CHARS_PER_TOKEN = 4;
+function readDrsProjectionTotals(input) {
+	return readProjectionTotals(input.sessionId, input.indexDir === void 0 ? {} : { indexDir: input.indexDir });
+}
+function charsCounter() {
+	return () => unavailableTokenCount("chars/4 fallback (tokenizer asset unavailable)");
+}
+/** 解析 DS V4 tokenizer:flash → pro 逐个试,全缺席返回 undefined。 */
+function resolveDsTokenizer() {
+	for (const modelId of ["deepseek-v4-flash", "deepseek-v4-pro"]) {
+		const tokenizer = deepSeekV4TokenizerForModel(modelId);
+		if (tokenizer !== void 0) return (text) => tokenizer.countText(text);
+	}
+}
+/**
+* 单条事件的模型可见文本长度（DS token；富块按 0 计，与投影同款视界）。
+* 双臂视界（horizon v4，与 DRS modelTextBlocks 同形）：data.message.content[]
+* 缺席时退 data.content[]（user/message 与宿主 compact-checkpoint 替身形状；
+* 旧单臂把 checkpoint 摘要全计 0，b 侧漏记）。
+*/
+function eventTextTokens(event, counter) {
+	const data = event.data;
+	const messageContent = data?.message?.content;
+	const content = Array.isArray(messageContent) ? messageContent : Array.isArray(data?.content) ? data.content : void 0;
+	if (!Array.isArray(content)) return 0;
+	let total = 0;
+	for (const block of content) {
+		const text = block?.text;
+		if (typeof text === "string" && text !== "") {
+			const count = counter(text);
+			if (count.kind === "exact-tokenizer") total += count.tokens;
+			else total += Math.ceil(text.length / CHARS_PER_TOKEN);
+		}
+	}
+	return total;
+}
+/** 从目录发现里找目标会话的当前代产物并解码(只读)。 */
+function readTargetSessionEvents(dshHome, sessionId) {
+	const found = discoverBackfillSessionLogs(dshHome).find((entry) => entry.dirSessionId === sessionId);
+	if (found === void 0) return void 0;
+	try {
+		return decodeSessionLogBytes(readFileSync(found.artifact.path)).events;
+	} catch {
+		return;
+	}
+}
+/**
+* 一个会话的 DRS 结构索引(T6 深接:CCI 取 turn/step 结构与 token 量的主源)。
+* 委托 `readSessionIndex`:缺侧车/未同步/坏表返回 undefined,不抛,调用方落 jsonl 兜底。
+*/
+function readDrsSessionIndex(input) {
+	return readSessionIndex(input.sessionId, input.indexDir === void 0 ? {} : { indexDir: input.indexDir });
+}
+/**
+* 验算一个会话:jsonl 原文 × DS token 口径独立重算,与 claims 对账。
+* @param input.sessionId - 显式指定;缺省 = 运行时活跃指针,再退 store 最近压缩。
+*/
+function verifySessionSavings(input = {}) {
+	const store = getStatsStore();
+	const source = input.sessionId !== void 0 ? "explicit" : getStatsActiveSessionId() !== void 0 ? "runtime-active" : "unresolved";
+	const sessionId = input.sessionId ?? getStatsActiveSessionId() ?? store?.latestActiveSessionId();
+	const empty = {
+		sessionId,
+		source,
+		turns: 0,
+		indexedEvents: 0,
+		pairs: [],
+		indexSource: "jsonl",
+		formulaGross: 0,
+		formulaOffsets: 0,
+		formulaNet: 0,
+		formulaBasis: "n/a",
+		claimsGross: 0,
+		claimsOffsets: 0,
+		claimsNet: 0,
+		claimsBasis: "n/a",
+		verdict: sessionId === void 0 ? "no-session" : "no-jsonl"
+	};
+	if (sessionId === void 0) return empty;
+	const drsIndex = readDrsSessionIndex({ sessionId });
+	const pairs = [];
+	let formulaGross = 0;
+	let formulaOffsets = 0;
+	let turns = 0;
+	let indexedEvents;
+	let formulaBasis;
+	let indexSource;
+	let turnStructure;
+	let drsTotals;
+	if (drsIndex !== void 0) {
+		indexSource = "drs";
+		formulaBasis = drsIndex.basis;
+		turns = drsIndex.turnCount;
+		indexedEvents = drsIndex.segments;
+		turnStructure = drsIndex.turns;
+		for (const pair of drsIndex.pairs) {
+			pairs.push({
+				turn: pair.turn,
+				step: pair.step,
+				seq: pair.seq,
+				originalTokens: pair.aTokens,
+				replacementTokens: pair.bTokens,
+				gross: pair.aTokens - pair.bTokens
+			});
+			if (pair.kind === "compress") {
+				if (pair.live === 1) formulaGross += pair.aTokens - pair.bTokens;
+			} else formulaOffsets += pair.bTokens;
+		}
+		drsTotals = {
+			grossSaved: formulaGross,
+			recallTokens: formulaOffsets,
+			net: formulaGross - formulaOffsets,
+			compressPairs: drsIndex.pairs.filter((pair) => pair.kind === "compress").length,
+			recallPairs: drsIndex.pairs.filter((pair) => pair.kind === "recall").length,
+			basis: drsIndex.basis,
+			syncedAt: drsIndex.syncedAt
+		};
+	} else {
+		indexSource = "jsonl";
+		const dshHome = resolveStatsDshHome(input);
+		const events = existsSync(dshHome) ? readTargetSessionEvents(dshHome, sessionId) : void 0;
+		if (events === void 0 || events.length === 0) return {
+			...empty,
+			verdict: "no-jsonl"
+		};
+		indexedEvents = events.length;
+		const tokenizer = resolveDsTokenizer();
+		const counter = tokenizer ?? charsCounter();
+		formulaBasis = tokenizer !== void 0 ? "ds-token" : "chars/4";
+		const tokensBySeq = /* @__PURE__ */ new Map();
+		let turn = 0;
+		let step = 0;
+		for (const event of events) {
+			const data = event.data;
+			if (event.type === "step/start" && data !== void 0) {
+				if (typeof data.turn === "number") turn = data.turn;
+				if (typeof data.step === "number") step = data.step;
+				turns = Math.max(turns, turn);
+			}
+			tokensBySeq.set(Number(event.seq), eventTextTokens(event, counter));
+		}
+		const covered = /* @__PURE__ */ new Set();
+		const rawPairs = [];
+		for (const event of events) {
+			const op = event.surfaceOp;
+			if (op === null || typeof op !== "object" || op.op !== "replace") continue;
+			const start = Number(op.startSeq);
+			const end = Number(op.endSeq);
+			if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+			let a = 0;
+			for (let seq = start; seq <= end; seq += 1) a += tokensBySeq.get(seq) ?? 0;
+			const b = tokensBySeq.get(Number(event.seq)) ?? 0;
+			rawPairs.push({
+				seq: Number(event.seq),
+				a,
+				b
+			});
+			for (let seq = start; seq <= end; seq += 1) covered.add(seq);
+		}
+		for (const { seq, a, b } of rawPairs) {
+			if (b <= a) {
+				if (!covered.has(seq)) formulaGross += a - b;
+			} else formulaOffsets += b;
+			pairs.push({
+				turn,
+				step,
+				seq,
+				originalTokens: a,
+				replacementTokens: b,
+				gross: a - b
+			});
+		}
+	}
+	let claimsGross = 0;
+	let claimsOffsets = 0;
+	let claimsBasis = "n/a";
+	if (store !== null) {
+		const agg = store.perSessionAggregates().find((row) => row.sessionId === sessionId);
+		if (agg !== void 0) {
+			claimsGross = agg.gross.exact + agg.gross.estimated;
+			claimsOffsets = agg.offsets.exact + agg.offsets.estimated;
+			claimsBasis = agg.gross.exact > 0 ? "exact-tokenizer" : "chars/4";
+		}
+	}
+	const drs = drsTotals ?? readDrsProjectionTotals({ sessionId });
+	const verdict = claimsGross === 0 && claimsOffsets === 0 ? "no-claims" : formulaBasis === "chars/4" ? "cross-basis" : "match";
+	return {
+		sessionId,
+		source,
+		turns,
+		indexedEvents,
+		pairs,
+		indexSource,
+		formulaGross,
+		formulaOffsets,
+		formulaNet: formulaGross - formulaOffsets,
+		formulaBasis,
+		claimsGross,
+		claimsOffsets,
+		claimsNet: claimsGross - claimsOffsets,
+		claimsBasis,
+		...drs === void 0 ? {} : { drs },
+		...turnStructure === void 0 ? {} : { turnStructure },
+		verdict
+	};
+}
+/** 验算报告 → /ccip 文本行(紧凑,面板命令直接回显)。 */
+function formatVerifyReport(report) {
+	if (report.verdict === "no-session") return ["ccip verify: no session to verify"];
+	if (report.verdict === "no-jsonl") return [`ccip verify: session ${report.sessionId ?? "?"} jsonl not found/readable`];
+	const lines = [
+		`ccip verify ${report.sessionId ?? "?"} (${report.source})`,
+		`index(${report.indexSource}): ${report.indexedEvents} events · ${report.turns} turns · ${report.pairs.length} replacement pair(s)`,
+		...report.turnStructure === void 0 ? [] : [`drs turns: ${report.turnStructure.slice(0, 4).map((row) => `t${row.turn}·${row.tokens}tk·${row.steps}s`).join(" · ")}${report.turnStructure.length > 4 ? " · …" : ""}`],
+		...report.pairs.slice(0, 6).map((row) => `  t${row.turn}/s${row.step} seq${row.seq}: a=${row.originalTokens} − b=${row.replacementTokens} = +${row.gross} (${report.formulaBasis})`),
+		`formula(${report.formulaBasis}): gross=${report.formulaGross} recall-offset=${report.formulaOffsets} net=${report.formulaNet}`,
+		`claims(${report.claimsBasis}): gross=${report.claimsGross} recall-offset=${report.claimsOffsets} net=${report.claimsNet}`,
+		...report.drs === void 0 ? ["drs(projection): unavailable (sidecar.db absent or session not synced)"] : [`drs(projection): gross=${report.drs.grossSaved} recall-offset=${report.drs.recallTokens} net=${report.drs.net} (${report.drs.basis}, synced ${report.drs.syncedAt})`]
+	];
+	if (report.verdict === "no-claims") lines.push("verdict: claims empty for this session (nothing persisted yet)");
+	else if (report.verdict === "cross-basis") lines.push("verdict: tokenizer unavailable — formula fell back to chars/4; compare basis-by-basis only");
+	else {
+		const drift = Math.abs(report.formulaGross - report.claimsGross);
+		const tolerance = Math.max(8, Math.ceil(Math.max(report.formulaGross, 1) * .35));
+		lines.push(drift <= tolerance ? `verdict: match (drift ${drift} within cross-basis tolerance ±${tolerance})` : `verdict: cross-basis drift ${drift} (ds-token vs ${report.claimsBasis}; different metrics, both shown)`);
+	}
+	return lines;
+}
+/** 面板命令入口:解析 + 执行 + 文本化。 */
+function verifySessionSavingsLines(input = {}) {
+	return formatVerifyReport(verifySessionSavings(input));
 }
 //#endregion
 //#region src/runtime/panel-command.ts
@@ -2724,7 +2640,12 @@ function monitorStatsBlock(viewSessionId) {
 	if (store === null) return { persisted: statsPersistenceState() };
 	const currentSessionId = viewSessionId ?? getStatsActiveSessionId() ?? store.latestActiveSessionId();
 	const composition = currentSessionId === void 0 ? [] : mergeCompositionByComponent(store.sessionComponents(currentSessionId));
-	const drsIndex = currentSessionId === void 0 ? void 0 : readDrsSessionIndex({ sessionId: currentSessionId });
+	let drsIndex;
+	if (currentSessionId !== void 0) try {
+		drsIndex = readSessionIndex(currentSessionId);
+	} catch {
+		drsIndex = void 0;
+	}
 	const drsFragment = drsIndex === void 0 ? void 0 : drsTotalsFragment(drsIndex);
 	const sessionTotals = drsFragment?.sessionTotals;
 	const lastDelta = drsFragment?.lastDelta;

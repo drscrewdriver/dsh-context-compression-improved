@@ -11,9 +11,15 @@
  * @module dsh-context-compression-improved/runtime/savings-verify
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import {
+  readProjectionTotals,
+  readSessionIndex,
+  resolveLiteIndexDir,
+  type ProjectionTotals,
+  type SessionIndex,
+  type SessionIndexPair,
+  type SessionIndexTurn,
+} from 'dsh-reference-session-collector/lite'
 import { deepSeekV4TokenizerForModel } from '../deepseek-v4-tokenizer.ts'
 import { decodeSessionLogBytes } from './session-file-decode.ts'
 import { discoverBackfillSessionLogs, type BackfillEventRecord } from './stats-backfill.ts'
@@ -59,72 +65,22 @@ const CHARS_PER_TOKEN = 4
 
 // ─────────────────────────── DRS 投影只读对账面(T6.3) ───────────────────────────
 
-/** DRS(dsh-reference-session-collector)投影的对账汇总(公式口径:毛=Σ(a−b)、回吐=Σb)。 */
-export interface DrsProjectionTotals {
-  grossSaved: number
-  recallTokens: number
-  net: number
-  compressPairs: number
-  recallPairs: number
-  /** 'ds-token' | 'chars/4'(DRS 落库时如实标注)。 */
-  basis: string
-  syncedAt: string
-}
-
-/** 投影库目录:与 DRS 插件同约定(env DSH_REFERENCE_SESSION_COLLECTOR_DIR > ~/.dsh-reference-session-collector)。 */
-export function resolveDrsIndexDir(env: NodeJS.ProcessEnv = process.env): string {
-  const fromEnv = env['DSH_REFERENCE_SESSION_COLLECTOR_DIR']
-  return fromEnv !== undefined && fromEnv !== '' ? fromEnv : join(homedir(), '.dsh-reference-session-collector')
-}
-
 /**
- * 只读探一个会话的 DRS 投影对账值。纪律:DatabaseSync 只读打开,绝不写;
- * 库缺席/表不在/该会话未同步(无 sessions 行)一律 undefined,绝不抛——
- * DRS 未装/未同步时 verify 如实降级为无此行,不冒充数据。
+ * DRS 投影对账面的类型与读取统一委托给 `dsh-reference-session-collector/lite`
+ * 公开只读 API(0.4 sidecar.db);CCI 不直接打开数据库、不感知库路径/表结构。
+ * 缺侧车/缺会话/坏表由上游返回 undefined,这里的包装不抛。
  */
-export function readDrsProjectionTotals(input: { sessionId: string; indexDir?: string }): DrsProjectionTotals | undefined {
-  let db: DatabaseSync
-  try {
-    db = new DatabaseSync(join(input.indexDir ?? resolveDrsIndexDir(), 'projection.db'), { readOnly: true })
-  } catch {
-    return undefined
-  }
-  try {
-    const session = db.prepare('SELECT basis, synced_at FROM sessions WHERE session_id = ?')
-      .get(input.sessionId) as { basis?: unknown; synced_at?: unknown } | undefined
-    if (session === undefined) return undefined
-    const agg = db.prepare(
-      `SELECT
-         COALESCE(SUM(CASE WHEN kind <> 'recall' AND live = 1 THEN a_tokens - b_tokens END), 0) AS gross_saved,
-         COALESCE(SUM(CASE WHEN kind = 'recall' THEN b_tokens END), 0) AS recall_tokens,
-         COALESCE(SUM(CASE WHEN kind <> 'recall' THEN 1 ELSE 0 END), 0) AS compress_pairs,
-         COALESCE(SUM(CASE WHEN kind = 'recall' THEN 1 ELSE 0 END), 0) AS recall_pairs
-       FROM replaces WHERE session_id = ?`,
-    ).get(input.sessionId) as {
-      gross_saved?: unknown
-      recall_tokens?: unknown
-      compress_pairs?: unknown
-      recall_pairs?: unknown
-    }
-    const grossSaved = typeof agg.gross_saved === 'number' ? agg.gross_saved : Number(agg.gross_saved ?? 0)
-    const recallTokens = typeof agg.recall_tokens === 'number' ? agg.recall_tokens : Number(agg.recall_tokens ?? 0)
-    return {
-      grossSaved,
-      recallTokens,
-      net: grossSaved - recallTokens,
-      compressPairs: Number(agg.compress_pairs ?? 0),
-      recallPairs: Number(agg.recall_pairs ?? 0),
-      basis: typeof session.basis === 'string' && session.basis !== '' ? session.basis : 'chars/4',
-      syncedAt: typeof session.synced_at === 'string' ? session.synced_at : '?',
-    }
-  } catch {
-    return undefined
-  } finally {
-    db.close()
-  }
+export type DrsProjectionTotals = ProjectionTotals
+
+/** 目录解析委托上游公开函数(env DSH_REFERENCE_SESSION_COLLECTOR_DIR > 默认目录)。 */
+export function resolveDrsIndexDir(env: NodeJS.ProcessEnv = process.env): string {
+  return resolveLiteIndexDir({ env })
 }
 
-/** chars/4 兜底计数器(tokenizer 资产缺席时的如实降级)。 */
+export function readDrsProjectionTotals(input: { sessionId: string; indexDir?: string }): DrsProjectionTotals | undefined {
+  return readProjectionTotals(input.sessionId, input.indexDir === undefined ? {} : { indexDir: input.indexDir })
+}
+
 function charsCounter(): (text: string) => TokenCount {
   return () => unavailableTokenCount('chars/4 fallback (tokenizer asset unavailable)')
 }
@@ -176,98 +132,20 @@ function readTargetSessionEvents(dshHome: string, sessionId: string): BackfillEv
 }
 
 /** DRS 投影的 turn/step 结构聚合行(每 turn:步数/token 量/段数)。 */
-export interface DrsTurnRow {
-  turn: number
-  steps: number
-  tokens: number
-  segments: number
-}
+export type DrsTurnRow = SessionIndexTurn
 
 /** DRS 投影的替换对行(公式重算的直接来源,免再解码 jsonl)。 */
-export interface DrsPairRow {
-  seq: number
-  startSeq: number
-  endSeq: number
-  aTokens: number
-  bTokens: number
-  kind: 'compress' | 'recall'
-  turn: number
-  step: number
-  /** 1=替身仍在面（delta 生效）；0=已被后续 checkpoint 吸收，不入 gross。 */
-  live: 0 | 1
-}
+export type DrsPairRow = SessionIndexPair
 
 /** DRS 投影的会话结构索引:turn/step 结构 × 段级 token 量 × 替换对(只读)。 */
-export interface DrsSessionIndex {
-  sessionId: string
-  basis: string
-  syncedAt: string
-  maxSeq: number
-  turnCount: number
-  segments: number
-  turns: DrsTurnRow[]
-  pairs: DrsPairRow[]
-}
+export type DrsSessionIndex = SessionIndex
 
 /**
- * 直读一个会话的 DRS 结构索引(T6 深接:CCI 取 turn/step 结构与 token 量的
- * 主源)。纪律同 {@link readDrsProjectionTotals}:只读、库/会话缺席一律
- * undefined 绝不抛,调用方落 jsonl 兜底。
+ * 一个会话的 DRS 结构索引(T6 深接:CCI 取 turn/step 结构与 token 量的主源)。
+ * 委托 `readSessionIndex`:缺侧车/未同步/坏表返回 undefined,不抛,调用方落 jsonl 兜底。
  */
 export function readDrsSessionIndex(input: { sessionId: string; indexDir?: string }): DrsSessionIndex | undefined {
-  let db: DatabaseSync
-  try {
-    db = new DatabaseSync(join(input.indexDir ?? resolveDrsIndexDir(), 'projection.db'), { readOnly: true })
-  } catch {
-    return undefined
-  }
-  try {
-    const session = db.prepare('SELECT basis, synced_at, max_seq, turn_count FROM sessions WHERE session_id = ?')
-      .get(input.sessionId) as { basis?: unknown; synced_at?: unknown; max_seq?: unknown; turn_count?: unknown } | undefined
-    if (session === undefined) return undefined
-    const turnRows = db.prepare(
-      `SELECT turn, COUNT(DISTINCT step) AS steps, SUM(tokens) AS tokens, COUNT(*) AS segments
-       FROM segments WHERE session_id = ? GROUP BY turn ORDER BY turn`,
-    ).all(input.sessionId) as { turn: number | bigint; steps: number | bigint; tokens: number | bigint; segments: number | bigint }[]
-    const pairRows = db.prepare(
-      'SELECT seq, start_seq, end_seq, a_tokens, b_tokens, kind, turn, step, live FROM replaces WHERE session_id = ? ORDER BY seq',
-    ).all(input.sessionId) as {
-      seq: number | bigint
-      start_seq: number | bigint
-      end_seq: number | bigint
-      a_tokens: number | bigint
-      b_tokens: number | bigint
-      kind: unknown
-      turn: number | bigint
-      step: number | bigint
-      live: number | bigint
-    }[]
-    const num = (value: unknown): number => (typeof value === 'bigint' ? Number(value) : typeof value === 'number' ? value : 0)
-    return {
-      sessionId: input.sessionId,
-      basis: typeof session.basis === 'string' && session.basis !== '' ? session.basis : 'chars/4',
-      syncedAt: typeof session.synced_at === 'string' ? session.synced_at : '?',
-      maxSeq: num(session.max_seq),
-      turnCount: num(session.turn_count),
-      segments: turnRows.reduce((sum, row) => sum + num(row.segments), 0),
-      turns: turnRows.map(row => ({ turn: num(row.turn), steps: num(row.steps), tokens: num(row.tokens), segments: num(row.segments) })),
-      pairs: pairRows.map(row => ({
-        seq: num(row.seq),
-        startSeq: num(row.start_seq),
-        endSeq: num(row.end_seq),
-        aTokens: num(row.a_tokens),
-        bTokens: num(row.b_tokens),
-        kind: row.kind === 'recall' ? 'recall' as const : 'compress' as const,
-        turn: num(row.turn),
-        step: num(row.step),
-        live: num(row.live) === 1 ? 1 as const : 0 as const,
-      })),
-    }
-  } catch {
-    return undefined
-  } finally {
-    db.close()
-  }
+  return readSessionIndex(input.sessionId, input.indexDir === undefined ? {} : { indexDir: input.indexDir })
 }
 
 /**
@@ -425,7 +303,7 @@ export function formatVerifyReport(report: SavingsVerifyReport): string[] {
     `formula(${report.formulaBasis}): gross=${report.formulaGross} recall-offset=${report.formulaOffsets} net=${report.formulaNet}`,
     `claims(${report.claimsBasis}): gross=${report.claimsGross} recall-offset=${report.claimsOffsets} net=${report.claimsNet}`,
     ...(report.drs === undefined
-      ? ['drs(projection): unavailable (projection.db absent or session not synced)']
+      ? ['drs(projection): unavailable (sidecar.db absent or session not synced)']
       : [`drs(projection): gross=${report.drs.grossSaved} recall-offset=${report.drs.recallTokens} net=${report.drs.net} (${report.drs.basis}, synced ${report.drs.syncedAt})`]),
   ]
   if (report.verdict === 'no-claims') lines.push('verdict: claims empty for this session (nothing persisted yet)')

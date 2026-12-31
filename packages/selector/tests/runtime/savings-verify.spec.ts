@@ -6,10 +6,24 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
 import zlib from 'node:zlib'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { generationLogFilename } from '../../src/runtime/session-file-decode.ts'
+vi.mock('dsh-reference-session-collector/lite', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('dsh-reference-session-collector/lite')>()
+  return {
+    ...actual,
+    readSessionIndex: liteMock.readSessionIndex,
+    readProjectionTotals: liteMock.readProjectionTotals,
+  }
+})
+
+const liteMock = vi.hoisted(() => ({
+  readSessionIndex: vi.fn(),
+  readProjectionTotals: vi.fn(),
+}))
+
 import {
   formatVerifyReport, readDrsProjectionTotals, resolveDrsIndexDir, verifySessionSavings,
 } from '../../src/runtime/savings-verify.ts'
@@ -38,6 +52,11 @@ function writeSessionDir(dshHome: string, sessionId: string): void {
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, generationLogFilename(4, 'zstd')), bytes)
 }
+
+beforeEach(() => {
+  liteMock.readSessionIndex.mockReset().mockReturnValue(undefined)
+  liteMock.readProjectionTotals.mockReset().mockReturnValue(undefined)
+})
 
 afterEach(() => {
   closeStatsStore()
@@ -129,76 +148,58 @@ describe('savings-verify(/ccip verify 验算核心)', () => {
     delete process.env['DSH_HOME']
   })
 
-  it('DRS 投影只读探针:fixture 库在对账行如实;库/会话缺席 undefined 不冒充(T6.3)', () => {
-    const indexDir = tempDir('drs')
-    process.env['DSH_REFERENCE_SESSION_COLLECTOR_DIR'] = indexDir
-    try {
-      // 最小 projection.db(与 DRS L1 DDL 同名列);只读探针只认列名不认宿主。
-      const db = new DatabaseSync(join(indexDir, 'projection.db'))
-      db.exec(`
-        CREATE TABLE sessions (session_id TEXT PRIMARY KEY, basis TEXT NOT NULL DEFAULT 'chars/4', synced_at TEXT NOT NULL DEFAULT '');
-        CREATE TABLE replaces (
-          session_id TEXT NOT NULL, seq INTEGER NOT NULL,
-          a_tokens INTEGER NOT NULL, b_tokens INTEGER NOT NULL, kind TEXT NOT NULL,
-          live INTEGER NOT NULL DEFAULT 1,
-          PRIMARY KEY (session_id, seq));
-      `)
-      db.prepare('INSERT INTO sessions (session_id, basis, synced_at) VALUES (?, ?, ?)').run('session-verify-1', 'ds-token', '2026-10-19 12:00:00')
-      const insert = db.prepare('INSERT INTO replaces (session_id, seq, a_tokens, b_tokens, kind) VALUES (?, ?, ?, ?, ?)')
-      insert.run('session-verify-1', 1, 400, 100, 'compress')
-      insert.run('session-verify-1', 2, 0, 50, 'recall')
-      db.close()
+  it('DRS 投影只读探针经 ./lite 公开 API 取数:有值如实、缺席 undefined 不冒充(T6.3)', () => {
+    // 目录解析仍是 DRSC 公开契约(env > 默认目录),CCI 不再自己拼路径。
+    expect(resolveDrsIndexDir({})).toContain('.dsh-reference-session-collector')
+    expect(resolveDrsIndexDir({ DSH_REFERENCE_SESSION_COLLECTOR_DIR: '/custom' })).toBe('/custom')
 
-      expect(resolveDrsIndexDir({})).toContain('.dsh-reference-session-collector')
-      expect(resolveDrsIndexDir({ DSH_REFERENCE_SESSION_COLLECTOR_DIR: '/custom' })).toBe('/custom')
-      expect(readDrsProjectionTotals({ sessionId: 'session-verify-1', indexDir })).toEqual({
-        grossSaved: 300, recallTokens: 50, net: 250, compressPairs: 1, recallPairs: 1, basis: 'ds-token', syncedAt: '2026-10-19 12:00:00',
-      })
-      // 会话未同步 → undefined;库缺席 → undefined;均不抛
-      expect(readDrsProjectionTotals({ sessionId: 'session-unknown', indexDir })).toBeUndefined()
-      expect(readDrsProjectionTotals({ sessionId: 'session-verify-1', indexDir: join(indexDir, 'absent') })).toBeUndefined()
-
-      // verify 报告带 drs 行;缺库时如实标注 unavailable
-      const home = tempDir('drs-report')
-      process.env['DSH_HOME'] = home
-      writeSessionDir(home, 'session-verify-1')
-      const withDrs = verifySessionSavings({ sessionId: 'session-verify-1' })
-      expect(withDrs.drs).toBeDefined()
-      expect(formatVerifyReport(withDrs).some(line => line.startsWith('drs(projection): gross='))).toBe(true)
-      process.env['DSH_REFERENCE_SESSION_COLLECTOR_DIR'] = join(tempDir('drs-absent'))
-      const withoutDrs = verifySessionSavings({ sessionId: 'session-verify-1' })
-      expect(withoutDrs.drs).toBeUndefined()
-      expect(formatVerifyReport(withoutDrs).some(line => line.includes('drs(projection): unavailable'))).toBe(true)
-      delete process.env['DSH_HOME']
-    } finally {
-      delete process.env['DSH_REFERENCE_SESSION_COLLECTOR_DIR']
+    const totals = {
+      grossSaved: 300, recallTokens: 50, net: 250, compressPairs: 1, recallPairs: 1,
+      basis: 'ds-token', syncedAt: '2026-10-19 12:00:00',
     }
+    liteMock.readProjectionTotals.mockImplementation((sessionId: string) => sessionId === 'session-verify-1' ? totals : undefined)
+    expect(readDrsProjectionTotals({ sessionId: 'session-verify-1', indexDir: '/tmp/drs' })).toEqual(totals)
+    expect(liteMock.readProjectionTotals).toHaveBeenCalledWith('session-verify-1', { indexDir: '/tmp/drs' })
+    expect(readDrsProjectionTotals({ sessionId: 'session-unknown', indexDir: '/tmp/drs' })).toBeUndefined()
+    expect(readDrsProjectionTotals({ sessionId: 'session-verify-1' })).toEqual(totals)
+    expect(liteMock.readProjectionTotals).toHaveBeenLastCalledWith('session-verify-1', {})
+
+    // verify 报告带 drs 行;缺库(公开 API 返回 undefined)时如实标注 unavailable
+    const home = tempDir('drs-report')
+    process.env['DSH_HOME'] = home
+    writeSessionDir(home, 'session-verify-1')
+    const withDrs = verifySessionSavings({ sessionId: 'session-verify-1' })
+    expect(withDrs.drs).toEqual(totals)
+    expect(formatVerifyReport(withDrs).some(line => line.startsWith('drs(projection): gross='))).toBe(true)
+    liteMock.readProjectionTotals.mockReturnValue(undefined)
+    const withoutDrs = verifySessionSavings({ sessionId: 'session-verify-1' })
+    expect(withoutDrs.drs).toBeUndefined()
+    expect(formatVerifyReport(withoutDrs).some(line => line.includes('drs(projection): unavailable'))).toBe(true)
+    delete process.env['DSH_HOME']
   })
 
-  it('DRS 为主源:turn/step 结构与 token 量从投影直取,无 jsonl 也出公式(T6 深接)', () => {
-    const indexDir = tempDir('drs-index')
+  it('DRS 为主源:turn/step 结构与 token 量来自公开索引,无 jsonl 也出公式(T6 深接)', () => {
+    liteMock.readSessionIndex.mockReturnValue({
+      sessionId: 'session-drs-1',
+      basis: 'ds-token',
+      syncedAt: '2026-10-20 01:00:00',
+      maxSeq: 9,
+      turnCount: 2,
+      segments: 3,
+      turns: [
+        { turn: 1, steps: 2, tokens: 600, segments: 2 },
+        { turn: 2, steps: 1, tokens: 100, segments: 1 },
+      ],
+      pairs: [
+        { seq: 3, startSeq: 1, endSeq: 2, aTokens: 600, bTokens: 120, kind: 'compress', turn: 1, step: 3, live: 1 },
+        { seq: 6, startSeq: 5, endSeq: 5, aTokens: 0, bTokens: 100, kind: 'recall', turn: 2, step: 1, live: 1 },
+      ],
+    })
     const home = tempDir('drs-index-home')
     process.env['DSH_HOME'] = home
-    process.env['DSH_REFERENCE_SESSION_COLLECTOR_DIR'] = indexDir
     try {
-      // 最小 projection.db:2 turn / 3 step,一压缩对 + 一召回对
-      const db = new DatabaseSync(join(indexDir, 'projection.db'))
-      db.exec(`
-        CREATE TABLE sessions (session_id TEXT PRIMARY KEY, basis TEXT NOT NULL DEFAULT 'chars/4', synced_at TEXT NOT NULL DEFAULT '', max_seq INTEGER NOT NULL DEFAULT -1, turn_count INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE segments (session_id TEXT NOT NULL, seq INTEGER NOT NULL, turn INTEGER NOT NULL DEFAULT 0, step INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (session_id, seq));
-        CREATE TABLE replaces (session_id TEXT NOT NULL, seq INTEGER NOT NULL, start_seq INTEGER NOT NULL, end_seq INTEGER NOT NULL, a_tokens INTEGER NOT NULL, b_tokens INTEGER NOT NULL, kind TEXT NOT NULL, turn INTEGER NOT NULL DEFAULT 0, step INTEGER NOT NULL DEFAULT 0, live INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (session_id, seq));
-      `)
-      db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?)').run('session-drs-1', 'ds-token', '2026-10-20 01:00:00', 9, 2)
-      const seg = db.prepare('INSERT INTO segments (session_id, seq, turn, step, tokens) VALUES (?, ?, ?, ?, ?)')
-      seg.run('session-drs-1', 1, 1, 1, 200)
-      seg.run('session-drs-1', 2, 1, 2, 400)
-      seg.run('session-drs-1', 5, 2, 1, 100)
-      const rep = db.prepare('INSERT INTO replaces (session_id, seq, start_seq, end_seq, a_tokens, b_tokens, kind, turn, step) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      rep.run('session-drs-1', 3, 1, 2, 600, 120, 'compress', 1, 3)
-      rep.run('session-drs-1', 6, 5, 5, 0, 100, 'recall', 2, 1)
-      db.close()
-
       const report = verifySessionSavings({ sessionId: 'session-drs-1' })
+      expect(liteMock.readSessionIndex).toHaveBeenCalledWith('session-drs-1', {})
       expect(report.indexSource).toBe('drs')
       expect(report.turns).toBe(2)
       expect(report.indexedEvents).toBe(3)
@@ -220,7 +221,24 @@ describe('savings-verify(/ccip verify 验算核心)', () => {
       expect(lines.some(line => line.startsWith('drs turns: t1·600tk·2s'))).toBe(true)
     } finally {
       delete process.env['DSH_HOME']
-      delete process.env['DSH_REFERENCE_SESSION_COLLECTOR_DIR']
     }
+  })
+
+  it('源码不再直读投影库:无 node:sqlite / projection.db 引用', () => {
+    const source = readFileSync(new URL('../../src/runtime/savings-verify.ts', import.meta.url), 'utf8')
+    expect(source).not.toContain('node:sqlite')
+    expect(source).not.toContain('projection.db')
+    expect(source).toContain("from 'dsh-reference-session-collector/lite'")
+  })
+
+  it('公开 API 退化:readSessionIndex 返回 undefined 时回落 jsonl 兜底', () => {
+    liteMock.readSessionIndex.mockReturnValue(undefined)
+    const home = tempDir('fallback')
+    process.env['DSH_HOME'] = home
+    writeSessionDir(home, 'session-fallback')
+    const report = verifySessionSavings({ sessionId: 'session-fallback' })
+    expect(report.indexSource).toBe('jsonl')
+    expect(report.formulaGross).toBe(150)
+    delete process.env['DSH_HOME']
   })
 })

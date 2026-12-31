@@ -12,7 +12,7 @@ import {
   mergeCompositionByComponent,
   type AgentDefaultModelLike,
 } from './runtime/monitor.ts'
-import { readDrsSessionIndex } from './runtime/savings-verify.ts'
+import { readSessionIndex, type SessionIndex } from 'dsh-reference-session-collector/lite'
 import { decodeSedimentSettings, type ContextCompressionSettings } from './profiles.ts'
 import type { CompressionProfile } from './runtime/types.ts'
 import { leanActive, resolveLeanView, setGlobalLeanView } from './runtime/lean/active.ts'
@@ -621,7 +621,15 @@ function monitorStatsBlock(viewSessionId?: string): Record<string, unknown> {
   // 仅压缩对,不含回吐;抵消=Σb 仅召回对;净=毛−抵消)。投影缺席/未同步该会话
   // = 不下发三值(浮窗显示「–」),绝不以 claims/live 账本冒充第二来源;长度
   // 新鲜度由 DRS 的 interval 同步负责(DRS 自己保证尽量跟上 jsonl)。
-  const drsIndex = currentSessionId === undefined ? undefined : readDrsSessionIndex({ sessionId: currentSessionId })
+  let drsIndex: SessionIndex | undefined
+  if (currentSessionId !== undefined) {
+    try {
+      // 公开只读 API(./lite)：侧车缺席/未同步/坏表/读失败一律降级省略 totals，不拖垮 monitor 路由。
+      drsIndex = readSessionIndex(currentSessionId)
+    } catch {
+      drsIndex = undefined
+    }
+  }
   const drsFragment = drsIndex === undefined ? undefined : drsTotalsFragment(drsIndex)
   const sessionTotals = drsFragment?.sessionTotals
   const lastDelta = drsFragment?.lastDelta
