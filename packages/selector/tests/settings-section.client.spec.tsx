@@ -85,4 +85,20 @@ describe('settings section orchestration', () => {
     // sediment.mode = llm-first and foldMode is absent in the fixture.
     expect(screen.getByText(new RegExp('statusHeader.routePending'))).not.toBeNull()
   })
+
+  it('renders the star invitation row inside the active settings section', () => {
+    render(<SettingsCompressionProfileControls {...(stubProps() as unknown as CompressionProfileSelectorProps)} />)
+    const foot = document.querySelector('.dsh-star-foot')
+    expect(foot).not.toBeNull()
+    // The row is mounted through a ref (plain DOM), not React children.
+    const star = foot!.querySelector<HTMLAnchorElement>('a.dsh-star-btn')
+    expect(star?.getAttribute('href')).toBe('https://github.com/drscrewdriver/dsh-context-compression-improved')
+    expect(foot!.textContent).toContain('GitHub')
+    expect(foot!.querySelector('a[href$="/issues/new"]')).not.toBeNull()
+    const support = foot!.querySelector<HTMLButtonElement>('button.dsh-star-support')
+    expect(support).not.toBeNull()
+    fireEvent.click(support!)
+    expect(localStorage.getItem('dsh.star.context-compression.v4.supported')).toBe('1')
+    expect(document.querySelector('.dsh-star-foot-collapsed')).not.toBeNull()
+  })
 })

@@ -1,6 +1,6 @@
 # @bdd-source: packages/selector/src/client/decode.ts
 # @bdd-anchor: decodeSettings
-# @bdd-hash: a0bdee4f5361
+# @bdd-hash: 71ea73ccfdd7
 
 Feature: client/decode
   作为本仓维护者

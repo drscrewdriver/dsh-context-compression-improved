@@ -1058,8 +1058,7 @@ const DEFAULT_CONTEXT_COMPRESSION_SETTINGS = {
 */
 function parseContextCompressionSettings(value) {
 	if (!isPlainRecord(value)) throw new TypeError("Context-compression settings must be a plain object");
-	const keys = Object.keys(value);
-	if (keys.length === 0 || !keys.includes("profile") || !keys.includes("custom")) throw new TypeError("Context-compression settings document is missing its complete shape");
+	if (!Object.keys(value).includes("profile")) throw new TypeError("Context-compression settings document is missing its complete shape");
 	return ContextCompressionSettingsSchema(value);
 }
 /** Settings schema used by the user-facing profile selector. */
