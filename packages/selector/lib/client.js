@@ -3841,7 +3841,7 @@ window.__ModuleLoader__.load({
 			line1.className = "dsh-star-foot-line";
 			const ver = d.createElement("span");
 			ver.className = "dsh-star-ver";
-			ver.textContent = "v0.27.4";
+			ver.textContent = "v0.28.0";
 			line1.appendChild(ver);
 			line1.appendChild(footDot(d));
 			line1.appendChild(footItem(d, "span", copy.ask));
