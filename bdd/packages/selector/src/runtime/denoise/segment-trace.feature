@@ -5,7 +5,7 @@
 # @bdd-anchor: SegmentTraceDraft
 # @bdd-anchor: MAX_SEGMENT_LINES_PER_SESSION
 # @bdd-anchor: segmentTracePath
-# @bdd-hash: bcfc77187ce1
+# @bdd-hash: 670334d8aac1
 
 Feature: runtime/denoise/segment-trace
   作为本仓维护者

@@ -1,13 +1,12 @@
 import { $ as DedupeTable, A as SideChannel, At as resolveOfficialDeepSeekPrice, B as claimOffset, C as dedupeSameTurn, D as FoldRouter, Dt as DEEPSEEK_OFFICIAL_PRICE_CATALOG_VERSION, Et as setSedimentObservation, G as scheduleUsageFlush, H as flushUsageOnDispose, K as setStatsLivePathBusy, O as buildFoldPrompt, Ot as decimalRateNanoUnits, P as kickStatsBackfillOnDispose, Q as projectSessionSavings, S as scheduleTurnDigest, T as atomicUnits, Tt as observeContextUsage, W as reclaimFromTailTrim, _ as releaseLeanSurface, _t as countExactCanonicalTextFields, at as countToolContent, bt as deepSeekV4TokenizerForModel, ct as onlyTextBlock, d as getAdvisorState, dt as recoveryMarker, et as dedupeHash, f as invalidateOnTaskChange, ft as sameProviderMeasurementKey, gt as countOmittedLines, h as installLeanSurface, ht as CAPACITY_PRESSURE_RATIO, i as countSedimentCuts, it as officialRequestUsage, jt as getSavingsLedger, k as foldTier, kt as priceOfficialDeepSeekUsage, lt as onlyTextBlocks, m as recordScore, mt as unavailableCount, nt as flattenPlainText, o as bumpSegmentCounter, ot as emptyResult, p as recordRecertified, pt as summarize, r as appendCut, rt as measureForCompaction, s as clearSegmentCounters, st as nativePruneContent, t as appendTurnTailDecision, tt as dedupePlaceholder, u as sampleIntegralBoundary, ut as pressureCost, v as buildDigestAsk, x as releaseSessionDigests, z as claimFromLand } from "./turntail-index.js";
 import { c as RUNTIME_TOOL_NAMES, d as sessionEvents, l as withPtcNote, n as viewToolResult, s as PTC_BINDING_NOTE, t as compressionMessageSource, u as eventBySeq } from "./tool-result.js";
-import { $ as shallowFingerprint, A as collectTurnMessages, At as resolveConfig, B as hasRichContentBlocks, Dt as isCompressionProfile, Et as codePointLength, Ft as assertNever, G as isWriteToolName, I as projectNoiseEvents, It as deepFreeze, J as buildShallowFooter, Lt as COMPRESSION_PROFILES, Mt as CustomCompressionPolicySchema, N as collectNoise, Nt as DEFAULT_CUSTOM_COMPRESSION_POLICY, O as takeoverConfigFromSettings, Ot as isValidAutoCompactThresholdPercent, Pt as resolveCustomPolicy, Q as renderCheckpointLine, R as supersededReadRule, St as PRUNE_MARKER, Tt as charsToTokens, U as visibleTextOf, V as richBlockFactsOf, X as evaluateDiscardGuard, Y as classifyShallowSample, Z as normalizeToolPath, _t as AUTO_COMPACT_THRESHOLD_LIMITS, bt as DEFAULTS, c as isDigestPaused, ct as buildTurnCard, d as noteSessionDigestConfig, et as historicalPlaceholder, f as noteSessionSediment, ht as resolveLeanView, it as verifyReduction, jt as resolvePolicy, kt as parseContextCompressionSettings, lt as estimateTokens, mt as releaseSessionLeanView, nt as normalizeTerminalText, o as digestConfigFromSettings, p as noteSessionTakeoverConfig, pt as noteSessionLeanView, q as skeletonFromRead, r as estimateTextTokens, rt as reduceFreshToolResult, st as mergeExtraPatterns, tt as looksLikeDocument, v as releaseSessionDigestConfig, vt as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, wt as charsForTokens, y as releaseSessionTakeoverConfig, yt as ContextCompressionSettingsSchema, z as computeTurnDelta } from "./types.js";
+import { $ as shallowFingerprint, A as collectTurnMessages, At as codePointLength, B as hasRichContentBlocks, Bt as deepFreeze, Ct as ContextCompressionSettingsSchema, Et as PRUNE_MARKER, Ft as resolvePolicy, G as isWriteToolName, I as projectNoiseEvents, It as CustomCompressionPolicySchema, J as buildShallowFooter, Lt as DEFAULT_CUSTOM_COMPRESSION_POLICY, Mt as isValidAutoCompactThresholdPercent, N as collectNoise, Nt as parseContextCompressionSettings, O as takeoverConfigFromSettings, Ot as charsForTokens, Pt as resolveConfig, Q as renderCheckpointLine, R as supersededReadRule, Rt as resolveCustomPolicy, St as CONTEXT_COMPRESSION_SETTINGS_NAMESPACE, U as visibleTextOf, V as richBlockFactsOf, Vt as COMPRESSION_PROFILES, X as evaluateDiscardGuard, Y as classifyShallowSample, Z as normalizeToolPath, _t as DATA_DIR_NAME, c as isDigestPaused, ct as buildTurnCard, d as noteSessionDigestConfig, et as historicalPlaceholder, f as noteSessionSediment, ht as resolveLeanView, it as verifyReduction, jt as isCompressionProfile, kt as charsToTokens, lt as estimateTokens, mt as releaseSessionLeanView, nt as normalizeTerminalText, o as digestConfigFromSettings, p as noteSessionTakeoverConfig, pt as noteSessionLeanView, q as skeletonFromRead, r as estimateTextTokens, rt as reduceFreshToolResult, st as mergeExtraPatterns, tt as looksLikeDocument, v as releaseSessionDigestConfig, vt as compressionReader, wt as DEFAULTS, xt as AUTO_COMPACT_THRESHOLD_LIMITS, y as releaseSessionTakeoverConfig, yt as ensureCompressionDataDir, z as computeTurnDelta, zt as assertNever } from "./types.js";
 import { a as validatePublishedTailTrim, i as tailTrimStub, n as tailTrimMessage, o as createUserMessage, r as tailTrimRef, s as freezeMessage, t as parseTailTrimRef } from "./tail-trim.js";
 import { _ as planTurnSpan, a as landTurnTail, c as resolveTurnTailMode, d as turnCardHead, f as passesRewriteGuard, g as resolveTrueSpan, h as publishTextOverSpan, i as planBreakpoints, l as turnTailExecutorActive, m as publishSettledCard, n as sanitizeAuditMessage, o as planAndPublishTurnTail, p as projectSurfaceEvent, s as planTurnTail, t as emitCompressionAudit, u as buildTurnTailCard, v as triageSpanBlocks } from "./audit.js";
 import { n as resolveFoldChannel } from "./fold-route.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import path, { dirname, join, relative, sep } from "node:path";
 import * as dshSessionNamespace from "@deepseek-ai/dsh-session";
 import fs, { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
@@ -2308,8 +2307,7 @@ var SegmentDenoiser = class {
 };
 /** Storage directory resolver (lazy, creates if missing). */
 function getStagingDir() {
-	const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || "", ".dsh");
-	return join(dshHome, "storages", "dsh-context-compression");
+	return ensureCompressionDataDir();
 }
 /** Absolute path of one session's segment trace. */
 function segmentTracePath(sessionId) {
@@ -4430,15 +4428,17 @@ function segmentPreStepAllowed(input) {
 *
 * @module runtime/breakpoint/disk-cache
 */
-/** Resolve the DSH home the same way the rest of the plugin does. */
-function segmentDshHome() {
-	const override = process.env.DSH_HOME;
-	return override !== void 0 && override !== "" ? override : join(homedir(), ".dsh");
+function segmentFileName(sessionId) {
+	return `segments-${sessionId.replace(/\.{2,}/gu, "_").replace(/[^A-Za-z0-9._-]/gu, "_")}.jsonl`;
 }
-/** Absolute JSONL path for one session's segment drafts. */
-function segmentStorePath(sessionId, home = segmentDshHome()) {
-	const safe = sessionId.replace(/\.{2,}/gu, "_").replace(/[^A-Za-z0-9._-]/gu, "_");
-	return join(home, "storages", "dsh-context-compression", `segments-${safe}.jsonl`);
+/**
+* Absolute JSONL path for one session's segment drafts. Without an explicit
+* DSH home override the plugin data directory (including one-time legacy
+* migration) is used; a custom home maps to `<home>/dsh-context-compression/...`.
+*/
+function segmentStorePath(sessionId, home) {
+	const file = segmentFileName(sessionId);
+	return home === void 0 ? join(ensureCompressionDataDir(), file) : join(home, DATA_DIR_NAME, file);
 }
 /** Persist one draft; failures are swallowed (the mirror is an optimisation). */
 function appendDraftToDisk(draft, home) {
@@ -4494,7 +4494,7 @@ function parseDraftLine(line) {
 */
 function readDraftsFromDisk(sessionId, now, ttlMs, home) {
 	try {
-		const path = segmentStorePath(sessionId, home);
+		const path = home === void 0 ? compressionReader(segmentFileName(sessionId)) : segmentStorePath(sessionId, home);
 		if (!existsSync(path)) return [];
 		const raw = readFileSync(path, "utf8");
 		const byRange = /* @__PURE__ */ new Map();

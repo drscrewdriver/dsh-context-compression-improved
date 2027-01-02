@@ -114,7 +114,7 @@ describe('restart recovery (S4)', () => {
     appendDraftToDisk(draft({ sessionId: 'sid-other', startSeq: 20, endSeq: 21 }), home)
     // Corrupt rows are APPENDED to the restart session's own file: a damaged
     // tail must cost the rows it touches, never the whole mirror.
-    const path = join(home, 'storages', 'dsh-context-compression', 'segments-sid-restart.jsonl')
+    const path = join(home, 'dsh-context-compression', 'segments-sid-restart.jsonl')
     const valid = JSON.stringify(draft())
     writeFileSync(path, `${valid}\nnot-json\n${JSON.stringify(draft({ text: '' }))}\n`, 'utf8')
     const rows = readDraftsFromDisk('sid-restart', 1_200, 500, home)

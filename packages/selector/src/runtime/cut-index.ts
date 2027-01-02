@@ -3,7 +3,7 @@
  *
  * Plan: cci-longterm-refactor v0.13.3
  *
- * Appends one JSON line per published cut to ~/.dsh/storages/dsh-context-compression/cuts-<sessionId>.jsonl.
+ * Appends one JSON line per published cut to <dshHome>/dsh-context-compression/cuts-<sessionId>.jsonl.
  * Provides O(1) audit history without storing original content — only metadata.
  *
  * Fire-and-forget: write failure warns but never blocks the cut.
@@ -12,6 +12,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { compressionReader, ensureCompressionDataDir } from './data-dir.ts'
 
 /** Strategy classification for the panel's four-knife badges. */
 export type CutStrategy = 'small-knife' | 'big-knife' | 'card-merge' | 'skeleton'
@@ -47,8 +48,7 @@ const MAX_LINES_PER_SESSION = 2000
 
 /** Storage directory resolver (lazy, creates if missing). */
 function getStagingDir(): string {
-  const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || '', '.dsh')
-  return join(dshHome, 'storages', 'dsh-context-compression')
+  return ensureCompressionDataDir()
 }
 
 function cutsFilePath(sessionId: string): string {
@@ -78,7 +78,7 @@ export function appendCut(entry: CutEntry): void {
  * Read cut entries for a session (most recent first, up to limit).
  */
 export function readCuts(sessionId: string, opts?: { limit?: number; strategy?: CutStrategy }): CutEntry[] {
-  const filePath = cutsFilePath(sessionId)
+  const filePath = compressionReader(`cuts-${sessionId}.jsonl`)
   if (!existsSync(filePath)) return []
   try {
     const lines = readFileSync(filePath, 'utf8').split('\n').filter(Boolean)

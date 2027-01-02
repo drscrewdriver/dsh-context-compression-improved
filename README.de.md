@@ -62,7 +62,7 @@ Fällt eine Vorbedingung aus, fehlt der Abschnitt schlicht und Karte wie Prompt 
 
 ### Sediment-Verfolgungsprotokolle
 
-Beide JSONL-Dateien liegen unter `~/.dsh/storages/dsh-context-compression/` und sind **inhaltsfrei**: nur Aufzählungen, Anzahlen, Längen und Dauern — nie der Zusammenfassungstext, Dateiinhalte oder Board-Titel. Ein Schreibfehler warnt und blockiert die Komprimierung niemals; die Datei zu löschen setzt zurück.
+Beide JSONL-Dateien liegen unter `~/.dsh/dsh-context-compression/` und sind **inhaltsfrei**: nur Aufzählungen, Anzahlen, Längen und Dauern — nie der Zusammenfassungstext, Dateiinhalte oder Board-Titel. Ein Schreibfehler warnt und blockiert die Komprimierung niemals; die Datei zu löschen setzt zurück.
 
 `turntail-<sessionId>.jsonl` (eine Zeile pro Turn, Obergrenze 2000) erhält zwei optionale Felder; ältere Zeilen parsen weiterhin:
 
@@ -91,11 +91,11 @@ Für die Schlussfolgerung statt der Zeilen fügt `summarizeQuality(sessionId, { 
 
 ```bash
 # warum dieser Turn keine Karte erzeugte
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # Endzustand-Mischung: steigendes foreign-echo heißt, das Modell kopiert das Board; steigendes negative-missing heißt, die Fold-Route ist schwach
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # wie oft das Board tatsächlich nutzbar war
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 Gemessene Größe (100 Turns × 4 Segmente pro Turn): `segments-*.jsonl` = 400 Zeilen / 136 KiB (≈347 B pro Zeile) und `turntail-*.jsonl` = 100 Zeilen / 49 KiB (≈499 B pro Zeile) — zusammen ≈184 KiB. Die zwei Obergrenzen binden den schlimmsten Fall: ein voller Segment-Log mit 4000 Zeilen ist ≈1.36 MiB, bevor er auf die neuere Hälfte beschnitten wird, und 2000 Turn-Zeilen sind ≈1 MiB. Die Dateien tragen nur Metadaten; zum Zurücksetzen einfach löschen.

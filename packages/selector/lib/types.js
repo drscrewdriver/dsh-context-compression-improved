@@ -2,7 +2,7 @@ import { c as RUNTIME_TOOL_NAMES, o as CODE_MODE_OMNIBUS_TOOL_NAMES } from "./to
 import { g as migrateLegacyIntentSummary } from "./profiles.js";
 import z from "@deepseek-ai/schemastery";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 //#region src/runtime/types.ts
@@ -1492,6 +1492,74 @@ function assertPositiveInteger(name, value) {
 }
 function assertNonNegativeInteger(name, value) {
 	if (!Number.isSafeInteger(value) || value < 0) throw new Error(`ToolResultPruneConfig: ${name} (${String(value)}) must be a non-negative safe integer`);
+}
+//#endregion
+//#region src/runtime/data-dir.ts
+/**
+* Single source of truth for plugin-owned storage paths.
+*
+* Earlier builds wrote under the reserved `$DSH_HOME/storages/dsh-context-compression`
+* tree; current builds use `$DSH_HOME/dsh-context-compression`. On first access an
+* existing legacy tree is moved atomically into the new root (rename; EXDEV copies
+* through a staging directory, then drops the legacy tree) and a marker file
+* `.migrated-from-storages` is written. When the move cannot complete, read helpers
+* still consult the legacy root so nothing becomes invisible.
+*/
+const DATA_DIR_NAME = "dsh-context-compression";
+/** Resolve DSH home: a non-empty trimmed DSH_HOME wins, otherwise ~/.dsh. */
+function resolveCompressionDshHome(env = process.env) {
+	const fromEnv = env.DSH_HOME;
+	if (typeof fromEnv === "string" && fromEnv.trim() !== "") return fromEnv;
+	return join(homedir(), ".dsh");
+}
+/** Legacy reserved-tree data directory (read-only fallback after migration). */
+function legacyCompressionDataDir(env = process.env) {
+	return join(resolveCompressionDshHome(env), "storages", DATA_DIR_NAME);
+}
+function migrateLegacyDataDir(next, legacy) {
+	if (existsSync(next) || !existsSync(legacy)) return;
+	try {
+		mkdirSync(dirname(next), { recursive: true });
+		try {
+			renameSync(legacy, next);
+		} catch (error) {
+			if (error.code !== "EXDEV") throw error;
+			const staging = `${next}.migrating-${process.pid}`;
+			rmSync(staging, {
+				recursive: true,
+				force: true
+			});
+			cpSync(legacy, staging, { recursive: true });
+			renameSync(staging, next);
+			rmSync(legacy, {
+				recursive: true,
+				force: true
+			});
+		}
+		writeFileSync(join(next, ".migrated-from-storages"), `${legacy}\n`, "utf8");
+	} catch (error) {
+		console.warn("[cci-data-dir] legacy storages migration failed; keeping the legacy tree readable:", error instanceof Error ? error.message : String(error));
+	}
+}
+/**
+* Ensure and return the plugin data directory. On first access an existing
+* legacy `storages/dsh-context-compression` tree is moved into the new root.
+*/
+function ensureCompressionDataDirFor(dshHome) {
+	const next = join(dshHome, DATA_DIR_NAME);
+	migrateLegacyDataDir(next, join(dshHome, "storages", DATA_DIR_NAME));
+	return next;
+}
+/** Ensure the plugin data directory for the process DSH home / DSH_HOME. */
+function ensureCompressionDataDir() {
+	return ensureCompressionDataDirFor(resolveCompressionDshHome());
+}
+/** Read a file from the new root, falling back to the legacy tree while migration is pending. */
+function compressionReader(fileName) {
+	const next = join(ensureCompressionDataDir(), fileName);
+	if (existsSync(next)) return next;
+	const legacy = join(legacyCompressionDataDir(), fileName);
+	return existsSync(legacy) ? legacy : next;
 }
 //#endregion
 //#region src/runtime/lean/active.ts
@@ -4714,15 +4782,10 @@ function takeDigestForceLive(sessionId) {
 */
 /** Row cap per session file; the newest rows win. */
 const DIGEST_STORE_MAX_LINES = 2e3;
-/** Resolve the DSH home the same way the rest of the plugin does. */
-function dshHome() {
-	const override = process.env.DSH_HOME;
-	return override !== void 0 && override !== "" ? override : join(homedir(), ".dsh");
-}
 /** Absolute JSONL path for one session's digests. */
 function digestStorePath(sessionId) {
 	const safe = sessionId.replace(/\.{2,}/gu, "_").replace(/[^A-Za-z0-9._-]/gu, "_");
-	return join(dshHome(), "storages", "dsh-context-compression", `digests-${safe}.jsonl`);
+	return join(ensureCompressionDataDir(), `digests-${safe}.jsonl`);
 }
 function parseLine(line) {
 	if (line.trim() === "") return void 0;
@@ -4931,4 +4994,4 @@ function digestKey(messageIds, version = 1) {
 	return `v${String(version)}:${createHash("sha256").update(messageIds.join(",")).digest("hex")}`;
 }
 //#endregion
-export { shallowFingerprint as $, collectTurnMessages as A, resolveConfig as At, hasRichContentBlocks as B, setGlobalDigestConfig as C, TAKEOVER_DEFAULTS as Ct, takeoverConfigFor as D, isCompressionProfile as Dt, takeDigestForceLive as E, codePointLength as Et, progressNoticeRule as F, assertNever as Ft, isWriteToolName as G, verbatimFailureLines as H, projectNoiseEvents as I, deepFreeze as It, buildShallowFooter as J, manifestFromCall as K, runtimeContextRule as L, COMPRESSION_PROFILES as Lt, classifyToolResult as M, CustomCompressionPolicySchema as Mt, collectNoise as N, DEFAULT_CUSTOM_COMPRESSION_POLICY as Nt, takeoverConfigFromSettings as O, isValidAutoCompactThresholdPercent as Ot, progressBoardRule as P, resolveCustomPolicy as Pt, renderCheckpointLine as Q, supersededReadRule as R, setDigestPaused as S, PRUNE_MARKER as St, setGlobalTakeoverConfig as T, charsToTokens as Tt, visibleTextOf as U, richBlockFactsOf as V, isReadToolName as W, evaluateDiscardGuard as X, classifyShallowSample as Y, normalizeToolPath as Z, recordLastCompaction as _, AUTO_COMPACT_THRESHOLD_LIMITS as _t, digestConfigFor as a, blockFailureVerdict as at, sessionSedimentFor as b, DEFAULTS as bt, isDigestPaused as c, buildTurnCard as ct, noteSessionDigestConfig as d, leanActive as dt, historicalPlaceholder as et, noteSessionSediment as f, leanViewFor as ft, recordLastBand as g, setGlobalLeanView as gt, profileForSession as h, resolveLeanView as ht, digestStoreFor as i, verifyReduction as it, projectContentText as j, resolvePolicy as jt, takeoverRunState as k, parseContextCompressionSettings as kt, lastBandFor as l, estimateTokens as lt, noteTakeoverRun as m, releaseSessionLeanView as mt, digestMessagesTokens as n, normalizeTerminalText as nt, digestConfigFromSettings as o, linePool as ot, noteSessionTakeoverConfig as p, noteSessionLeanView as pt, skeletonFromRead as q, estimateTextTokens as r, reduceFreshToolResult as rt, isDigestForceLive as s, mergeExtraPatterns as st, digestKey as t, looksLikeDocument as tt, lastCompactionFor as u, renderTurnCard as ut, releaseSessionDigestConfig as v, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as vt, setGlobalProfile as w, charsForTokens as wt, setDigestForceLive as x, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as xt, releaseSessionTakeoverConfig as y, ContextCompressionSettingsSchema as yt, computeTurnDelta as z };
+export { shallowFingerprint as $, collectTurnMessages as A, codePointLength as At, hasRichContentBlocks as B, deepFreeze as Bt, setGlobalDigestConfig as C, ContextCompressionSettingsSchema as Ct, takeoverConfigFor as D, TAKEOVER_DEFAULTS as Dt, takeDigestForceLive as E, PRUNE_MARKER as Et, progressNoticeRule as F, resolvePolicy as Ft, isWriteToolName as G, verbatimFailureLines as H, projectNoiseEvents as I, CustomCompressionPolicySchema as It, buildShallowFooter as J, manifestFromCall as K, runtimeContextRule as L, DEFAULT_CUSTOM_COMPRESSION_POLICY as Lt, classifyToolResult as M, isValidAutoCompactThresholdPercent as Mt, collectNoise as N, parseContextCompressionSettings as Nt, takeoverConfigFromSettings as O, charsForTokens as Ot, progressBoardRule as P, resolveConfig as Pt, renderCheckpointLine as Q, supersededReadRule as R, resolveCustomPolicy as Rt, setDigestPaused as S, CONTEXT_COMPRESSION_SETTINGS_NAMESPACE as St, setGlobalTakeoverConfig as T, DEFAULT_CONTEXT_COMPRESSION_SETTINGS as Tt, visibleTextOf as U, richBlockFactsOf as V, COMPRESSION_PROFILES as Vt, isReadToolName as W, evaluateDiscardGuard as X, classifyShallowSample as Y, normalizeToolPath as Z, recordLastCompaction as _, DATA_DIR_NAME as _t, digestConfigFor as a, blockFailureVerdict as at, sessionSedimentFor as b, ensureCompressionDataDirFor as bt, isDigestPaused as c, buildTurnCard as ct, noteSessionDigestConfig as d, leanActive as dt, historicalPlaceholder as et, noteSessionSediment as f, leanViewFor as ft, recordLastBand as g, setGlobalLeanView as gt, profileForSession as h, resolveLeanView as ht, digestStoreFor as i, verifyReduction as it, projectContentText as j, isCompressionProfile as jt, takeoverRunState as k, charsToTokens as kt, lastBandFor as l, estimateTokens as lt, noteTakeoverRun as m, releaseSessionLeanView as mt, digestMessagesTokens as n, normalizeTerminalText as nt, digestConfigFromSettings as o, linePool as ot, noteSessionTakeoverConfig as p, noteSessionLeanView as pt, skeletonFromRead as q, estimateTextTokens as r, reduceFreshToolResult as rt, isDigestForceLive as s, mergeExtraPatterns as st, digestKey as t, looksLikeDocument as tt, lastCompactionFor as u, renderTurnCard as ut, releaseSessionDigestConfig as v, compressionReader as vt, setGlobalProfile as w, DEFAULTS as wt, setDigestForceLive as x, AUTO_COMPACT_THRESHOLD_LIMITS as xt, releaseSessionTakeoverConfig as y, ensureCompressionDataDir as yt, computeTurnDelta as z, assertNever as zt };

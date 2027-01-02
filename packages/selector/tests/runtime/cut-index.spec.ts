@@ -101,7 +101,7 @@ describe('countSedimentCuts: disk is the panel counter source of truth', () => {
 
   it('skips malformed lines instead of throwing', () => {
     const sid = 'count-sediment-malformed'
-    const dir = join(testDir, 'storages', 'dsh-context-compression')
+    const dir = join(testDir, 'dsh-context-compression')
     mkdirSync(dir, { recursive: true })
     const valid = JSON.stringify(makeEntry({ sessionId: sid, component: 'sediment' }))
     writeFileSync(join(dir, `cuts-${sid}.jsonl`), [valid, '{not-json', '', valid].join('\n') + '\n', 'utf8')

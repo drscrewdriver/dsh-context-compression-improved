@@ -80,7 +80,7 @@ Besides the master switch `sediment.enabled`, turn-tail compression takes five f
 
 **Only naturally-ended turns sediment**: turn-tail sedimentation (A turn card + B cross-turn noise fold) runs only when `turn/end.reason.kind === 'completed'`. Manual stops, dsh-input-traffic / session-guard forced stops (both log `aborted(user)`), `aborted`, `error`, `max-tokens`, `interrupted`, `forked`, `blocked`, and turns with a missing/unknown reason are **skipped entirely** — no surface write, the tail keeps its original text. Every skip still leaves one decision-index record (`reason='non-completed-turn'` plus `turnEndReason`, e.g. `aborted(user)`), so "why did nothing happen this turn" stays answerable.
 
-Per-seam decisions (landed / skipped + reason + span + tokens before/after + noise stats) are appended to `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`, and served by `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`.
+Per-seam decisions (landed / skipped + reason + span + tokens before/after + noise stats) are appended to `~/.dsh/dsh-context-compression/turntail-<sessionId>.jsonl`, and served by `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`.
 
 ## Snapshot fold (superseded runtime-context)
 
@@ -181,7 +181,7 @@ Savings are reported in three distinct semantics — never merged:
 - **Cumulative (across N calls)** — the stock sampled at every request boundary and summed; answers "how much was saved historically" and survives host restarts.
 - **Money saved** — cumulative weighted by cache hit/miss at official list prices (deepseek-official official routes only; other routes show the token figure).
 
-Stats persist in SQLite (`~/.dsh/storages/dsh-context-compression/stats.sqlite`) across host restarts; a missing driver or write failure degrades visibly (panel badge, in-memory fallback). Historical sessions are backfilled from on-disk behavior records (host `sessionQuery` service preferred, read-only session-log parsing as fallback — session files are never written). Records contain counts, sequence numbers, session identifiers, and enum component names only; original text and free-form text never enter the database. Delete the file to reset stats completely.
+Stats persist in SQLite (`~/.dsh/dsh-context-compression/stats.sqlite`) across host restarts; a missing driver or write failure degrades visibly (panel badge, in-memory fallback). Historical sessions are backfilled from on-disk behavior records (host `sessionQuery` service preferred, read-only session-log parsing as fallback — session files are never written). Records contain counts, sequence numbers, session identifiers, and enum component names only; original text and free-form text never enter the database. Delete the file to reset stats completely.
 
 The `/ccip` command drives the panel in real time: `rows stock|total|money on|off`, `mode compact|full`, `session <id|latest|off>`, `flush`, `backfill pause|resume|status`.
 
@@ -204,7 +204,7 @@ Providers that registered the service as a **factory** instead of the object (`d
 
 ### Sediment trace logs
 
-Both JSONL files live under `~/.dsh/storages/dsh-context-compression/` and are **content-free**: enums, counts, lengths and durations only — never the summary text, file contents or board titles. A write failure warns and never blocks compression; delete the file to reset.
+Both JSONL files live under `~/.dsh/dsh-context-compression/` and are **content-free**: enums, counts, lengths and durations only — never the summary text, file contents or board titles. A write failure warns and never blocks compression; delete the file to reset.
 
 `turntail-<sessionId>.jsonl` (one line per turn, cap 2000) gains two optional fields; older lines still parse:
 
@@ -234,11 +234,11 @@ For the conclusion rather than the rows, `summarizeQuality(sessionId, { turns })
 
 ```bash
 # why this turn produced no card
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # terminal-state mix: rising foreign-echo means the model copies the board, rising negative-missing means the fold route is weak
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # how often the board was actually usable
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 Measured size (100 turns × 4 segments per turn): `segments-*.jsonl` = 400 lines / 136 KiB (≈347 B per line) and `turntail-*.jsonl` = 100 lines / 49 KiB (≈499 B per line) — ≈184 KiB together. The two caps bound the worst case: a full 4000-line segment log is ≈1.36 MiB before it trims to the newer half, and 2000 turn lines ≈1 MiB. The files carry metadata only; delete them to reset.

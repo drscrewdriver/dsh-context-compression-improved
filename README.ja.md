@@ -75,7 +75,7 @@
 
 ### 沈降トレースログ
 
-両方の JSONL ファイルは `~/.dsh/storages/dsh-context-compression/` にあり、**内容は一切含まない**：列挙値、件数、長さ、持続時間のみ——要約テキスト、ファイル内容、ライブボードのタイトルは絶対に書かない。書き込み失敗は警告を出すだけで圧縮をブロックしない；ファイルを削除すればリセットされる。
+両方の JSONL ファイルは `~/.dsh/dsh-context-compression/` にあり、**内容は一切含まない**：列挙値、件数、長さ、持続時間のみ——要約テキスト、ファイル内容、ライブボードのタイトルは絶対に書かない。書き込み失敗は警告を出すだけで圧縮をブロックしない；ファイルを削除すればリセットされる。
 
 `turntail-<sessionId>.jsonl`（1 ターンにつき 1 行、上限 2000）に省略可能なフィールドが 2 つ増える；既存の行も従来どおりパースできる：
 
@@ -104,11 +104,11 @@
 
 ```bash
 # このターンがカードを生成しなかった理由
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # 終端状態の内訳：foreign-echo 増加はモデルがライブボードをコピーしている兆候、negative-missing 増加は fold ルートが弱い兆候
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # ライブボードが実際に利用可能だった頻度
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 実測サイズ（100 turns × 4 segments per turn）：`segments-*.jsonl` = 400 行 / 136 KiB（≈347 B/行）、`turntail-*.jsonl` = 100 行 / 49 KiB（≈499 B/行）——合計 ≈184 KiB。2 つの上限が最悪ケースを規定する：4000 行まで詰めたセグメントログは切り詰め前に ≈1.36 MiB、2000 ターン行は ≈1 MiB。ファイルはメタデータのみを保持する；リセットするには削除する。

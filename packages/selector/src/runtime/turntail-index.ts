@@ -2,7 +2,7 @@
  * Per-session turn-tail decision index (plan turntail-fix, task_4.1, spec A5).
  *
  * Appends one JSON line per turn-tail seam — landed OR skipped-with-reason —
- * to ~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl.
+ * to <dshHome>/dsh-context-compression/turntail-<sessionId>.jsonl.
  * Content-free by construction: counts and token figures only, never text.
  *
  * This is the file that answers "why did nothing happen": the existing audit
@@ -16,6 +16,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ForwardProvenance } from './forward/forward-plan.ts'
+import { compressionReader, ensureCompressionDataDir } from './data-dir.ts'
 
 /** One turn-tail decision (landed or skipped, with the reason). */
 export interface TurnTailDecision {
@@ -74,8 +75,7 @@ const MAX_LINES_PER_SESSION = 2000
 
 /** Storage directory resolver (lazy, creates if missing). */
 function getStagingDir(): string {
-  const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || '', '.dsh')
-  return join(dshHome, 'storages', 'dsh-context-compression')
+  return ensureCompressionDataDir()
 }
 
 /** Absolute path of one session's turn-tail index. */
@@ -100,7 +100,7 @@ export function appendTurnTailDecision(entry: TurnTailDecision): void {
 
 /** Read a session's decisions, most recent first (limit default 20). */
 export function readTurnTailDecisions(sessionId: string, opts?: { readonly limit?: number }): TurnTailDecision[] {
-  const filePath = turnTailIndexPath(sessionId)
+  const filePath = compressionReader(`turntail-${sessionId}.jsonl`)
   if (!existsSync(filePath)) return []
   try {
     const lines = readFileSync(filePath, 'utf8').split('\n').filter(Boolean)

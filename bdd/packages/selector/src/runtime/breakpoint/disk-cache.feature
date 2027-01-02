@@ -3,7 +3,7 @@
 # @bdd-anchor: segmentStorePath
 # @bdd-anchor: appendDraftToDisk
 # @bdd-anchor: readDraftsFromDisk
-# @bdd-hash: 2482715dd76c
+# @bdd-hash: 6425d6f6e110
 
 Feature: runtime/breakpoint/disk-cache
   作为本仓维护者

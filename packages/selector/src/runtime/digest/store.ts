@@ -8,25 +8,19 @@
  * @module runtime/digest/store
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { DigestEntry } from './types.ts'
+import { ensureCompressionDataDir } from '../data-dir.ts'
 
 /** Row cap per session file; the newest rows win. */
 export const DIGEST_STORE_MAX_LINES = 2_000
-
-/** Resolve the DSH home the same way the rest of the plugin does. */
-function dshHome(): string {
-  const override = process.env.DSH_HOME
-  return override !== undefined && override !== '' ? override : join(homedir(), '.dsh')
-}
 
 /** Absolute JSONL path for one session's digests. */
 export function digestStorePath(sessionId: string): string {
   // Never let a session id escape the storage directory: strip path separators
   // AND parent-directory sequences before they reach the filesystem.
   const safe = sessionId.replace(/\.{2,}/gu, '_').replace(/[^A-Za-z0-9._-]/gu, '_')
-  return join(dshHome(), 'storages', 'dsh-context-compression', `digests-${safe}.jsonl`)
+  return join(ensureCompressionDataDir(), `digests-${safe}.jsonl`)
 }
 
 /** Aggregate read-out for `/ctx-digest status` and the sidebar. */

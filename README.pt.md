@@ -62,7 +62,7 @@ Se alguma pré-condição falhar, a seção simplesmente fica ausente e o cartã
 
 ### Registos de rastreamento da sedimentação
 
-Ambos os ficheiros JSONL ficam sob `~/.dsh/storages/dsh-context-compression/` e são **sem conteúdo**: apenas enumerações, contagens, comprimentos e durações — nunca o texto do resumo, conteúdos de ficheiros ou títulos do painel. Uma falha de escrita avisa e nunca bloqueia a compressão; apagar o ficheiro redefine.
+Ambos os ficheiros JSONL ficam sob `~/.dsh/dsh-context-compression/` e são **sem conteúdo**: apenas enumerações, contagens, comprimentos e durações — nunca o texto do resumo, conteúdos de ficheiros ou títulos do painel. Uma falha de escrita avisa e nunca bloqueia a compressão; apagar o ficheiro redefine.
 
 `turntail-<sessionId>.jsonl` (uma linha por turno, limite 2000) ganha dois campos opcionais; linhas mais antigas ainda são interpretadas:
 
@@ -91,11 +91,11 @@ Para a conclusão em vez das linhas, `summarizeQuality(sessionId, { turns })` (`
 
 ```bash
 # por que este turno não produziu cartão
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # mistura de estado terminal: um foreign-echo crescente significa que o modelo copia o painel; um negative-missing crescente significa que a rota de dobragem é fraca
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # com que frequência o painel foi realmente utilizável
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 Tamanho medido (100 turns × 4 segments por turno): `segments-*.jsonl` = 400 linhas / 136 KiB (≈347 B por linha) e `turntail-*.jsonl` = 100 linhas / 49 KiB (≈499 B por linha) — ≈184 KiB juntos. Os dois limites delimitam o pior caso: um registo de segmentos completo com 4000 linhas é ≈1.36 MiB antes de ser aparado para a metade mais recente, e 2000 linhas de turnos ≈1 MiB. Os ficheiros trazem apenas metadados; para redefinir, apague-os.

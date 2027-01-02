@@ -31,7 +31,7 @@ describe('turntail-index', () => {
     expect(readTurnTailDecisions('session-does-not-exist')).toEqual([])
   })
 
-  it('resolves its file under storages/dsh-context-compression', () => {
+  it('resolves its file under dsh-context-compression', () => {
     expect(turnTailIndexPath('abc')).toContain('dsh-context-compression')
     expect(turnTailIndexPath('abc').endsWith('turntail-abc.jsonl')).toBe(true)
   })

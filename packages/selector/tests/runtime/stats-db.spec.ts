@@ -135,7 +135,7 @@ describe('stats-db 开关纪律(T1:打开/拒他人库/版本不符重建)', () 
 })
 
 describe('resolveStatsDbPath(T2 路径解析优先级)', () => {
-  const expected = (home: string) => join(home, 'storages', 'dsh-context-compression', 'stats.sqlite')
+  const expected = (home: string) => join(home, 'dsh-context-compression', 'stats.sqlite')
 
   it('dbPath 显式覆盖最高优先;空白串按未设置', () => {
     expect(resolveStatsDbPath({ dbPath: 'X:/custom/stats.sqlite', dshHome: 'X:/home' })).toBe('X:/custom/stats.sqlite')
@@ -146,8 +146,8 @@ describe('resolveStatsDbPath(T2 路径解析优先级)', () => {
     expect(resolveStatsDbPath({ dshHome: 'X:/explicit', env: { DSH_HOME: 'X:/env' } })).toBe(expected('X:/explicit'))
     expect(resolveStatsDbPath({ env: { DSH_HOME: 'X:/env' } })).toBe(expected('X:/env'))
     // 空白 env 按未设置 → 兜底 homedir/.dsh(宿主 resolveDshHome 同语义)
-    expect(resolveStatsDbPath({ env: { DSH_HOME: '   ' } })).toBe(join(homedir(), '.dsh', 'storages', 'dsh-context-compression', 'stats.sqlite'))
-    expect(resolveStatsDbPath({ env: {} })).toBe(join(homedir(), '.dsh', 'storages', 'dsh-context-compression', 'stats.sqlite'))
+    expect(resolveStatsDbPath({ env: { DSH_HOME: '   ' } })).toBe(join(homedir(), '.dsh', 'dsh-context-compression', 'stats.sqlite'))
+    expect(resolveStatsDbPath({ env: {} })).toBe(join(homedir(), '.dsh', 'dsh-context-compression', 'stats.sqlite'))
   })
 })
 

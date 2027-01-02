@@ -62,7 +62,7 @@ Si une précondition échoue, la section est simplement absente et la carte comm
 
 ### Journaux de traçabilité de la sédimentation
 
-Les deux fichiers JSONL vivent sous `~/.dsh/storages/dsh-context-compression/` et sont **sans contenu** : uniquement des énumérations, des décomptes, des longueurs et des durées — jamais le texte de résumé, le contenu des fichiers ni les titres du tableau. Un échec d'écriture avertit et ne bloque jamais la compression ; supprimer le fichier réinitialise.
+Les deux fichiers JSONL vivent sous `~/.dsh/dsh-context-compression/` et sont **sans contenu** : uniquement des énumérations, des décomptes, des longueurs et des durées — jamais le texte de résumé, le contenu des fichiers ni les titres du tableau. Un échec d'écriture avertit et ne bloque jamais la compression ; supprimer le fichier réinitialise.
 
 `turntail-<sessionId>.jsonl` (une ligne par tour, plafond 2000) gagne deux champs optionnels ; les lignes plus anciennes se parsent toujours :
 
@@ -91,11 +91,11 @@ Pour la conclusion plutôt que les lignes, `summarizeQuality(sessionId, { turns 
 
 ```bash
 # pourquoi ce tour n'a produit aucune carte
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # mélange des états finals : une hausse de foreign-echo signifie que le modèle recopie le tableau, une hausse de negative-missing que la route de pliage est faible
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # à quelle fréquence le tableau était réellement utilisable
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 Taille mesurée (100 turns × 4 segments par tour) : `segments-*.jsonl` = 400 lignes / 136 KiB (≈347 B par ligne) et `turntail-*.jsonl` = 100 lignes / 49 KiB (≈499 B par ligne) — ≈184 KiB ensemble. Les deux plafonds bornent le pire cas : un journal de segments plein de 4000 lignes fait ≈1.36 MiB avant d'être rogné à la moitié plus récente, et 2000 lignes de tour font ≈1 MiB. Les fichiers ne portent que des métadonnées ; supprimez-les pour réinitialiser.

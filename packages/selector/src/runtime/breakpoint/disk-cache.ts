@@ -16,21 +16,31 @@
  * @module runtime/breakpoint/disk-cache
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { SegmentCardDraft } from './draft-cache.ts'
+import { DATA_DIR_NAME, compressionReader, ensureCompressionDataDir, resolveCompressionDshHome } from '../data-dir.ts'
 
 /** Resolve the DSH home the same way the rest of the plugin does. */
 export function segmentDshHome(): string {
-  const override = process.env.DSH_HOME
-  return override !== undefined && override !== '' ? override : join(homedir(), '.dsh')
+  return resolveCompressionDshHome()
 }
 
-/** Absolute JSONL path for one session's segment drafts. */
-export function segmentStorePath(sessionId: string, home: string = segmentDshHome()): string {
+function segmentFileName(sessionId: string): string {
   // Never let a session id escape the storage directory.
   const safe = sessionId.replace(/\.{2,}/gu, '_').replace(/[^A-Za-z0-9._-]/gu, '_')
-  return join(home, 'storages', 'dsh-context-compression', `segments-${safe}.jsonl`)
+  return `segments-${safe}.jsonl`
+}
+
+/**
+ * Absolute JSONL path for one session's segment drafts. Without an explicit
+ * DSH home override the plugin data directory (including one-time legacy
+ * migration) is used; a custom home maps to `<home>/dsh-context-compression/...`.
+ */
+export function segmentStorePath(sessionId: string, home?: string): string {
+  const file = segmentFileName(sessionId)
+  return home === undefined
+    ? join(ensureCompressionDataDir(), file)
+    : join(home, DATA_DIR_NAME, file)
 }
 
 /** Persist one draft; failures are swallowed (the mirror is an optimisation). */
@@ -96,7 +106,7 @@ export function readDraftsFromDisk(
   home?: string,
 ): SegmentCardDraft[] {
   try {
-    const path = segmentStorePath(sessionId, home)
+    const path = home === undefined ? compressionReader(segmentFileName(sessionId)) : segmentStorePath(sessionId, home)
     if (!existsSync(path)) return []
     const raw = readFileSync(path, 'utf8')
     const byRange = new Map<string, SegmentCardDraft>()

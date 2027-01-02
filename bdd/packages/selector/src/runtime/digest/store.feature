@@ -5,7 +5,7 @@
 # @bdd-anchor: DigestStore
 # @bdd-anchor: digestStoreFor
 # @bdd-anchor: resetDigestStores
-# @bdd-hash: 0eee455c969f
+# @bdd-hash: 1d06beea34f8
 
 Feature: runtime/digest/store
   作为本仓维护者

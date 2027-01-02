@@ -1,5 +1,5 @@
 import { c as RUNTIME_TOOL_NAMES, d as sessionEvents, n as viewToolResult } from "./tool-result.js";
-import { Et as codePointLength, M as classifyToolResult, St as PRUNE_MARKER, Tt as charsToTokens, W as isReadToolName, i as digestStoreFor, n as digestMessagesTokens, r as estimateTextTokens, t as digestKey } from "./types.js";
+import { At as codePointLength, Et as PRUNE_MARKER, M as classifyToolResult, W as isReadToolName, bt as ensureCompressionDataDirFor, i as digestStoreFor, kt as charsToTokens, n as digestMessagesTokens, r as estimateTextTokens, t as digestKey, vt as compressionReader, yt as ensureCompressionDataDir } from "./types.js";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -2247,12 +2247,6 @@ function projectSessionSavings(ctx, session) {
 }
 /** 标记本插件统计库所有权的 application id(ASCII "CCIS")。 */
 const CCI_STATS_APPLICATION_ID = 1128483155;
-/** 统计库相对 DSH home 的路径段;刻意避开 sessions 目录(steward purge 会连带真删)。 */
-const STATS_DB_PATH_SEGMENTS = [
-	"storages",
-	"dsh-context-compression",
-	"stats.sqlite"
-];
 const STATS_CLAIM_KINDS = [
 	"saving",
 	"offset",
@@ -2267,12 +2261,12 @@ function resolveStatsDshHome(options = {}) {
 	return join(homedir(), ".dsh");
 }
 /**
-* 统计库绝对路径:`<dshHome>/storages/dsh-context-compression/stats.sqlite`
-* + homedir 兜底。返回值总是绝对路径形态的各段拼接。
+* 统计库绝对路径:`<dshHome>/dsh-context-compression/stats.sqlite`
+* + homedir 兜底;首次访问会把旧 `storages` 树迁入新根。返回值总是绝对路径形态的各段拼接。
 */
 function resolveStatsDbPath(options = {}) {
 	if (typeof options.dbPath === "string" && options.dbPath.trim() !== "") return options.dbPath;
-	return join(resolveStatsDshHome(options), ...STATS_DB_PATH_SEGMENTS);
+	return join(ensureCompressionDataDirFor(resolveStatsDshHome(options)), "stats.sqlite");
 }
 /**
 * 建表(幂等)并把 application_id/user_version 盖章到当前版本。
@@ -4459,8 +4453,7 @@ function formatSegmentCounters(sessionId) {
 }
 /** Storage directory resolver (lazy, creates if missing). */
 function getStagingDir$1() {
-	const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || "", ".dsh");
-	return join(dshHome, "storages", "dsh-context-compression");
+	return ensureCompressionDataDir();
 }
 function cutsFilePath(sessionId) {
 	return join(getStagingDir$1(), `cuts-${sessionId}.jsonl`);
@@ -4488,7 +4481,7 @@ function appendCut(entry) {
 * Read cut entries for a session (most recent first, up to limit).
 */
 function readCuts(sessionId, opts) {
-	const filePath = cutsFilePath(sessionId);
+	const filePath = compressionReader(`cuts-${sessionId}.jsonl`);
 	if (!existsSync(filePath)) return [];
 	try {
 		const lines = readFileSync(filePath, "utf8").split("\n").filter(Boolean);
@@ -4528,8 +4521,7 @@ function enforceLimit$1(filePath) {
 }
 /** Storage directory resolver (lazy, creates if missing). */
 function getStagingDir() {
-	const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || "", ".dsh");
-	return join(dshHome, "storages", "dsh-context-compression");
+	return ensureCompressionDataDir();
 }
 /** Absolute path of one session's turn-tail index. */
 function turnTailIndexPath(sessionId) {
@@ -4552,7 +4544,7 @@ function appendTurnTailDecision(entry) {
 }
 /** Read a session's decisions, most recent first (limit default 20). */
 function readTurnTailDecisions(sessionId, opts) {
-	const filePath = turnTailIndexPath(sessionId);
+	const filePath = compressionReader(`turntail-${sessionId}.jsonl`);
 	if (!existsSync(filePath)) return [];
 	try {
 		const lines = readFileSync(filePath, "utf8").split("\n").filter(Boolean);

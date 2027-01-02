@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## 0.27.5 — 2027-01-02
+
+- **数据目录迁出协议保留路径并声明 `dsh.dataDirs` v3**：新增 `packages/selector/src/runtime/data-dir.ts`，把六处 runtime 存储根（cut-index / breakpoint disk-cache / denoise segment-trace / digest store / turntail-index / stats-schema）统一到 `$DSH_HOME/dsh-context-compression`（DSH_HOME 空白回退 `~/.dsh`）。首次访问时若新根不存在、旧根 `storages/dsh-context-compression` 存在，原子 rename 迁入（EXDEV 时经 `.migrating-*` 复制后 rename）并写 `.migrated-from-storages` 标记；迁移失败保留旧树只读回退（读路径在新根无文件时读旧根）。`STATS_DB_PATH_SEGMENTS` 不再含 `storages`。`package.json` 的 `dsh` 新增 `dataDirsVersion: 3` 与 `context-compression-data` 区域（root dshHome，path dsh-context-compression，role config，带凭据/日志类 exclude）。新增 `packages/selector/tests/runtime/data-dir.spec.ts`；README 同步新位置。
+
+
 
 ## 0.27.4 — 2026-12-31
 

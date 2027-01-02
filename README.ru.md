@@ -62,7 +62,7 @@
 
 ### Журналы отслеживания осаждения
 
-Оба файла JSONL лежат под `~/.dsh/storages/dsh-context-compression/` и **не содержат содержимого**: только перечисления, количества, длины и длительности — никогда текст сводки, содержимое файлов или заголовки борда. Сбой записи предупреждает и никогда не блокирует сжатие; удаление файла сбрасывает состояние.
+Оба файла JSONL лежат под `~/.dsh/dsh-context-compression/` и **не содержат содержимого**: только перечисления, количества, длины и длительности — никогда текст сводки, содержимое файлов или заголовки борда. Сбой записи предупреждает и никогда не блокирует сжатие; удаление файла сбрасывает состояние.
 
 `turntail-<sessionId>.jsonl` (одна строка на ход, ограничение 2000) получает два необязательных поля; старые строки по-прежнему разбираются:
 
@@ -91,11 +91,11 @@
 
 ```bash
 # почему этот ход не породил карточку
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # смесь терминальных состояний: рост foreign-echo значит, что модель копирует живой борд; рост negative-missing значит, что маршрут fold слаб
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # как часто живой борд был действительно пригоден
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 Измеренный размер (100 ходов × 4 сегмента на ход): `segments-*.jsonl` = 400 строк / 136 KiB (≈347 B на строку) и `turntail-*.jsonl` = 100 строк / 49 KiB (≈499 B на строку) — вместе ≈184 KiB. Два ограничения задают худший случай: полный журнал сегментов на 4000 строк — это ≈1.36 MiB, прежде чем он обрежется до новой половины, а 2000 строк ходов — ≈1 MiB. Файлы несут только метаданные; для сброса просто удалите их.

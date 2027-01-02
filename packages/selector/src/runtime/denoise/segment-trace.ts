@@ -20,6 +20,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { compressionReader, ensureCompressionDataDir } from '../data-dir.ts'
 
 /** The only verdicts a segment can end on. */
 export type SegmentVerdict = 'accepted' | 'mechanical'
@@ -78,8 +79,7 @@ export const MAX_SEGMENT_LINES_PER_SESSION = 4000
 
 /** Storage directory resolver (lazy, creates if missing). */
 function getStagingDir(): string {
-  const dshHome = process.env.DSH_HOME ?? join(process.env.USERPROFILE || process.env.HOME || '', '.dsh')
-  return join(dshHome, 'storages', 'dsh-context-compression')
+  return ensureCompressionDataDir()
 }
 
 /** Absolute path of one session's segment trace. */
@@ -110,7 +110,7 @@ export function readSegmentTraces(
   sessionId: string,
   opts?: { readonly limit?: number, readonly turn?: number },
 ): SegmentTrace[] {
-  const filePath = segmentTracePath(sessionId)
+  const filePath = compressionReader(`segments-${sessionId}.jsonl`)
   if (!existsSync(filePath)) return []
   try {
     const lines = readFileSync(filePath, 'utf8').split('\n').filter(Boolean)

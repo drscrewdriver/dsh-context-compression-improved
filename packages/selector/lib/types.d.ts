@@ -227,7 +227,7 @@ interface SedimentSettings {
   segmentTtlMs?: number;
   /** Drafts kept per session, LRU (1..64, default 8). */
   segmentCacheMax?: number;
-  /** Persist drafts to `~/.dsh/storages/dsh-context-compression/segments-<sid>.jsonl`. */
+  /** Persist drafts to `<dshHome>/dsh-context-compression/segments-<sid>.jsonl`. */
   segmentDiskCache?: boolean;
   /** Smallest compressible unit in tokens (1000..100000, default 8000). */
   segmentMinTokens?: number;

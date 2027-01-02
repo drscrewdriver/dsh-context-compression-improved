@@ -91,9 +91,9 @@ describe('segment disk mirror', () => {
 
   it('the path never escapes the storage directory', () => {
     const path = segmentStorePath('../../etc/passwd', home)
-    expect(path).toContain(join('storages', 'dsh-context-compression'))
+    expect(path).toContain(join('dsh-context-compression'))
     expect(path.endsWith('segments-_.._etc_passwd.jsonl') || path.includes('segments-')).toBe(true)
     expect(path.includes('..')).toBe(false)
-    mkdirSync(join(home, 'storages', 'dsh-context-compression'), { recursive: true })
+    mkdirSync(join(home, 'dsh-context-compression'), { recursive: true })
   })
 })

@@ -5,7 +5,7 @@
 # @bdd-anchor: CustomCompressionUnit
 # @bdd-anchor: CustomPrefixPolicy
 # @bdd-anchor: CustomCompressionBudget
-# @bdd-hash: 3a2615629e37
+# @bdd-hash: 812134626d2e
 
 Feature: runtime/types
   作为本仓维护者

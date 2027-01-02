@@ -1,6 +1,10 @@
 # 更新日志（fork 新增条目）
 
 ## [未发布]
+## 0.27.5 — 2027-01-02
+
+- 数据目录迁出协议保留路径 `storages/dsh-context-compression`，统一到 `$DSH_HOME/dsh-context-compression`；首次访问原子迁移旧树并写 `.migrated-from-storages`，失败保留旧树只读回退。`package.json` 新增 `dsh.dataDirs` v3 声明（`context-compression-data`：root dshHome、path dsh-context-compression、role config、凭据/日志类 exclude）。新增 `data-dir.spec.ts`。
+
 ## 0.27.2 — 2026-12-21
 
 - 修复孤儿 `compaction/prune` 清单根因：manifest 与替换在任何 append 之前解析到实时 surface（非连续子集加宽到完整连续片段、端点离场零写入拒绝 `stale-span`），不再产出宿主 `assertReleasedV4Relationships` 拒绝的孤儿清单导致整份会话历史加载失败。

@@ -4,7 +4,7 @@
 # @bdd-anchor: appendTurnTailDecision
 # @bdd-anchor: readTurnTailDecisions
 # @bdd-anchor: MAX_LINES_PER_SESSION
-# @bdd-hash: 60be9292e75b
+# @bdd-hash: 4fa090dd70fa
 
 Feature: runtime/turntail-index
   作为本仓维护者

@@ -12,9 +12,9 @@
     ".cjs"
   ],
   "expect": {
-    "files": 167,
-    "mirrors": 167,
-    "anchors": 741
+    "files": 168,
+    "mirrors": 168,
+    "anchors": 747
   },
   "mirrors": [
     {
@@ -300,6 +300,10 @@
     {
       "src": "packages/selector/src/runtime/cut-index.ts",
       "mirror": "bdd/packages/selector/src/runtime/cut-index.feature"
+    },
+    {
+      "src": "packages/selector/src/runtime/data-dir.ts",
+      "mirror": "bdd/packages/selector/src/runtime/data-dir.feature"
     },
     {
       "src": "packages/selector/src/runtime/deepseek-official-pricing.ts",

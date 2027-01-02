@@ -75,7 +75,7 @@
 
 ### 침전 추적 로그
 
-두 JSONL 파일은 모두 `~/.dsh/storages/dsh-context-compression/` 아래에 놓이며 **내용을 담지 않는다**: 열거값, 개수, 길이, 소요 시간만 남긴다 — 요약 텍스트, 파일 내용, 라이브 보드 제목은 절대 들어가지 않는다. 쓰기가 실패해도 경고만 낼 뿐 압축을 막지 않으며, 파일을 지우면 초기화된다.
+두 JSONL 파일은 모두 `~/.dsh/dsh-context-compression/` 아래에 놓이며 **내용을 담지 않는다**: 열거값, 개수, 길이, 소요 시간만 남긴다 — 요약 텍스트, 파일 내용, 라이브 보드 제목은 절대 들어가지 않는다. 쓰기가 실패해도 경고만 낼 뿐 압축을 막지 않으며, 파일을 지우면 초기화된다.
 
 `turntail-<sessionId>.jsonl` (턴당 한 행, 상한 2000)에 선택 필드 두 개가 늘어난다; 옛 행도 여전히 파싱된다:
 
@@ -104,11 +104,11 @@
 
 ```bash
 # 이 턴이 카드를 하나도 만들지 않은 이유
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # 종단 상태 비율: foreign-echo가 늘면 모델이 라이브 보드를 복사한다는 뜻이고, negative-missing이 늘면 fold 경로가 약하다는 뜻이다
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # 라이브 보드가 실제로 쓸모 있었던 빈도
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 측정 크기 (100턴 × 턴당 4세그먼트): `segments-*.jsonl` = 400행 / 136 KiB (행당 ≈347 B) 그리고 `turntail-*.jsonl` = 100행 / 49 KiB (행당 ≈499 B) — 합쳐서 ≈184 KiB. 두 상한은 최악의 경우를 묶어 둔다: 가득 채운 4000행 세그먼트 로그는 최신 절반으로 잘려 나가기 전까지 ≈1.36 MiB이고, 2000턴 행은 ≈1 MiB이다. 파일은 메타데이터만 담는다; 초기화하려면 지우면 된다.

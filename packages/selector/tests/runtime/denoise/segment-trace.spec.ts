@@ -40,7 +40,7 @@ function traceOf(sessionId: string, turn: number, overrides: Partial<SegmentTrac
 }
 
 describe('segment-trace', () => {
-  it('writes under storages/dsh-context-compression as segments-<sid>.jsonl', () => {
+  it('writes under dsh-context-compression as segments-<sid>.jsonl', () => {
     const path = segmentTracePath('abc')
     expect(path).toContain('dsh-context-compression')
     expect(path.endsWith('segments-abc.jsonl')).toBe(true)

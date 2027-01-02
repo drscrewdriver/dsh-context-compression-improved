@@ -20,6 +20,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { ensureCompressionDataDirFor } from './data-dir.ts'
 
 /** 当前统计库 schema 版本;不兼容版本就地重建(数据可从事件日志回填)。 */
 export const STATS_SCHEMA_VERSION = 1
@@ -33,8 +34,8 @@ export const OFFICIAL_SESSION_QUERY_APPLICATION_ID = 0x44534851
 /** 宿主一方 switch-search 索引的 application id(同样属于"他人库",拒开)。 */
 export const SWITCH_SEARCH_APPLICATION_ID = 0x53574954
 
-/** 统计库相对 DSH home 的路径段;刻意避开 sessions 目录(steward purge 会连带真删)。 */
-export const STATS_DB_PATH_SEGMENTS = ['storages', 'dsh-context-compression', 'stats.sqlite'] as const
+/** 统计库相对 DSH home 的路径段(新根,不再位于保留的 storages 下);刻意避开 sessions 目录(steward purge 会连带真删)。 */
+export const STATS_DB_PATH_SEGMENTS = ['dsh-context-compression', 'stats.sqlite'] as const
 
 /**
  * claims.kind 的封闭枚举:`sample` 是按 call 积分行的组件采样(spec 积分器),
@@ -67,12 +68,12 @@ export function resolveStatsDshHome(options: StatsDbPathOptions = {}): string {
 }
 
 /**
- * 统计库绝对路径:`<dshHome>/storages/dsh-context-compression/stats.sqlite`
- * + homedir 兜底。返回值总是绝对路径形态的各段拼接。
+ * 统计库绝对路径:`<dshHome>/dsh-context-compression/stats.sqlite`
+ * + homedir 兜底;首次访问会把旧 `storages` 树迁入新根。返回值总是绝对路径形态的各段拼接。
  */
 export function resolveStatsDbPath(options: StatsDbPathOptions = {}): string {
   if (typeof options.dbPath === 'string' && options.dbPath.trim() !== '') return options.dbPath
-  return join(resolveStatsDshHome(options), ...STATS_DB_PATH_SEGMENTS)
+  return join(ensureCompressionDataDirFor(resolveStatsDshHome(options)), 'stats.sqlite')
 }
 
 /**

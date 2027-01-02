@@ -63,7 +63,7 @@
 
 **只沉降自然结束的 turn**：轮尾沉降（A turn 卡 + B 跨 turn 噪声折叠）只在 `turn/end.reason.kind === 'completed'` 时运行。人工点停、dsh-input-traffic / session-guard 强制停止（两者日志同为 `aborted(user)`）、`aborted`、`error`、`max-tokens`、`interrupted`、`forked`、`blocked`，以及缺失/未知 reason 的 turn **一律跳过**，不写任何 surface（尾部原文保留）。每次跳过仍落一条决策记录（`reason='non-completed-turn'` + `turnEndReason`，如 `aborted(user)`），便于回答"为什么这轮没沉降"。
 
-每个 turn 边界的决策（landed / skipped + 原因 + span + token 前后 + 噪声统计）落 `~/.dsh/storages/dsh-context-compression/turntail-<sessionId>.jsonl`，也可读 `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`。
+每个 turn 边界的决策（landed / skipped + 原因 + span + token 前后 + 噪声统计）落 `~/.dsh/dsh-context-compression/turntail-<sessionId>.jsonl`，也可读 `GET /api/dsh-context-compression-improved/turn-tail?session=<id>`。
 
 ## 快照折叠（superseded runtime-context）
 
@@ -154,7 +154,7 @@
 - **累计（按 N 次 call）**——每个请求边界对存量的采样求和，回答"历史上总共省了多少"，跨宿主重启保留；
 - **省钱估计**——累计按缓存命中/未命中分权折算官方牌价（仅 deepseek-official 官方路由可解，其余只显示 token 口径）。
 
-统计经 SQLite 持久化（`~/.dsh/storages/dsh-context-compression/stats.sqlite`），跨宿主重启保留；驱动缺席或写失败时可见降级（面板标注，统计退回内存口径）。历史会话可从磁盘行为记录回填统计（宿主 sessionQuery 服务优先，缺席时只读解析会话日志，绝不写会话文件）。记录只含计数/序号/会话标识与组件枚举名，原文与自由文本绝不入库；删除该文件即可完全重置统计。
+统计经 SQLite 持久化（`~/.dsh/dsh-context-compression/stats.sqlite`），跨宿主重启保留；驱动缺席或写失败时可见降级（面板标注，统计退回内存口径）。历史会话可从磁盘行为记录回填统计（宿主 sessionQuery 服务优先，缺席时只读解析会话日志，绝不写会话文件）。记录只含计数/序号/会话标识与组件枚举名，原文与自由文本绝不入库；删除该文件即可完全重置统计。
 
 `/ccip` 命令提供面板实时控制：`rows stock|total|money on|off`（行开关）、`mode compact|full`、`session <id|latest|off>`（聚焦会话）、`flush`（强制落库）、`backfill pause|resume|status`（回填开关）。
 
@@ -177,7 +177,7 @@
 
 ### 沉降追溯日志
 
-两个 JSONL 都在 `~/.dsh/storages/dsh-context-compression/` 下，**内容无关**：只记枚举、计数、长度与耗时，从不写摘要正文、文件内容或前瞻标题。写失败只 warn，永不阻塞压缩；删文件即可完全重置。
+两个 JSONL 都在 `~/.dsh/dsh-context-compression/` 下，**内容无关**：只记枚举、计数、长度与耗时，从不写摘要正文、文件内容或前瞻标题。写失败只 warn，永不阻塞压缩；删文件即可完全重置。
 
 `turntail-<sessionId>.jsonl`（每回合一条，上限 2000 行）本次新增两个可选字段，旧行照旧可解析：
 
@@ -207,11 +207,11 @@
 
 ```bash
 # 本回合为什么没落卡
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # 去噪终态分布：foreign-echo 变多说明模型在抄前瞻，negative-missing 变多说明 fold 路由偏弱
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # 前瞻实际被用上的比例
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 体积已实测（100 回合 × 每回合 4 段）：`segments-*.jsonl` 400 行 / 136 KiB（约 347 B/行），`turntail-*.jsonl` 100 行 / 49 KiB（约 499 B/行），合计约 184 KiB。两条上限把最坏情况钉死：段日志写满 4000 行约 1.36 MiB 后裁掉较旧一半，回合日志 2000 行约 1 MiB。日志只有元数据，嫌大直接删文件即可。

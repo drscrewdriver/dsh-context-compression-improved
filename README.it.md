@@ -62,7 +62,7 @@ Se anche una sola precondizione manca, la sezione semplicemente non c'è e la ca
 
 ### Log di tracciabilità della sedimentazione
 
-Entrambi i file JSONL stanno sotto `~/.dsh/storages/dsh-context-compression/` e sono **privi di contenuto**: solo enumerazioni, conteggi, lunghezze e durate — mai il testo del riassunto, i contenuti dei file o i titoli della bacheca. Un errore di scrittura avverte e non blocca mai la compressione; eliminare il file lo reimposta.
+Entrambi i file JSONL stanno sotto `~/.dsh/dsh-context-compression/` e sono **privi di contenuto**: solo enumerazioni, conteggi, lunghezze e durate — mai il testo del riassunto, i contenuti dei file o i titoli della bacheca. Un errore di scrittura avverte e non blocca mai la compressione; eliminare il file lo reimposta.
 
 `turntail-<sessionId>.jsonl` (una riga per turno, tetto 2000) guadagna due campi opzionali; le righe più vecchie si parsano ancora:
 
@@ -91,11 +91,11 @@ Per la conclusione invece che per le righe, `summarizeQuality(sessionId, { turns
 
 ```bash
 # perché questo turno non ha prodotto nessuna carta
-jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq 'select(.decision == "skipped") | {turn, reason}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 # mix di stati terminali: un foreign-echo in crescita significa che il modello copia la bacheca, un negative-missing in crescita che la rotta di ripiegamento è debole
-jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/storages/dsh-context-compression/segments-"$SID".jsonl
+jq -s 'group_by(.reason) | map({reason: .[0].reason, n: length})' ~/.dsh/dsh-context-compression/segments-"$SID".jsonl
 # quanto spesso la bacheca era davvero utilizzabile
-jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/storages/dsh-context-compression/turntail-"$SID".jsonl
+jq -s '[.[] | select(.forward != null)] | {observed: length, used: [.[] | select(.forward.skipped == null)] | length}' ~/.dsh/dsh-context-compression/turntail-"$SID".jsonl
 ```
 
 Dimensione misurata (100 turns × 4 segments per turno): `segments-*.jsonl` = 400 righe / 136 KiB (≈347 B per riga) e `turntail-*.jsonl` = 100 righe / 49 KiB (≈499 B per riga) — ≈184 KiB complessivi. I due tetti delimitano il caso peggiore: un log di segmenti pieno da 4000 righe è ≈1.36 MiB prima di essere ridotto alla metà più recente, e 2000 righe di turno sono ≈1 MiB. I file portano solo metadati; eliminarli per reimpostare.
